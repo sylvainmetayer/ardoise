@@ -1,0 +1,95 @@
+// Ardoise : partage de dépenses, compatible avec l'API de Cospend (appli Android MoneyBuster).
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"sort"
+	"time"
+)
+
+func usage() {
+	fmt.Fprint(os.Stderr, `usage :
+  ardoise serve [-db fichier] [-addr :8080] [-client-ip-header nom]
+  ardoise import-cospend [-db fichier] [-replace] <dossier d'export>
+  ardoise app-password [-db fichier] <compte> [libellé]
+`)
+	os.Exit(2)
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+	}
+	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
+	dbPath := fs.String("db", "ardoise.db", "fichier SQLite")
+	switch os.Args[1] {
+	case "serve":
+		addr := fs.String("addr", ":8080", "adresse d'écoute")
+		ipHeader := fs.String("client-ip-header", "", "en-tête qui porte l'adresse du client, derrière un proxy de confiance seulement")
+		fs.Parse(os.Args[2:])
+		st := mustOpen(*dbPath)
+		srv := newServer(st)
+		srv.ipHeader = *ipHeader
+		log.Printf("ardoise écoute sur %s", *addr)
+		log.Fatal((&http.Server{Addr: *addr, Handler: srv.routes(), ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
+	case "import-cospend":
+		replace := fs.Bool("replace", false, "remplacer les projets déjà présents")
+		fs.Parse(os.Args[2:])
+		if fs.NArg() != 1 {
+			usage()
+		}
+		st := mustOpen(*dbPath)
+		counts, err := st.ImportCospend(fs.Arg(0), *replace)
+		if err != nil {
+			log.Fatalf("import : %v", err)
+		}
+		keys := make([]string, 0, len(counts))
+		for k := range counts {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Printf("%-14s %d\n", k, counts[k])
+		}
+		checks, err := st.CheckBalances(fs.Arg(0))
+		if err != nil {
+			log.Fatalf("contrôle des soldes : %v", err)
+		}
+		bad := 0
+		for _, c := range checks {
+			state := "OK"
+			if !c.OK {
+				state, bad = "ÉCART", bad+1
+			}
+			fmt.Printf("%-6s %-30s %2d membres, écart max %.2e\n", state, c.Project, c.Members, c.MaxDiff)
+		}
+		if bad > 0 {
+			log.Fatalf("%d projet(s) dont les soldes diffèrent de Cospend", bad)
+		}
+		fmt.Printf("soldes identiques à Cospend sur %d projets\n", len(checks))
+	case "app-password":
+		fs.Parse(os.Args[2:])
+		if fs.NArg() < 1 {
+			usage()
+		}
+		token, err := mustOpen(*dbPath).NewAppPassword(fs.Arg(0), fs.Arg(1), time.Now().Unix())
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(token)
+	default:
+		usage()
+	}
+}
+
+func mustOpen(path string) *Store {
+	st, err := Open(path)
+	if err != nil {
+		log.Fatalf("ouverture de %s : %v", path, err)
+	}
+	return st
+}

@@ -1,0 +1,5 @@
+/ardoise
+*.db
+*.db-shm
+*.db-wal
+/data/
