@@ -135,7 +135,7 @@ func (s *Store) SetUserShare(projectID, userID string, level int) error {
 }
 
 func (s *Store) DeleteShare(projectID string, id int64) error {
-	_, err := s.db.Exec(`DELETE FROM shares WHERE project_id=? AND id=?`, projectID, id)
+	_, err := s.db.Exec(`DELETE FROM shares WHERE project_id=? AND type='l' AND id=?`, projectID, id)
 	return err
 }
 
@@ -218,7 +218,27 @@ func (s *Store) RepeatingBills() ([]Bill, error) {
 	return out, nil
 }
 
-func (s *Store) EmptyTrash(projectID string) error {
-	_, err := s.db.Exec(`DELETE FROM bills WHERE project_id=? AND deleted<>0`, projectID)
+func (s *Store) EmptyTrash(projectID string, now int64) error {
+	if _, err := s.db.Exec(`DELETE FROM bills WHERE project_id=? AND deleted<>0`, projectID); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, now, projectID)
 	return err
+}
+
+// RepeatBill crée l'occurrence suivante et retire la répétition de l'ancienne, d'un seul tenant :
+// une écriture à moitié faite recréerait la même occurrence à l'heure suivante.
+func (s *Store) RepeatBill(old, next *Bill, owers []int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveBill(tx, next, owers); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE bills SET repeat='n', last_changed=? WHERE id=? AND project_id=?`, next.LastChanged, old.ID, old.ProjectID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

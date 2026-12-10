@@ -408,6 +408,13 @@ func (s *Store) SaveBill(b *Bill, owers []int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := saveBill(tx, b, owers); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 	if b.ID == 0 {
 		res, err := tx.Exec(`INSERT INTO bills(project_id, what, comment, amount, timestamp, payer_id, category_id,
 			payment_mode_id, payment_mode, repeat, repeat_all_active, repeat_frequency, deleted, repeat_until, last_changed)
@@ -437,10 +444,8 @@ func (s *Store) SaveBill(b *Bill, owers []int64) error {
 			}
 		}
 	}
-	if _, err := tx.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, b.LastChanged, b.ProjectID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := tx.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, b.LastChanged, b.ProjectID)
+	return err
 }
 
 func (s *Store) DeleteBill(projectID string, id, now int64) error {

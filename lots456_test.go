@@ -79,6 +79,8 @@ func TestLots456(t *testing.T) {
 	both := []string{ids["alice"], ids["Zoé"]}
 	// Un loyer mensuel saisi il y a trois mois : trois occurrences à rattraper.
 	alice.post(base+"/ajouter", url.Values{"amount": {"900"}, "what": {"Loyer"}, "payer": {ids["alice"]}, "for": both, "date": {"2026-09-05"}, "repeat": {"m"}})
+	// Une répétition avec date de fin, à la création (plantait) : une seule occurrence avant la fin.
+	alice.post(base+"/ajouter", url.Values{"amount": {"5"}, "what": {"Abonnement"}, "payer": {ids["alice"]}, "for": both, "date": {"2026-10-20"}, "repeat": {"m"}, "until": {"2026-11-30"}})
 	alice.post(base+"/ajouter", url.Values{"amount": {"40"}, "what": {"Courses"}, "payer": {ids["Zoé"]}, "for": both, "date": {"2026-12-01"}, "cat": {"1"}})
 	if err := srv.runRepeats(); err != nil {
 		t.Fatal(err)
@@ -88,7 +90,7 @@ func TestLots456(t *testing.T) {
 	if len(rents) != 4 || rents[3].Repeat != "m" || rents[0].Repeat != "n" || len(rents[3].OwerIDs) != 2 {
 		t.Fatalf("loyers après rattrapage : %d", len(rents))
 	}
-	if err := srv.runRepeats(); err != nil || func() int64 { n, _ := srv.st.CountBills("maison", BillFilter{Deleted: &zero}); return n }() != 5 {
+	if err := srv.runRepeats(); err != nil || func() int64 { n, _ := srv.st.CountBills("maison", BillFilter{Deleted: &zero}); return n }() != 7 {
 		t.Error("un second passage ne doit rien créer")
 	}
 
@@ -96,7 +98,7 @@ func TestLots456(t *testing.T) {
 	if body := alice.page(base + "?payer=" + ids["Zoé"]); strings.Contains(body, "Loyer") || !strings.Contains(body, "Courses") {
 		t.Error("le filtre par payeur ne filtre pas")
 	}
-	wants(t, alice.page(base+"/stats"), "3 640,00 €", "Courses", "12/2026", "Sans catégorie")
+	wants(t, alice.page(base+"/stats"), "3 650,00 €", "Courses", "12/2026", "Sans catégorie")
 	wants(t, alice.page(base+"/stats?periode=dates&du=2026-12-01&au=2026-12-01"), "40,00 €")
 	csv := alice.page(base + "/export.csv")
 	wants(t, csv, "Date,Libellé,Montant", "2026-09-05,Loyer,900.00,alice,\"alice, Zoé\"")
@@ -128,6 +130,29 @@ func TestLots456(t *testing.T) {
 	if rec := bob.do("GET", base, nil); rec.Code != 404 {
 		t.Errorf("partage retiré : code %d", rec.Code)
 	}
+
+	// Une dépense datée dans le futur compte dans « tout le projet », pas dans les 12 derniers mois.
+	alice.post(base+"/ajouter", url.Values{"amount": {"1000"}, "what": {"Acompte"}, "payer": {ids["alice"]}, "for": both, "date": {"2027-03-01"}})
+	wants(t, alice.page(base+"/stats?periode=tout"), "03/2027")
+	if strings.Contains(alice.page(base+"/stats"), "03/2027") {
+		t.Error("une dépense future compte dans les 12 derniers mois")
+	}
+	// Un lien importé de Cospend avec mot de passe ne s'ouvre pas sur le web.
+	if _, err := srv.st.db.Exec(`INSERT INTO shares(project_id, type, user_id, access_level, password) VALUES('maison','l','motdepasse0000000000000000000000',2,'secret')`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := (browser{t, h, ""}).do("GET", "/i/motdepasse0000000000000000000000", nil); rec.Code != 404 {
+		t.Errorf("lien à mot de passe ouvert sans mot de passe : code %d", rec.Code)
+	}
+	srv.st.db.Exec(`DELETE FROM shares WHERE password='secret'`)
+	// Retirer un lien ne retire pas le partage d'un compte.
+	alice.post(base+"/partages", url.Values{"user": {"bob"}, "level": {"1"}})
+	shares, _ := srv.st.Shares("maison")
+	alice.post(base+"/liens/"+itoa(shares[0].ID)+"/supprimer", nil)
+	if rec := bob.do("GET", base, nil); rec.Code != 200 {
+		t.Errorf("la route des liens a retiré un partage de compte : code %d", rec.Code)
+	}
+	alice.post(base+"/partages", url.Values{"user": {"bob"}, "level": {"0"}})
 
 	// Lien d'invité rattaché à Zoé : elle voit son solde, saisit, mais ne touche pas aux réglages.
 	alice.post(base+"/liens", url.Values{"member": {ids["Zoé"]}, "level": {"2"}})

@@ -176,6 +176,10 @@ func (s *server) web(need int, h whandler) http.Handler {
 				return
 			}
 			sh, lerr := s.st.LinkShare(tok)
+			// Un lien importé de Cospend avec mot de passe ne s'ouvre que par MoneyBuster, qui le demande.
+			if lerr == nil && sh.Passwd != nil && *sh.Passwd != "" {
+				lerr = errNotFound
+			}
 			if errors.Is(lerr, errNotFound) {
 				s.fails.fail(ip, now)
 				s.errorPage(w, c.page, http.StatusNotFound, "Lien inconnu", "Ce lien d’invité n’existe pas ou a été retiré.")
@@ -184,7 +188,7 @@ func (s *server) web(need int, h whandler) http.Handler {
 			if err = lerr; err == nil {
 				// Un invité saisit et lit ; les personnes, les partages et les réglages restent aux comptes.
 				pid, level = sh.ProjectID, min(sh.AccessLevel, levelParticipant)
-				c.page.Guest, c.page.Base, c.actor = true, "/i/"+url.PathEscape(tok), c.page.T("invité")
+				c.page.Guest, c.page.Base, c.actor = true, "/i/"+url.PathEscape(tok), "invité"
 				linkMember, err = s.st.LinkMember(sh.ID)
 			}
 		} else {
@@ -227,7 +231,7 @@ func (s *server) web(need int, h whandler) http.Handler {
 					}
 				}
 				if c.page.Guest && c.page.Me != nil {
-					c.actor = c.page.Me.Name + " (" + c.page.T("invité") + ")"
+					c.actor = c.page.Me.Name + " (invité)"
 				}
 			}
 		}
@@ -926,13 +930,13 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if old != nil {
 		b = *old
 		b.Repeat = f.Repeat
+		if time.Unix(old.Timestamp, 0).Format("2006-01-02") == f.Date {
+			ts = old.Timestamp
+		}
 	}
 	b.RepeatUntil = nil
 	if f.Until != "" && f.Repeat != "n" {
 		b.RepeatUntil = &f.Until
-		if time.Unix(old.Timestamp, 0).Format("2006-01-02") == f.Date {
-			ts = old.Timestamp
-		}
 	}
 	b.What, b.Comment, b.Timestamp, b.PayerID, b.CategoryID, b.LastChanged = f.What, f.Comment, ts, f.PayerID, f.CategoryID, now
 	if old == nil || old.PaymentModeID != f.PaymentModeID {

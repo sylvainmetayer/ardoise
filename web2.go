@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,14 +37,20 @@ func (s *server) record(p *Project, actor, action, what string, notify bool) {
 	if err := s.st.AddJournal(p.ID, s.now(), actor, action, what); err != nil {
 		log.Printf("journal : %v", err)
 	}
-	if !notify || s.ntfyURL == "" || actions[action][1] == "" {
+	if notify {
+		s.notify(p, actor, action)
+	}
+}
+
+func (s *server) notify(p *Project, actor, action string) {
+	if s.ntfyURL == "" || actions[action][1] == "" {
 		return
 	}
 	if on, err := s.st.ProjectNtfy(p.ID); err != nil || !on {
 		return
 	}
 	// shortcut: notifications en français seulement, le sujet ntfy est commun à tout le foyer.
-	text, click := fmt.Sprintf(actions[action][1], actor, p.Name), s.publicURL+"/p/"+p.ID
+	text, click := fmt.Sprintf(actions[action][1], actor, p.Name), s.publicURL+"/p/"+url.PathEscape(p.ID)
 	go func() {
 		req, err := http.NewRequest("POST", s.ntfyURL, strings.NewReader(text))
 		if err != nil {
@@ -106,7 +113,13 @@ func (s *server) webJournal(w http.ResponseWriter, r *http.Request, c wctx) erro
 	}{page: c.page}
 	data.Title, data.Tab = c.page.T("Journal"), "reglages"
 	for _, e := range entries {
-		data.Rows = append(data.Rows, row{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), e.Actor, c.page.T(actions[e.Action][0]), e.What})
+		actor := e.Actor // « invité » est écrit en français dans le journal, traduit ici
+		if e.Actor == "invité" {
+			actor = c.page.T("invité")
+		} else if name, ok := strings.CutSuffix(e.Actor, " (invité)"); ok {
+			actor = name + " (" + c.page.T("invité") + ")"
+		}
+		data.Rows = append(data.Rows, row{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), actor, c.page.T(actions[e.Action][0]), e.What})
 	}
 	return s.render(w, http.StatusOK, "journal.html", data)
 }
@@ -186,7 +199,7 @@ func (s *server) webEmptyTrash(w http.ResponseWriter, r *http.Request, c wctx) e
 		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
 		return nil
 	}
-	if err := s.st.EmptyTrash(c.page.P.ID); err != nil {
+	if err := s.st.EmptyTrash(c.page.P.ID, s.now()); err != nil {
 		return err
 	}
 	s.record(c.page.P, c.actor, "empty", "", false)
@@ -288,14 +301,15 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	pid, zero, now := c.page.P.ID, int64(0), time.Unix(s.now(), 0)
 	q := r.URL.Query()
 	period := q.Get("periode")
-	from, to := now.AddDate(-1, 0, 0), now
+	from := now.AddDate(-1, 0, 0)
+	to := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local).Add(-time.Second)
 	switch period {
 	case "mois":
 		from = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
 	case "annee":
 		from = time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.Local)
 	case "tout":
-		from = time.Unix(0, 0)
+		from, to = time.Unix(0, 0), time.Unix(1<<40, 0) // les dépenses datées dans le futur comptent, comme dans les soldes
 	case "dates":
 		a, errA := time.ParseInLocation("2006-01-02", q.Get("du"), time.Local)
 		b, errB := time.ParseInLocation("2006-01-02", q.Get("au"), time.Local)
@@ -485,8 +499,8 @@ func (s *server) webAccount(w http.ResponseWriter, r *http.Request, c wctx) erro
 
 func (s *server) webNewAppPassword(w http.ResponseWriter, r *http.Request, c wctx) error {
 	label := strings.TrimSpace(r.PostFormValue("label"))
-	if len(label) > 100 {
-		label = label[:100]
+	if r := []rune(label); len(r) > 100 {
+		label = string(r[:100])
 	}
 	token, err := s.st.NewAppPassword(c.uid, label, s.now())
 	if err != nil {

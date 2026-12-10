@@ -46,48 +46,52 @@ func (s *server) runRepeats() error {
 	if err != nil {
 		return err
 	}
-	now := s.now()
-	today := time.Unix(now, 0).Format("2006-01-02")
 	for _, b := range bills {
-		p, err := s.st.Project(b.ProjectID)
-		if err != nil {
+		// Une dépense en panne ne doit pas bloquer celles des autres projets.
+		if err := s.repeatBill(b); err != nil {
+			log.Printf("répétition de la dépense %d : %v", b.ID, err)
+		}
+	}
+	return nil
+}
+
+func (s *server) repeatBill(b Bill) error {
+	p, err := s.st.Project(b.ProjectID)
+	if err != nil || p.ArchivedTs != nil {
+		return err
+	}
+	now := s.now()
+	today, created := time.Unix(now, 0).Format("2006-01-02"), false
+	for guard := 0; guard < 1000; guard++ { // borne : une date absurde ne doit pas remplir la base
+		next, ok := nextRepeat(b)
+		day := next.Format("2006-01-02")
+		if !ok || day > today || (b.RepeatUntil != nil && *b.RepeatUntil != "" && day > *b.RepeatUntil) {
+			break
+		}
+		owers := b.OwerIDs
+		if b.RepeatAllActive != 0 {
+			members, err := s.st.Members(b.ProjectID, 0)
+			if err != nil {
+				return err
+			}
+			owers = nil
+			for _, m := range members {
+				if m.Activated {
+					owers = append(owers, m.ID)
+				}
+			}
+		}
+		nb := b
+		nb.ID, nb.Timestamp, nb.LastChanged = 0, next.Unix(), now
+		if err := s.st.RepeatBill(&b, &nb, owers); err != nil {
 			return err
 		}
-		if p.ArchivedTs != nil {
-			continue
-		}
-		for guard := 0; guard < 1000; guard++ { // borne : une date absurde ne doit pas remplir la base
-			next, ok := nextRepeat(b)
-			day := next.Format("2006-01-02")
-			if !ok || day > today || (b.RepeatUntil != nil && *b.RepeatUntil != "" && day > *b.RepeatUntil) {
-				break
-			}
-			owers := b.OwerIDs
-			if b.RepeatAllActive != 0 {
-				members, err := s.st.Members(b.ProjectID, 0)
-				if err != nil {
-					return err
-				}
-				owers = nil
-				for _, m := range members {
-					if m.Activated {
-						owers = append(owers, m.ID)
-					}
-				}
-			}
-			nb := b
-			nb.ID, nb.Timestamp, nb.LastChanged = 0, next.Unix(), now
-			if err := s.st.SaveBill(&nb, owers); err != nil {
-				return err
-			}
-			b.Repeat, b.LastChanged = "n", now
-			if err := s.st.SaveBill(&b, nil); err != nil {
-				return err
-			}
-			s.record(&p, "Ardoise", "repeat", billLine(nb), true)
-			nb.OwerIDs = owers
-			b = nb
-		}
+		s.record(&p, "Ardoise", "repeat", billLine(nb), false)
+		nb.OwerIDs = owers
+		b, created = nb, true
+	}
+	if created { // une seule notification, même après un long rattrapage
+		s.notify(&p, "Ardoise", "repeat")
 	}
 	return nil
 }
