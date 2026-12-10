@@ -70,10 +70,10 @@
   {{end}}
 </section>
 {{end}}
+{{if .Can 4}}
 <details class="more"{{if .Error}} open{{end}}>
   <summary>{{.T "Autres réglages"}}</summary>
   <div>
-{{if .Can 4}}
 <section class="stack">
   <h2>{{.T "Projet"}}</h2>
   <form class="inline" method="post" action="{{.Base}}/nom">
@@ -119,6 +119,8 @@
   <p class="small muted">{{.T "ntfy n’est pas configuré sur ce serveur."}}</p>
   {{end}}
 </section>
+  </div>
+</details>
 {{end}}
 <section class="stack">
   <h2>{{.T "Suivi"}}</h2>
@@ -128,7 +130,5 @@
     <a class="btn" href="{{.Base}}/export.csv">{{.T "Exporter en CSV"}}</a>
   </div>
 </section>
-  </div>
-</details>
 {{if .Guest}}{{template "display" .}}{{end}}
 {{template "foot" .}}

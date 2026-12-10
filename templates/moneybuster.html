@@ -12,7 +12,7 @@
 <form class="stack" method="post" action="/index.php/login/flow">
   <p>{{.Tf "Connecter MoneyBuster au compte %s ?" .User}}</p>
   <p class="small muted">{{.T "MoneyBuster reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte."}}</p>
-  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Connecter"}}</button><a class="btn btn-quiet" href="/projets">{{.T "Annuler"}}</a></div>
+  <button class="btn btn-primary" type="submit">{{.T "Connecter"}}</button>
 </form>
 {{end}}
 {{template "foot" .}}

@@ -289,8 +289,16 @@ func (s *server) web(need int, h whandler) http.Handler {
 func (s *server) withNotFound(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := r.URL.Path; r.Method == http.MethodGet || r.Method == http.MethodHead {
-			if _, pattern := mux.Handler(r); pattern == "" && !strings.HasPrefix(p, "/ocs/") && !strings.HasPrefix(p, "/index.php/") &&
-				!strings.HasPrefix(p, "/remote.php/") && p != "/status.php" {
+			api := false
+			for _, x := range []string{"/ocs", "/index.php", "/remote.php", "/status.php"} {
+				api = api || p == x || strings.HasPrefix(p, x+"/")
+			}
+			// Une route qui n'existe qu'en POST garde son 405 : le mux rend aussi un motif vide pour elle.
+			post := r.Clone(r.Context())
+			post.Method = http.MethodPost
+			_, pattern := mux.Handler(r)
+			_, postPattern := mux.Handler(post)
+			if pattern == "" && postPattern == "" && !api {
 				// Sans identité : la page ne dit rien de l'appli, ni lien vers les projets.
 				pg := page{Lang: langOf(r), Base: "/", Guest: s.webUser(r) == ""}
 				w.Header().Set("Content-Security-Policy", webCSP)

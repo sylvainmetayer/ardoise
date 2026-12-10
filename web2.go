@@ -281,7 +281,12 @@ func statRows(totals map[string]float64, order []string) []statRow {
 	rows := make([]statRow, 0, len(order))
 	for _, k := range order {
 		if v := totals[k]; v >= cent {
-			rows = append(rows, statRow{Label: k, Amount: v, Part: v / sum * 100, Pct: int(v/sum*100 + 0.5)})
+			// Une dépense négative venue de l'API peut annuler le total : la barre reste entre 0 et 100.
+			part := 0.0
+			if sum > 0 {
+				part = min(v/sum*100, 100)
+			}
+			rows = append(rows, statRow{Label: k, Amount: v, Part: part, Pct: int(part + 0.5)})
 		}
 	}
 	return rows
@@ -461,13 +466,14 @@ func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) erro
 
 func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) error {
 	// Le journal garde le nom de la personne du lien, jamais le jeton.
-	sid, what := pathID(r, "sid"), ""
+	sid, what, found := pathID(r, "sid"), "", false
 	links, err := s.st.Links(c.page.P.ID)
 	if err != nil {
 		return err
 	}
 	for _, l := range links {
 		if l.ID == sid {
+			found = true
 			what = l.Label
 			if l.MemberID != nil {
 				if m, ok := memberByID(c.members, *l.MemberID); ok {
@@ -475,6 +481,9 @@ func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) e
 				}
 			}
 		}
+	}
+	if !found {
+		return seeOther(w, r, c.page.Base+"/reglages")
 	}
 	if err := s.st.DeleteShare(c.page.P.ID, sid); err != nil {
 		return err

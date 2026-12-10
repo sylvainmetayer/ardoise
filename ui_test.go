@@ -281,9 +281,10 @@ func TestBareMoneyBusterPageAndSmallThings(t *testing.T) {
 			t.Error("l'en-tête garde ses liens")
 		}
 	}
-	wants(t, alice.page("/index.php/login/flow"), `href="/projets">Annuler`, "Connecter")
-	if strings.Count(alice.page("/index.php/login/flow"), `href="/projets"`) != 1 {
-		t.Error("un seul lien hors de la page : Annuler")
+	// Aucun lien vers l'appli : la page s'ouvre dans la fenêtre de connexion de MoneyBuster.
+	wants(t, alice.page("/index.php/login/flow"), "Connecter")
+	if strings.Contains(alice.page("/index.php/login/flow"), `href="/projets"`) {
+		t.Error("la page de connexion mène à l'appli")
 	}
 	// /projets vide : « Créer » est le bouton principal ; plus avec un projet.
 	if body := alice.page("/projets"); !strings.Contains(body, `class="btn btn-primary" type="submit">Créer`) {
@@ -312,5 +313,24 @@ func TestBareMoneyBusterPageAndSmallThings(t *testing.T) {
 	}
 	if strings.Join(purposes, ",") != "any,maskable" {
 		t.Errorf("icônes 512 : %v", purposes)
+	}
+}
+
+// Constats de revue : un GET sur une route du web réservée au POST garde son 405, l'adresse nue de
+// l'API garde sa réponse brute, et une barre de stats reste entre 0 et 100 même si le total s'annule.
+func TestReviewNotFoundAndBars(t *testing.T) {
+	_, c := setup(t)
+	if code, _ := raw(c.h, "GET", "/langue", nil, "", ""); code != 405 {
+		t.Errorf("GET sur une route POST : %d", code)
+	}
+	for _, p := range []string{"/index.php", "/remote.php", "/ocs", "/status.php/x"} {
+		if code, body := raw(c.h, "GET", p, nil, "", ""); code != 404 || strings.Contains(body, "<html") {
+			t.Errorf("%s : %d, corps habillé : %v", p, code, strings.Contains(body, "<html"))
+		}
+	}
+	for _, r := range statRows(map[string]float64{"a": 10, "b": -10}, []string{"a", "b"}) {
+		if r.Pct < 0 || r.Pct > 100 {
+			t.Errorf("barre hors bornes : %+v", r)
+		}
 	}
 }
