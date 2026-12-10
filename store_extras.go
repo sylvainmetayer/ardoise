@@ -21,6 +21,10 @@ CREATE TABLE IF NOT EXISTS budgets(
   category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   amount REAL NOT NULL, notified_month TEXT NOT NULL DEFAULT '', notified_level INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(project_id, category_id));
+-- Saisies hors ligne : l'identifiant d'une dépense déjà créée, pour ne pas la créer deux fois si la réponse s'est perdue.
+CREATE TABLE IF NOT EXISTS idempotency(
+  key TEXT PRIMARY KEY, project_id TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idempotency_ts ON idempotency(ts);
 `
 
 // Colonnes ajoutées après la première version : ALTER échoue si elles existent déjà, ce qui est attendu.
@@ -39,6 +43,34 @@ func (s *Store) migrate() error {
 		}
 	}
 	return nil
+}
+
+// idempotencyKeep : au-delà, une saisie rejouée serait recréée ; une file restée si longtemps sans envoi est improbable.
+const idempotencyKeep = 14 * 24 * 3600
+
+// IdemSeen dit si cet identifiant a déjà servi à créer une dépense.
+func (s *Store) IdemSeen(key string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM idempotency WHERE key=?`, key).Scan(&n)
+	return n > 0, err
+}
+
+// IdemClaim réserve l'identifiant (false : déjà pris) et purge les plus anciens.
+func (s *Store) IdemClaim(key, projectID string, now int64) (bool, error) {
+	if _, err := s.db.Exec(`DELETE FROM idempotency WHERE ts < ?`, now-idempotencyKeep); err != nil {
+		return false, err
+	}
+	res, err := s.db.Exec(`INSERT OR IGNORE INTO idempotency(key, project_id, ts) VALUES(?,?,?)`, key, projectID, now)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// IdemRelease rend l'identifiant quand l'enregistrement a échoué : la personne pourra réessayer.
+func (s *Store) IdemRelease(key string) {
+	s.db.Exec(`DELETE FROM idempotency WHERE key=?`, key)
 }
 
 type JournalEntry struct {

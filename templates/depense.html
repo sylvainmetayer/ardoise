@@ -1,7 +1,8 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="{{.Base}}">{{.T "Annuler"}}</a></div>
 {{if .Errors}}<p class="notice" role="alert">{{.T "La dépense n’est pas enregistrée : corrige les champs signalés."}}</p>{{end}}
-<form class="stack" method="post" action="{{.Action}}">
+<form class="stack" method="post" action="{{.Action}}"{{if and .User (not .Bill)}} data-queue{{if .Posted}} data-posted{{end}}{{end}}>
+  {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{end}}
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
   <div class="field">
     <label for="amount">{{.T "Montant en euros"}}</label>
