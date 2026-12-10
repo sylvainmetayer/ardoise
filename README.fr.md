@@ -98,6 +98,7 @@ Options de `serve` :
 | `-web-user-header` | en-tête où le proxy écrit l'identifiant connecté | aucun |
 | `-client-ip-header` | en-tête qui porte l'adresse du client (sa dernière valeur compte), pour la limite des échecs | l'adresse de la connexion |
 | `-tz` | fuseau des dates affichées et saisies | `Europe/Paris` |
+| `-ntfy-lang` | langue des notifications ntfy, `fr` ou `en` | `fr` |
 | `-ntfy-url` | adresse du sujet ntfy à prévenir (jeton dans `ARDOISE_NTFY_TOKEN`) | aucune |
 | `-dev-user` | compte utilisé pour le web sans proxy : **aucune authentification**, sur son propre poste seulement | aucun |
 
@@ -107,7 +108,7 @@ donc copier `ardoise.db` seul pendant que le serveur tourne peut perdre des écr
 récentes. Soit arrêter le conteneur et copier tout le volume, soit lancer
 `sqlite3 ardoise.db ".backup 'copie.db'"` sur le fichier, depuis l'hôte. Les pièces jointes
 (une photo ou un PDF par dépense, 10 Mo au plus) sont des fichiers dans un dossier `pieces` à côté de la
-base, donc dans le même volume : le sauvegarder avec la base. L'export JSON d'un
+base, donc dans le même volume : le sauvegarder avec la base. Au démarrage, un fichier qu'aucune dépense ne désigne est rangé dans `pieces/orphelins`, jamais supprimé : à vider à la main. L'export JSON d'un
 projet (réglages, section « Suivi ») sert à déplacer ou archiver un projet, mais il omet les
 liens d'invité, les mots de passe d'appli, les partages et les pièces jointes : ce n'est pas une sauvegarde.
 

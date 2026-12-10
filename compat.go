@@ -48,6 +48,7 @@ type server struct {
 	// ntfyURL : adresse complète du sujet ntfy ; publicURL : adresse d'Ardoise vue du dehors, pour les liens.
 	ntfyURL, ntfyToken, publicURL string
 	fails                         *limiter
+	ntfyLang                      string // langue des notifications : elles n'ont pas de lecteur connu, donc pas de langue de page
 }
 
 func newServer(st *Store) *server {

@@ -203,6 +203,15 @@ var en = map[string]string{
 	"Ces personnes manquent dans « %s » (ou y sont en double) : %s. Ajoute-les d’abord : la dépense n’a pas été déplacée.": "These people are missing from “%s” (or appear twice): %s. Add them first: the expense was not moved.",
 	"a déplacé vers un autre projet": "moved to another project", "a reçu d’un autre projet": "received from another project",
 	"Ce projet a atteint la place permise pour ses pièces jointes (500 Mo) : retire d’abord des pièces.": "This project has reached the space allowed for its attachments (500 MB): remove some first.",
+	// Notifications ntfy (-ntfy-lang en).
+	"%s a ajouté une dépense dans %s": "%s added an expense in %s", "%s a modifié une dépense dans %s": "%s edited an expense in %s",
+	"%s a mis une dépense à la corbeille dans %s": "%s moved an expense to the trash in %s", "%s a restauré une dépense dans %s": "%s restored an expense in %s",
+	"%s a supprimé une dépense dans %s": "%s deleted an expense in %s", "%s a noté un remboursement dans %s": "%s recorded a repayment in %s",
+	"%s a répété une dépense dans %s": "%s repeated an expense in %s", "%s a déplacé une dépense hors de %s": "%s moved an expense out of %s",
+	"%s a déplacé une dépense vers %s":                                        "%s moved an expense into %s",
+	"Catégorie « %s » : %d %% du plafond du mois atteint (%s sur %s) dans %s": "Category “%s”: %d %% of this month’s cap reached (%s of %s) in %s",
+	"Rappel : soldes à régler dans %s":                                        "Reminder: balances to settle in %s", "%s doit %s à %s": "%s owes %s to %s",
+	"Le fichier de cette pièce jointe est introuvable sur le serveur.": "The file of this attachment cannot be found on the server.",
 	// Saisie hors ligne.
 	"Autre personne": "Someone else",
 	"Cette dépense a été saisie par une autre personne sur cet appareil : elle n’a pas été enregistrée.": "This expense was entered by someone else on this device: it was not saved.",

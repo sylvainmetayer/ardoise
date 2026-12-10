@@ -98,6 +98,7 @@ repeated. Options of `serve`:
 | `-web-user-header` | header in which the proxy writes the signed-in user | none |
 | `-client-ip-header` | header carrying the client address (its last value is used), for the limit on failed attempts | the connection's address |
 | `-tz` | time zone of the dates shown and entered | `Europe/Paris` |
+| `-ntfy-lang` | language of the ntfy notifications, `fr` or `en` | `fr` |
 | `-ntfy-url` | address of the ntfy topic to notify (token in `ARDOISE_NTFY_TOKEN`) | none |
 | `-dev-user` | account used for the web with no proxy: **no authentication at all**, your own machine only | none |
 
@@ -107,7 +108,7 @@ so copying `ardoise.db` alone while the server runs can miss recent writes. Eith
 the container and copy the whole volume, or run `sqlite3 ardoise.db ".backup 'copy.db'"`
 on the file from the host. Attachments (one photo or PDF per expense, 10 MB at most) are
 files in a `pieces` folder next to the database, so the same volume: back that folder up
-together with the database. A project's JSON export (settings, section "Records") is
+together with the database. At start-up, a file no expense points to is moved to `pieces/orphelins`, never deleted: empty it by hand. A project's JSON export (settings, section "Records") is
 handy to move or archive one project, but it leaves out guest links, app passwords and
 shares, and the attachments: it is not a backup.
 

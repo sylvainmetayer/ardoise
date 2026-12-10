@@ -39,6 +39,7 @@ func main() {
 		userHeader := fs.String("web-user-header", "", "en-tête où le proxy d'authentification écrit l'identifiant (ex. Remote-User) ; seulement si le proxy l'efface des requêtes des clients")
 		devUser := fs.String("dev-user", "", "compte utilisé pour le web sans proxy : essais sur un poste seulement")
 		ntfyURL := fs.String("ntfy-url", "", "adresse du sujet ntfy à prévenir (ex. https://ntfy.example/ardoise) ; le jeton vient de ARDOISE_NTFY_TOKEN")
+		ntfyLang := fs.String("ntfy-lang", "fr", "langue des phrases des notifications ntfy : fr ou en (les montants gardent le format français)")
 		publicURL := fs.String("public-url", "", "adresse d'Ardoise vue du dehors, pour les liens d'invité et de notification")
 		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
 		fs.Parse(os.Args[2:])
@@ -47,11 +48,16 @@ func main() {
 			log.Fatalf("fuseau %q inconnu : %v", *tz, err)
 		}
 		time.Local = loc
+		if *ntfyLang != "fr" && *ntfyLang != "en" {
+			log.Fatalf("-ntfy-lang %q inconnu : fr ou en", *ntfyLang)
+		}
 		st := mustOpen(*dbPath)
 		srv := newServer(st)
 		srv.ipHeader = *ipHeader
 		srv.userHeader, srv.devUser = *userHeader, *devUser
 		srv.ntfyURL, srv.ntfyToken, srv.publicURL = *ntfyURL, os.Getenv("ARDOISE_NTFY_TOKEN"), strings.TrimRight(*publicURL, "/")
+		srv.ntfyLang = *ntfyLang
+		st.sweepPieces()
 		go srv.repeatLoop()
 		if *devUser != "" {
 			log.Printf("ATTENTION : -dev-user ouvre le web sans authentification, en tant que %s", *devUser)

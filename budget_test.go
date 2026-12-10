@@ -257,3 +257,17 @@ func TestBudgetDeletedWithProject(t *testing.T) {
 		t.Errorf("%d plafonds restent après la suppression du projet", n)
 	}
 }
+
+// -ntfy-lang en : chaque phrase de notification a sa traduction.
+func TestNtfySentencesTranslated(t *testing.T) {
+	for k, a := range actions {
+		if a[1] != "" && en[a[1]] == "" {
+			t.Errorf("notification %q sans anglais", k)
+		}
+	}
+	for _, s := range []string{"Catégorie « %s » : %d %% du plafond du mois atteint (%s sur %s) dans %s", "Rappel : soldes à régler dans %s", "%s doit %s à %s"} {
+		if en[s] == "" {
+			t.Errorf("%q sans anglais", s)
+		}
+	}
+}

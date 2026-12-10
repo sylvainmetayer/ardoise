@@ -5,7 +5,6 @@ package main
 import (
 	"encoding/csv"
 	"errors"
-	"fmt"
 	"html"
 	"html/template"
 	"log"
@@ -56,7 +55,7 @@ func (s *server) record(p *Project, actor, action, what string, notify bool) {
 
 func (s *server) notify(p *Project, actor, action string) {
 	if actions[action][1] != "" {
-		s.push(p, fmt.Sprintf(actions[action][1], actor, p.Name))
+		s.push(p, page{Lang: s.ntfyLang}.Tf(actions[action][1], actor, p.Name))
 	}
 }
 
@@ -145,7 +144,7 @@ func (s *server) checkBudget(p *Project, b Bill) {
 	}
 	for _, l := range cats {
 		if l.ID == b.CategoryID && l.Name != nil {
-			s.push(p, fmt.Sprintf("Catégorie « %s » : %d %% du plafond du mois atteint (%s sur %s) dans %s", *l.Name, level, money(spent), money(limit), p.Name))
+			s.push(p, page{Lang: s.ntfyLang}.Tf("Catégorie « %s » : %d %% du plafond du mois atteint (%s sur %s) dans %s", *l.Name, level, money(spent), money(limit), p.Name))
 		}
 	}
 }

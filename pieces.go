@@ -142,6 +142,58 @@ func (s *Store) removePieces(files []string) {
 	}
 }
 
+// sweepPieces range dans pieces/orphelins, au démarrage du serveur, les fichiers vieux de plus d'une heure qu'aucune
+// ligne ne désigne : restes d'un plantage ou de deux remplacements simultanés. Rien n'est supprimé : une base restaurée
+// plus ancienne que le dossier, ou une autre base du même dossier, ne doit pas coûter ses pièces. À vider à la main.
+func (s *Store) sweepPieces() {
+	if s.piecesDir == "" {
+		return
+	}
+	rows, err := s.db.Query(`SELECT file FROM attachments`)
+	if err != nil {
+		log.Printf("pièces : %v", err)
+		return
+	}
+	known := map[string]bool{}
+	for rows.Next() {
+		var f string
+		if err = rows.Scan(&f); err != nil {
+			break
+		}
+		known[f] = true
+	}
+	rows.Close()
+	if err != nil || rows.Err() != nil {
+		log.Printf("pièces : balayage abandonné")
+		return
+	}
+	files, err := os.ReadDir(s.piecesDir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) { // dossier absent : rien à faire
+			log.Printf("pièces : %v", err)
+		}
+		return
+	}
+	aside, n := filepath.Join(s.piecesDir, "orphelins"), 0
+	for _, f := range files {
+		info, err := f.Info()
+		if err != nil || !info.Mode().IsRegular() || known[f.Name()] || time.Since(info.ModTime()) < time.Hour {
+			continue
+		}
+		if err = os.MkdirAll(aside, 0o700); err == nil {
+			err = os.Rename(filepath.Join(s.piecesDir, f.Name()), filepath.Join(aside, f.Name()))
+		}
+		if err != nil {
+			log.Printf("pièces : %v", err)
+			continue
+		}
+		n++
+	}
+	if n > 0 {
+		log.Printf("pièces : %d fichier(s) sans dépense rangé(s) dans %s", n, aside)
+	}
+}
+
 // writePiece écrit le fichier sous un nom au hasard, par un fichier temporaire du même dossier puis rename.
 func (s *Store) writePiece(data []byte) (string, error) {
 	if s.piecesDir == "" {
@@ -262,8 +314,15 @@ func (s *server) webPiece(w http.ResponseWriter, r *http.Request, c wctx) error 
 	if err != nil {
 		log.Printf("pièce de la dépense %d de %s : %v", b.ID, c.page.P.ID, err) // ligne sans fichier : dossier non restauré ?
 	}
-	if a == nil || f == nil || err != nil {
+	if a == nil {
 		s.errorPage(w, c.page, http.StatusNotFound, "Pièce introuvable", "Cette dépense n’a pas de pièce jointe.")
+		return nil
+	}
+	if f == nil && err == nil {
+		log.Printf("pièce de la dépense %d de %s : fichier %q illisible", b.ID, c.page.P.ID, a.File)
+	}
+	if f == nil || err != nil {
+		s.errorPage(w, c.page, http.StatusNotFound, "Pièce introuvable", "Le fichier de cette pièce jointe est introuvable sur le serveur.")
 		return nil
 	}
 	defer f.Close()

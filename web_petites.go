@@ -120,9 +120,10 @@ func (s *server) runReminders() {
 			log.Printf("rappels : %v", err)
 			continue
 		}
-		text := "Rappel : soldes à régler dans " + p.Name
+		pg := page{Lang: s.ntfyLang}
+		text := pg.Tf("Rappel : soldes à régler dans %s", p.Name)
 		for _, t := range plan {
-			text += "\n" + t.FromName + " doit " + money(t.Amount) + " à " + t.ToName
+			text += "\n" + pg.Tf("%s doit %s à %s", t.FromName, money(t.Amount), t.ToName)
 		}
 		s.push(&p, text)
 	}

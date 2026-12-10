@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 var (
@@ -574,5 +576,32 @@ func TestPieceDeletionDisabledAndQuota(t *testing.T) {
 	}
 	if page := e.alice.do("GET", "/p/maison/d/"+itoa(e.bill.ID), nil).Body.String(); strings.Contains(page, "/piece/supprimer") || strings.Contains(page, `enctype="multipart/form-data"`) {
 		t.Error("la page propose encore de remplacer ou de retirer la pièce")
+	}
+}
+
+// Au démarrage : un fichier sans ligne part, la pièce d'une dépense reste ; une ligne sans fichier le dit.
+func TestPieceSweepAndLostFile(t *testing.T) {
+	e := pieceSetup(t)
+	e.attach(e.bill, "a.jpg", "image/jpeg", jpegData)
+	kept := e.files()
+	old := time.Now().Add(-2 * time.Hour)
+	for _, n := range []string{"orphelin", ".envoi-123"} {
+		os.WriteFile(filepath.Join(e.dir(), n), []byte("x"), 0o600)
+		os.Chtimes(filepath.Join(e.dir(), n), old, old)
+	}
+	os.WriteFile(filepath.Join(e.dir(), "recent"), []byte("x"), 0o600) // un envoi peut-être en cours ailleurs : il reste
+	e.srv.st.sweepPieces()
+	e.srv.st.sweepPieces() // le dossier orphelins n'est pas balayé à son tour
+	if _, err := os.Stat(filepath.Join(e.dir(), "orphelins", "orphelin")); err != nil {
+		t.Errorf("l'orphelin devait être rangé, pas supprimé : %v", err)
+	}
+	if got := e.files(); len(got) != 3 || !slices.Contains(got, kept[0]) || !slices.Contains(got, "recent") {
+		t.Fatalf("après balayage : %v", got)
+	}
+	os.Remove(filepath.Join(e.dir(), "recent"))
+	os.Remove(filepath.Join(e.dir(), kept[0]))
+	rec := e.get(e.path(e.bill))
+	if rec.Code != 404 || !strings.Contains(rec.Body.String(), "introuvable sur le serveur") {
+		t.Errorf("fichier perdu : %d", rec.Code)
 	}
 }
