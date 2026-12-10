@@ -890,6 +890,7 @@ type billForm struct {
 	Focus                              string // premier champ en erreur : il reçoit autofocus
 	Idem                               string // identifiant de saisie (champ caché) : rejoué, il ne crée pas la dépense deux fois
 	Posted                             bool   // formulaire rendu de nouveau après un envoi refusé : l'identifiant envoyé est gardé
+	Hints                              string // création : JSON libellé → catégorie de la dernière dépense de ce libellé
 	Piece                              *Attachment
 	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
 }
@@ -904,6 +905,11 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 		f.Repeats[i] = option{o.Value, f.T(o.Label)}
 	}
 	var err error
+	if b == nil {
+		if f.Hints, err = s.st.Hints(pid); err != nil {
+			log.Printf("catégories devinées : %v", err) // un confort : le formulaire s'affiche sans
+		}
+	}
 	if f.Categories, err = s.st.Labels(pid, "categories", c.page.P.CategorySort); err != nil {
 		return nil, err
 	}

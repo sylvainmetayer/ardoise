@@ -450,3 +450,35 @@ func TestMoveBill(t *testing.T) {
 		t.Errorf("suppression désactivée : %d", rec.Code)
 	}
 }
+
+// Nouvelle dépense : le formulaire porte, par libellé, la catégorie et les personnes de la dernière fois.
+func TestBillFormHints(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	mk := func(what string, cat, ts int64, owers ...int64) {
+		b := Bill{ProjectID: "maison", What: what, Amount: 5, Timestamp: ts, PayerID: ms[0].ID, CategoryID: cat, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: 1}
+		if err := srv.st.SaveBill(&b, owers); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if h, err := srv.st.Hints("maison"); err != nil || h != "" {
+		t.Fatalf("projet vide : %q, %v", h, err)
+	}
+	mk("Pain", 3, 100, ms[0].ID, ms[1].ID)
+	mk(" pain ", 7, 200, ms[1].ID) // la plus récente l'emporte, sans casse ni espaces
+	mk("Virement", categoryReimburse, 300, ms[1].ID)
+	h, err := srv.st.Hints("maison")
+	want := `{"pain":7}`
+	if err != nil || h != want {
+		t.Fatalf("Hints = %s, %v ; attendu %s", h, err, want)
+	}
+	page := alice.do("GET", "/p/maison/ajouter", nil).Body.String()
+	for _, w := range []string{`data-hints="{&#34;pain&#34;:7}"`, `src="/static/suggere.js"`, `id="what-hint"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("la page de création ne contient pas %s", w)
+		}
+	}
+	bills, _ := srv.st.Bills("maison", BillFilter{})
+	if edit := alice.do("GET", "/p/maison/d/"+itoa(bills[0].ID), nil).Body.String(); strings.Contains(edit, "data-hints") {
+		t.Error("la modification d'une dépense ne devine rien")
+	}
+}

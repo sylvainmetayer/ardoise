@@ -12,8 +12,9 @@
   </div>
   <div class="field">
     <label for="what">{{.T "Libellé"}}</label>
-    <input class="input" id="what" name="what" autocomplete="off" maxlength="300" value="{{.What}}" required{{if index .Errors "what"}} aria-invalid="true" aria-describedby="what-help"{{end}}{{if eq .Focus "what"}} autofocus{{end}}>
+    <input class="input" id="what" name="what" autocomplete="off" maxlength="300" value="{{.What}}" required{{if index .Errors "what"}} aria-invalid="true" aria-describedby="what-help"{{end}}{{if eq .Focus "what"}} autofocus{{end}}{{if .Hints}} data-hints="{{.Hints}}"{{end}}>
     <p class="help help-error" id="what-help">{{index .Errors "what"}}</p>
+    {{if .Hints}}<p class="help" id="what-hint" role="status" data-text="{{.T "Catégorie reprise de la dernière fois :"}}"></p>{{end}}
   </div>
   <div class="field">
     <label for="payer">{{.T "Payé par"}}</label>
@@ -107,4 +108,5 @@
   <p class="help" id="move-note">{{.T "Le payeur et les personnes concernées sont retrouvés par leur nom dans l’autre projet, la catégorie et le moyen de paiement aussi (sinon ils restent vides). La répétition n’est pas gardée. La dépense quitte ce projet pour de bon."}}</p>
 </form>
 {{end}}
-{{template "foot" .}}
+{{if .Hints}}<script src="/static/suggere.js" defer></script>
+{{end}}{{template "foot" .}}

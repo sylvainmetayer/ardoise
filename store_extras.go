@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 )
 
@@ -423,4 +424,32 @@ func (s *Store) RepeatBill(old, next *Bill, owers []int64) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// Hints : pour les 300 libellés les plus récents du projet qui ont une catégorie, celle de leur dernière dépense,
+// en JSON {"libellé en minuscules": catégorie}. Vide s'il n'y a rien. Les remboursements et les libellés longs n'y sont pas.
+func (s *Store) Hints(projectID string) (string, error) {
+	rows, err := s.db.Query(`SELECT what, category_id FROM bills WHERE project_id=? AND deleted=0 AND category_id>0 AND length(what)<=60
+		ORDER BY timestamp DESC, id DESC LIMIT 3000`, projectID)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() && len(out) < 300 {
+		var what string
+		var cat int64
+		if err := rows.Scan(&what, &cat); err != nil {
+			return "", err
+		}
+		key := strings.ToLower(strings.TrimSpace(what))
+		if _, seen := out[key]; !seen && key != "" {
+			out[key] = cat
+		}
+	}
+	if err := rows.Err(); err != nil || len(out) == 0 {
+		return "", err
+	}
+	j, err := json.Marshal(out)
+	return string(j), err
 }

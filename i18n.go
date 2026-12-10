@@ -212,6 +212,7 @@ var en = map[string]string{
 	"Catégorie « %s » : %d %% du plafond du mois atteint (%s sur %s) dans %s": "Category “%s”: %d %% of this month’s cap reached (%s of %s) in %s",
 	"Rappel : soldes à régler dans %s":                                        "Reminder: balances to settle in %s", "%s doit %s à %s": "%s owes %s to %s",
 	"Le fichier de cette pièce jointe est introuvable sur le serveur.": "The file of this attachment cannot be found on the server.",
+	"Catégorie reprise de la dernière fois :":                          "Category from last time:",
 	// Saisie hors ligne.
 	"Autre personne": "Someone else",
 	"Cette dépense a été saisie par une autre personne sur cet appareil : elle n’a pas été enregistrée.": "This expense was entered by someone else on this device: it was not saved.",
