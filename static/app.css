@@ -103,6 +103,7 @@ details.more > div { display: grid; gap: var(--space-md); padding-bottom: var(--
 body { min-height: 100dvh; }
 .top { display: flex; align-items: center; gap: var(--space-lg); min-height: 56px; padding: 0 var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .page { width: 100%; max-width: 44rem; margin-inline: auto; display: grid; align-content: start; gap: var(--space-md); padding: var(--space-md) var(--space-md) 10rem; }
+.top-account { margin-left: auto; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 48px; }
 .tabs-fixed { position: fixed; inset: auto 0 0 0; z-index: var(--z-sticky-nav); }
 .addbar { position: fixed; inset: auto 0 56px 0; z-index: var(--z-sticky); padding: var(--space-sm) var(--space-md); background: var(--color-paper); border-top: var(--rule-hair) solid var(--color-rule); }

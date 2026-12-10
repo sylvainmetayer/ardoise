@@ -20,6 +20,7 @@
     <a href="{{.Base}}/stats"{{if eq .Tab "stats"}} aria-current="page"{{end}}>{{.T "Stats"}}</a>
     <a href="{{.Base}}/reglages"{{if eq .Tab "reglages"}} aria-current="page"{{end}}>{{.T "Réglages"}}</a>
   </nav>{{end}}
+  {{if not .Guest}}<a class="btn btn-quiet top-account" href="/compte">{{.T "Mon compte"}}</a>{{end}}
 </header>
 <main class="page">
 {{end}}
