@@ -92,6 +92,9 @@ type page struct {
 	Level            int
 	Me               *Member
 	Guest            bool
+	Bare             bool              // pas de navigation dans l'en-tête : page ouverte dans la fenêtre intégrée d'une autre appli
+	Sub              bool              // sous-page de l'onglet : l'onglet est le parent, pas la page courante
+	Notice           string            // message de réussite après un formulaire, choisi dans notices
 	Refresh          template.HTMLAttr // attribut content d'une balise meta refresh : la page repart d'elle-même, sans script
 }
 
@@ -108,6 +111,33 @@ func (p page) T(s string) string {
 func (p page) Tf(format string, a ...any) string { return fmt.Sprintf(p.T(format), a...) }
 
 func (p page) Can(min int) bool { return p.Level >= min }
+
+// Cur marque l'onglet de la page : « page » sur l'onglet lui-même, « true » sur son parent quand on est sur une sous-page.
+func (p page) Cur(tab string) template.HTMLAttr {
+	switch {
+	case p.Tab != tab:
+		return ""
+	case p.Sub:
+		return ` aria-current="true"`
+	}
+	return ` aria-current="page"`
+}
+
+// notices : les messages de réussite que ?ok= peut afficher. Une valeur absente de la liste n'affiche rien,
+// et jamais un texte venu de l'adresse.
+var notices = map[string]string{
+	"created": "Projet créé.", "added": "Dépense enregistrée.", "edited": "Dépense modifiée.", "trashed": "Dépense mise à la corbeille.",
+	"settled": "Remboursement noté.", "member-added": "Personne ajoutée.", "member-saved": "Personne enregistrée.",
+	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
+	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.",
+	"restored": "Dépense restaurée.", "purged": "Dépense supprimée pour de bon.", "emptied": "Corbeille vidée.",
+	"password-removed": "Mot de passe d’appli retiré.",
+}
+
+// done renvoie vers la page d'arrivée avec le code du message à y afficher.
+func done(w http.ResponseWriter, r *http.Request, to, code string) error {
+	return seeOther(w, r, to+"?ok="+code)
+}
 
 type wctx struct {
 	uid     string
@@ -128,6 +158,8 @@ func (s *server) render(w http.ResponseWriter, status int, name string, data any
 	_, err := buf.WriteTo(w)
 	return err
 }
+
+const webCSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 func (s *server) errorPage(w http.ResponseWriter, pg page, status int, title, msg string) {
 	err := s.render(w, status, "erreur.html", struct {
@@ -163,11 +195,14 @@ func (s *server) webUser(r *http.Request) string {
 // et vérifie le niveau d'accès.
 func (s *server) web(need int, h whandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", webCSP)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "private, no-cache") // pages de comptes et de liens d'invité : jamais gardées par un cache partagé
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		c := wctx{page: page{Lang: langOf(r)}}
+		if r.Method == http.MethodGet {
+			c.page.Notice = c.page.T(notices[r.URL.Query().Get("ok")])
+		}
 		pid, level := r.PathValue("pid"), 0
 		var linkMember *int64
 		var err error
@@ -246,6 +281,26 @@ func (s *server) web(need int, h whandler) http.Handler {
 			log.Printf("erreur interne : %v", err)
 			s.errorPage(w, c.page, http.StatusInternalServerError, "Erreur", "Quelque chose a cassé de notre côté. Réessaie dans un instant.")
 		}
+	})
+}
+
+// withNotFound habille l'adresse inconnue d'une page du web. L'API (Nextcloud, Cospend) garde la réponse brute du mux :
+// /index.php/avatar/… doit rester une erreur, MoneyBuster décode toute réponse inférieure à 400 comme une image.
+func (s *server) withNotFound(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := r.URL.Path; r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if _, pattern := mux.Handler(r); pattern == "" && !strings.HasPrefix(p, "/ocs/") && !strings.HasPrefix(p, "/index.php/") &&
+				!strings.HasPrefix(p, "/remote.php/") && p != "/status.php" {
+				// Sans identité : la page ne dit rien de l'appli, ni lien vers les projets.
+				pg := page{Lang: langOf(r), Base: "/", Guest: s.webUser(r) == ""}
+				w.Header().Set("Content-Security-Policy", webCSP)
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				w.Header().Set("Cache-Control", "private, no-cache")
+				s.errorPage(w, pg, http.StatusNotFound, "Page introuvable", "Cette adresse ne mène à aucune page d’Ardoise.")
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
 	})
 }
 
@@ -436,7 +491,7 @@ func (s *server) webNewProject(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.st.SaveMember(&me); err != nil {
 		return err
 	}
-	return seeOther(w, r, "/p/"+url.PathEscape(pid)+"/reglages")
+	return done(w, r, "/p/"+url.PathEscape(pid)+"/reglages", "created")
 }
 
 var (
@@ -573,8 +628,14 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		MineWord, MineClass      string
 		Query, Prev, Next        string
 		Days                     []billDay
+		Found                    int64 // nombre de dépenses qui répondent à la recherche ou aux filtres
 	}{page: c.page, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
 	data.Title, data.Tab = c.page.P.Name, "depenses"
+	if q != "" || len(picked) > 0 {
+		if data.Found, err = s.st.CountFound(pid, filter); err != nil {
+			return err
+		}
+	}
 	link := func(n int64) string {
 		v := url.Values{}
 		for k := range picked {
@@ -727,7 +788,7 @@ func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) er
 		return err
 	}
 	s.record(c.page.P, c.actor, "settle", billLine(b), true)
-	return seeOther(w, r, c.page.Base+"/soldes")
+	return done(w, r, c.page.Base+"/soldes", "settled")
 }
 
 type option struct{ Value, Label string }
@@ -748,6 +809,7 @@ type billForm struct {
 	Categories, PaymentModes           []Label
 	Repeats                            []option
 	Errors                             map[string]string
+	Focus                              string // premier champ en erreur : il reçoit autofocus
 }
 
 // newBillForm prépare le formulaire : membres actifs (plus ceux de la dépense), catégories, moyens de paiement.
@@ -755,7 +817,7 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	pid := c.page.P.ID
 	f := &billForm{page: c.page, Bill: b, Action: c.page.Base + "/ajouter", Split: "parts", Repeat: "n",
 		Owers: map[int64]bool{}, Parts: map[int64]string{}, Repeats: make([]option, len(repeats)), Errors: map[string]string{}}
-	f.Title, f.Tab = f.T("Nouvelle dépense"), "depenses"
+	f.Title, f.Tab, f.Sub = f.T("Nouvelle dépense"), "depenses", true
 	for i, o := range repeats {
 		f.Repeats[i] = option{o.Value, f.T(o.Label)}
 	}
@@ -937,6 +999,12 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		f.Errors["for"] = f.T("Coche au moins une personne.")
 	}
 	if len(f.Errors) > 0 {
+		for _, k := range []string{"amount", "what", "payer", "for", "date", "parts", "comment"} {
+			if f.Errors[k] != "" {
+				f.Focus = k
+				break
+			}
+		}
 		return s.render(w, http.StatusUnprocessableEntity, "depense.html", f)
 	}
 
@@ -998,7 +1066,10 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if err != nil {
 		return err
 	}
-	return seeOther(w, r, c.page.Base)
+	if old != nil {
+		return done(w, r, c.page.Base, "edited")
+	}
+	return done(w, r, c.page.Base, "added")
 }
 
 func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -1018,7 +1089,7 @@ func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) e
 		return err
 	}
 	s.record(c.page.P, c.actor, "trash", billLine(*b), true)
-	return seeOther(w, r, c.page.Base)
+	return done(w, r, c.page.Base, "trashed")
 }
 
 type linkRow struct {
@@ -1124,7 +1195,10 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 		return err
 	}
 	s.record(c.page.P, c.actor, "member", name, false)
-	return seeOther(w, r, c.page.Base+"/reglages")
+	if id == 0 {
+		return done(w, r, c.page.Base+"/reglages", "member-added")
+	}
+	return done(w, r, c.page.Base+"/reglages", "member-saved")
 }
 
 // webClaimMember relie une personne du projet au compte connecté, si ni l'un ni l'autre n'est déjà lié.
@@ -1138,7 +1212,7 @@ func (s *server) webClaimMember(w http.ResponseWriter, r *http.Request, c wctx) 
 	if err := s.st.SaveMember(&m); err != nil {
 		return err
 	}
-	return seeOther(w, r, c.page.Base+"/reglages")
+	return done(w, r, c.page.Base+"/reglages", "linked")
 }
 
 func (s *server) webRenameProject(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -1151,5 +1225,5 @@ func (s *server) webRenameProject(w http.ResponseWriter, r *http.Request, c wctx
 	if err := s.st.SaveProject(&p, false); err != nil {
 		return err
 	}
-	return seeOther(w, r, c.page.Base+"/reglages")
+	return done(w, r, c.page.Base+"/reglages", "renamed")
 }

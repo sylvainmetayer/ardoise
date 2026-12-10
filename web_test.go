@@ -92,7 +92,7 @@ func TestWebFlow(t *testing.T) {
 	if loc := alice.do("GET", "/", nil).Header().Get("Location"); loc != "/projets" {
 		t.Errorf("accueil sans projet : %q", loc)
 	}
-	if loc := alice.post("/projets", url.Values{"name": {"Vacances d'été"}}); loc != "/p/vacances-d-%C3%A9t%C3%A9/reglages" {
+	if loc := alice.post("/projets", url.Values{"name": {"Vacances d'été"}}); loc != "/p/vacances-d-%C3%A9t%C3%A9/reglages?ok=created" {
 		t.Fatalf("projet créé : %q", loc)
 	}
 	base := "/p/vacances-d-%C3%A9t%C3%A9"

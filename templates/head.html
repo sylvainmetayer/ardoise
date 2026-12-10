@@ -18,17 +18,30 @@
 <body>
 <a class="skip" href="#contenu">{{.T "Aller au contenu"}}</a>
 <header class="top">
-  {{if .Guest}}<a class="wordmark" href="{{.Base}}">Ardoise</a>{{else}}<a class="wordmark" href="/projets" aria-label="{{.T "Ardoise, tous les projets"}}">Ardoise</a>{{end}}
+  {{if .Bare}}<span class="wordmark">Ardoise</span>{{else if .Guest}}<a class="wordmark" href="{{.Base}}">Ardoise</a>{{else}}<a class="wordmark" href="/projets" aria-label="{{.T "Ardoise, tous les projets"}}">Ardoise</a>{{end}}
   {{if .P}}<nav class="tabs tabs-fixed" aria-label="{{.T "Projet"}}">
-    <a href="{{.Base}}"{{if eq .Tab "depenses"}} aria-current="page"{{end}}>{{.T "Dépenses"}}</a>
-    <a href="{{.Base}}/soldes"{{if eq .Tab "soldes"}} aria-current="page"{{end}}>{{.T "Soldes"}}</a>
-    <a href="{{.Base}}/stats"{{if eq .Tab "stats"}} aria-current="page"{{end}}>{{.T "Stats"}}</a>
-    <a href="{{.Base}}/reglages"{{if eq .Tab "reglages"}} aria-current="page"{{end}}>{{.T "Réglages"}}</a>
+    <a href="{{.Base}}"{{.Cur "depenses"}}>{{.T "Dépenses"}}</a>
+    <a href="{{.Base}}/soldes"{{.Cur "soldes"}}>{{.T "Soldes"}}</a>
+    <a href="{{.Base}}/stats"{{.Cur "stats"}}>{{.T "Stats"}}</a>
+    <a href="{{.Base}}/reglages"{{.Cur "reglages"}}>{{.T "Réglages"}}</a>
   </nav>{{end}}
-  {{if not .Guest}}<a class="btn btn-quiet top-account" href="/compte">{{.T "Mon compte"}}</a>{{end}}
+  {{if or .Guest .Bare}}{{else}}<a class="btn btn-quiet top-account" href="/compte">{{.T "Mon compte"}}</a>{{end}}
 </header>
 <main class="page" id="contenu" tabindex="-1">
-{{end}}
+{{if .Notice}}<p class="notice notice-ok" role="status">{{.Notice}}</p>
+{{end}}{{end}}
+{{define "display"}}<section class="stack">
+  <h2>{{.T "Affichage"}}</h2>
+  <div class="inline" role="group" aria-label="{{.T "Mode d’affichage"}}" data-needs-js hidden>
+    <button class="btn" type="button" data-set-mode="">{{.T "Automatique"}}</button>
+    <button class="btn" type="button" data-set-mode="light">{{.T "Clair"}}</button>
+    <button class="btn" type="button" data-set-mode="dark">{{.T "Sombre"}}</button>
+  </div>
+  <form class="inline" method="post" action="{{.Base}}/langue">
+    <button class="btn" type="submit" name="lang" value="fr" lang="fr"{{if eq .Lang "fr"}} aria-pressed="true"{{end}}>Français</button>
+    <button class="btn" type="submit" name="lang" value="en" lang="en"{{if eq .Lang "en"}} aria-pressed="true"{{end}}>English</button>
+  </form>
+</section>{{end}}
 {{define "foot"}}</main>
 </body>
 </html>

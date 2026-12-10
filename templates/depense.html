@@ -5,17 +5,17 @@
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
   <div class="field">
     <label for="amount">{{.T "Montant en euros"}}</label>
-    <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required{{if index .Errors "amount"}} aria-invalid="true" aria-describedby="amount-help" autofocus{{else if not .Bill}}{{if not .Errors}} autofocus{{end}}{{end}}>
+    <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required{{if index .Errors "amount"}} aria-invalid="true" aria-describedby="amount-help"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors))}} autofocus{{end}}>
     <p class="help help-error" id="amount-help">{{index .Errors "amount"}}</p>
   </div>
   <div class="field">
     <label for="what">{{.T "Libellé"}}</label>
-    <input class="input" id="what" name="what" autocomplete="off" maxlength="300" value="{{.What}}" required{{if index .Errors "what"}} aria-invalid="true" aria-describedby="what-help"{{end}}>
+    <input class="input" id="what" name="what" autocomplete="off" maxlength="300" value="{{.What}}" required{{if index .Errors "what"}} aria-invalid="true" aria-describedby="what-help"{{end}}{{if eq .Focus "what"}} autofocus{{end}}>
     <p class="help help-error" id="what-help">{{index .Errors "what"}}</p>
   </div>
   <div class="field">
     <label for="payer">{{.T "Payé par"}}</label>
-    <select class="select" id="payer" name="payer"{{if index .Errors "payer"}} aria-invalid="true" aria-describedby="payer-help"{{end}}>
+    <select class="select" id="payer" name="payer"{{if index .Errors "payer"}} aria-invalid="true" aria-describedby="payer-help"{{end}}{{if eq .Focus "payer"}} autofocus{{end}}>
       {{range .Members}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>
     <p class="help help-error" id="payer-help">{{index .Errors "payer"}}</p>
@@ -23,19 +23,19 @@
   <fieldset class="field"{{if index .Errors "for"}} aria-invalid="true" aria-describedby="for-help"{{end}}>
     <legend>{{.T "Pour qui"}}</legend>
     <div class="checks">
-      {{range .Members}}<label class="check"><input type="checkbox" name="for" value="{{.ID}}"{{if index $.Owers .ID}} checked{{end}}> {{.Name}}</label>{{end}}
+      {{range $i, $m := .Members}}<label class="check"><input type="checkbox" name="for" value="{{$m.ID}}"{{if index $.Owers $m.ID}} checked{{end}}{{if and (eq $.Focus "for") (eq $i 0)}} autofocus{{end}}> {{$m.Name}}</label>{{end}}
     </div>
     <p class="help help-error" id="for-help">{{index .Errors "for"}}</p>
   </fieldset>
   <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "date") (index .Errors "comment")}} open{{end}}>
     <summary>{{.T "Plus de détails"}}</summary>
     <div>
-      <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p></div>
-      <div class="field"><label for="cat">{{.T "Catégorie"}}</label><select class="select" id="cat" name="cat">
+      <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p></div>
+      <div class="field"><label for="cat">{{.T "Catégorie (facultatif)"}}</label><select class="select" id="cat" name="cat">
         <option value="0">{{.T "Aucune"}}</option>
         {{range .Categories}}<option value="{{.ID}}"{{if eq .ID $.CategoryID}} selected{{end}}>{{.Name}}</option>{{end}}
       </select></div>
-      <div class="field"><label for="pm">{{.T "Moyen de paiement"}}</label><select class="select" id="pm" name="pm">
+      <div class="field"><label for="pm">{{.T "Moyen de paiement (facultatif)"}}</label><select class="select" id="pm" name="pm">
         <option value="0">{{.T "Aucun"}}</option>
         {{range .PaymentModes}}<option value="{{.ID}}"{{if eq .ID $.PaymentModeID}} selected{{end}}>{{.Name}}</option>{{end}}
       </select></div>
@@ -47,7 +47,7 @@
       </select></div>
       <fieldset class="field"{{if index .Errors "parts"}} aria-invalid="true" aria-describedby="parts-help"{{end}}>
         <legend>{{.T "Montant par personne, pour les deux dernières répartitions"}}</legend>
-        {{range .Members}}<div class="parts"><label for="part-{{.ID}}">{{.Name}}</label><input class="input num" id="part-{{.ID}}" name="part-{{.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts .ID}}"></div>{{end}}
+        {{range $i, $m := .Members}}<div class="parts"><label for="part-{{$m.ID}}">{{$m.Name}}</label><input class="input num" id="part-{{$m.ID}}" name="part-{{$m.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts $m.ID}}"{{if and (eq $.Focus "parts") (eq $i 0)}} autofocus{{end}}></div>{{end}}
         <p class="help help-error" id="parts-help">{{index .Errors "parts"}}</p>
       </fieldset>
       {{end}}
@@ -55,7 +55,7 @@
         {{range .Repeats}}<option value="{{.Value}}"{{if eq .Value $.Repeat}} selected{{end}}>{{.Label}}</option>{{end}}
       </select></div>
       <div class="field"><label for="until">{{.T "Répéter jusqu’au (facultatif)"}}</label><input class="input" id="until" name="until" type="date" value="{{.Until}}"></div>
-      <div class="field"><label for="comment">{{.T "Commentaire"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"{{if index .Errors "comment"}} aria-invalid="true" aria-describedby="comment-help"{{end}}><p class="help help-error" id="comment-help">{{index .Errors "comment"}}</p></div>
+      <div class="field"><label for="comment">{{.T "Commentaire (facultatif)"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"{{if index .Errors "comment"}} aria-invalid="true" aria-describedby="comment-help"{{end}}{{if eq .Focus "comment"}} autofocus{{end}}><p class="help help-error" id="comment-help">{{index .Errors "comment"}}</p></div>
     </div>
   </details>
   {{if .Can 2}}<div class="actions"><button class="btn btn-primary btn-wide" type="submit">{{.T "Enregistrer"}}</button></div>{{end}}

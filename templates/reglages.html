@@ -3,26 +3,76 @@
 {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
 <section class="stack">
   <h2>{{.T "Personnes"}}</h2>
+  {{if .Can 3}}
   {{range .Members}}
   <form class="inline" method="post" action="{{$.Base}}/membres">
     <input type="hidden" name="id" value="{{.ID}}">
-    <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100"{{if not ($.Can 3)}} disabled{{end}}></div>
-    <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}"{{if not ($.Can 3)}} disabled{{end}}></div>
-    <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}}{{if not ($.Can 3)}} disabled{{end}}> {{$.T "Dans le partage"}}</label>
-    {{if $.Can 3}}<button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>{{end}}
+    <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
+    <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}" aria-label="{{$.T "Parts"}} : {{.Name}}"></div>
+    <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}} aria-label="{{$.T "Dans le partage"}} : {{.Name}}"> {{$.T "Dans le partage"}}</label>
+    <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
   </form>
   {{if and (not $.Me) (not .UserID) ($.Can 2) (not $.Guest)}}<form method="post" action="{{$.Base}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
   {{end}}
-  {{if .Can 3}}
   <form class="inline" method="post" action="{{.Base}}/membres">
     <input type="hidden" name="id" value="0"><input type="hidden" name="activated" value="1">
     <div class="field"><label for="name-new">{{.T "Nouvelle personne"}}</label><input class="input" id="name-new" name="name" autocomplete="off" required maxlength="100"></div>
     <div class="field"><label for="weight-new">{{.T "Parts"}}</label><input class="input num" id="weight-new" name="weight" inputmode="decimal" autocomplete="off" value="1"></div>
     <button class="btn btn-primary" type="submit">{{.T "Ajouter"}}</button>
   </form>
+  {{else}}
+  <ul class="rows">
+    {{range .Members}}<li class="settle">
+      <span>{{.Name}} <span class="small muted">{{$.T "Parts"}} : {{.Weight}}{{if not .Activated}}, {{$.T "Hors du partage"}}{{end}}</span></span>
+      {{if and (not $.Me) (not .UserID) ($.Can 2) (not $.Guest)}}<form method="post" action="{{$.Base}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
+    </li>{{end}}
+  </ul>
   {{end}}
   <p class="small muted">{{.T "Les parts règlent le partage : avec 2 parts, une personne paie le double d’une personne à 1 part. Changer une part recalcule aussi les anciennes dépenses."}}</p>
 </section>
+{{if .Can 4}}
+<section class="stack">
+  <h2>{{.T "Liens d’invité"}}</h2>
+  <p class="small muted">{{.T "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne."}}</p>
+  {{if .Links}}{{if (index .Links 0).MB}}<p class="small muted">{{.T "Sur le téléphone de la personne : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR)."}}</p>{{end}}{{end}}
+  <div>
+  {{range .Links}}
+  <details class="more">
+    <summary>{{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}, {{if eq .Level 1}}{{$.T "Lecture"}}{{else}}{{$.T "Saisie"}}{{end}}</summary>
+    <div>
+      <div class="field"><label for="link-{{.ID}}">{{$.T "Lien d’invité"}}</label><input class="input" id="link-{{.ID}}" readonly value="{{.URL}}"></div>
+      {{if .MB}}
+      <div class="field"><label for="mb-{{.ID}}">{{$.T "Lien pour MoneyBuster"}}</label><input class="input" id="mb-{{.ID}}" readonly value="{{.MB}}"></div>
+      <p><a class="btn" href="{{.MB}}">{{$.T "Ouvrir dans MoneyBuster"}}</a></p>
+      <img class="qr" src="{{$.Base}}/liens/{{.ID}}/qr.png" width="192" height="192" loading="lazy" alt="{{$.Tf "Code QR du lien MoneyBuster de %s" (or .Member .Label)}}">
+      {{end}}
+      <details class="more">
+        <summary>{{$.T "Retirer le lien"}}</summary>
+        <div>
+          <p>{{$.Tf "Le lien de %s cessera de fonctionner. C’est sans retour." (or .Member .Label)}}</p>
+          <form method="post" action="{{$.Base}}/liens/{{.ID}}/supprimer"><button class="btn" type="submit">{{$.T "Oui, retirer le lien"}}</button></form>
+        </div>
+      </details>
+    </div>
+  </details>
+  {{end}}
+  </div>
+  {{if .Members}}
+  <form class="inline" method="post" action="{{.Base}}/liens">
+    <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member">
+      {{range .Members}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+    </select></div>
+    <div class="field"><label for="link-level">{{.T "Accès"}}</label><select class="select" id="link-level" name="level">
+      <option value="2">{{.T "Saisie"}}</option><option value="1">{{.T "Lecture"}}</option>
+    </select></div>
+    <button class="btn" type="submit">{{.T "Créer le lien"}}</button>
+  </form>
+  {{end}}
+</section>
+{{end}}
+<details class="more"{{if .Error}} open{{end}}>
+  <summary>{{.T "Autres réglages"}}</summary>
+  <div>
 {{if .Can 4}}
 <section class="stack">
   <h2>{{.T "Projet"}}</h2>
@@ -31,8 +81,6 @@
     <button class="btn" type="submit">{{.T "Renommer"}}</button>
   </form>
 </section>
-{{end}}
-{{if .Can 4}}
 <section class="stack">
   <h2>{{.T "Partages"}}</h2>
   <p class="small muted">{{.T "Propriétaire"}} : {{.Owner}}</p>
@@ -61,33 +109,6 @@
   {{end}}
 </section>
 <section class="stack">
-  <h2>{{.T "Liens d’invité"}}</h2>
-  <p class="small muted">{{.T "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne."}}</p>
-  {{if .Links}}{{if (index .Links 0).MB}}<p class="small muted">{{.T "Sur le téléphone de la personne : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR)."}}</p>{{end}}{{end}}
-  {{range .Links}}
-  <div class="stack">
-    <div class="field"><label for="link-{{.ID}}">{{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}, {{if eq .Level 1}}{{$.T "Lecture"}}{{else}}{{$.T "Saisie"}}{{end}}</label><input class="input" id="link-{{.ID}}" readonly value="{{.URL}}"></div>
-    {{if .MB}}
-    <div class="field"><label for="mb-{{.ID}}">{{$.T "Lien pour MoneyBuster"}}</label><input class="input" id="mb-{{.ID}}" readonly value="{{.MB}}"></div>
-    <p><a class="btn" href="{{.MB}}">{{$.T "Ouvrir dans MoneyBuster"}}</a></p>
-    <img class="qr" src="{{$.Base}}/liens/{{.ID}}/qr.png" width="192" height="192" alt="{{$.Tf "Code QR du lien MoneyBuster de %s" (or .Member .Label)}}">
-    {{end}}
-    <form method="post" action="{{$.Base}}/liens/{{.ID}}/supprimer"><button class="btn" type="submit" aria-label="{{$.T "Retirer le lien"}} {{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}">{{$.T "Retirer le lien"}}</button></form>
-  </div>
-  {{end}}
-  {{if .Members}}
-  <form class="inline" method="post" action="{{.Base}}/liens">
-    <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member">
-      {{range .Members}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-    </select></div>
-    <div class="field"><label for="link-level">{{.T "Accès"}}</label><select class="select" id="link-level" name="level">
-      <option value="2">{{.T "Saisie"}}</option><option value="1">{{.T "Lecture"}}</option>
-    </select></div>
-    <button class="btn" type="submit">{{.T "Créer le lien"}}</button>
-  </form>
-  {{end}}
-</section>
-<section class="stack">
   <h2>{{.T "Notifications"}}</h2>
   {{if .NtfyReady}}
   <form class="inline" method="post" action="{{.Base}}/ntfy">
@@ -107,16 +128,7 @@
     <a class="btn" href="{{.Base}}/export.csv">{{.T "Exporter en CSV"}}</a>
   </div>
 </section>
-<section class="stack">
-  <h2>{{.T "Affichage"}}</h2>
-  <div class="inline" role="group" aria-label="{{.T "Mode d’affichage"}}" data-needs-js hidden>
-    <button class="btn" type="button" data-set-mode="">{{.T "Automatique"}}</button>
-    <button class="btn" type="button" data-set-mode="light">{{.T "Clair"}}</button>
-    <button class="btn" type="button" data-set-mode="dark">{{.T "Sombre"}}</button>
   </div>
-  <form class="inline" method="post" action="{{.Base}}/langue">
-    <button class="btn" type="submit" name="lang" value="fr" lang="fr"{{if eq .Lang "fr"}} aria-pressed="true"{{end}}>Français</button>
-    <button class="btn" type="submit" name="lang" value="en" lang="en"{{if eq .Lang "en"}} aria-pressed="true"{{end}}>English</button>
-  </form>
-</section>
+</details>
+{{if .Guest}}{{template "display" .}}{{end}}
 {{template "foot" .}}

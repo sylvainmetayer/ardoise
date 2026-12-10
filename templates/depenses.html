@@ -34,6 +34,7 @@
     </div>
   </details>
 </form>
+{{if .Found}}<p role="status">{{if eq .Found 1}}{{.T "1 dépense trouvée"}}{{else}}{{.Tf "%d dépenses trouvées" .Found}}{{end}}</p>{{end}}
 {{if .Days}}<div>
   {{range .Days}}<h2 class="day">{{.Label}}</h2>
   <ul class="rows">

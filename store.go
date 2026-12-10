@@ -377,6 +377,14 @@ func (s *Store) CountBills(projectID string, f BillFilter) (int64, error) {
 	return n, err
 }
 
+// CountFound compte les dépenses que Bills rendrait sans limite : CountBills, lui, ignore la recherche.
+func (s *Store) CountFound(projectID string, f BillFilter) (int64, error) {
+	where, args := f.where(projectID, true)
+	var n int64
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM bills WHERE `+where, args...).Scan(&n)
+	return n, err
+}
+
 func (s *Store) BillIDs(projectID string, deleted *int64) ([]int64, error) {
 	where, args := BillFilter{Deleted: deleted}.where(projectID, false)
 	rows, err := s.db.Query(`SELECT id FROM bills WHERE `+where+` ORDER BY id`, args...)

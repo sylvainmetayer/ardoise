@@ -33,6 +33,9 @@ var actions = map[string][2]string{
 	"empty":   {"a vidé la corbeille", ""},
 	"member":  {"a modifié la personne", ""},
 	"share":   {"a changé les partages", ""},
+	// Un lien d'invité s'écrivait « share » : les anciennes lignes gardent leur phrase.
+	"linkadd": {"a créé le lien d’invité", ""},
+	"linkdel": {"a retiré le lien d’invité", ""},
 }
 
 // record écrit le journal et, si le projet le demande, prévient par ntfy. Une panne ici ne doit
@@ -115,7 +118,7 @@ func (s *server) webJournal(w http.ResponseWriter, r *http.Request, c wctx) erro
 		page
 		Rows []row
 	}{page: c.page}
-	data.Title, data.Tab = c.page.T("Journal"), "reglages"
+	data.Title, data.Tab, data.Sub = c.page.T("Journal"), "reglages", true
 	for _, e := range entries {
 		actor := e.Actor // « invité » est écrit en français dans le journal, traduit ici
 		if e.Actor == "invité" {
@@ -145,7 +148,7 @@ func (s *server) webTrash(w http.ResponseWriter, r *http.Request, c wctx) error 
 		page
 		Rows []row
 	}{page: c.page}
-	data.Title, data.Tab = c.page.T("Corbeille"), "reglages"
+	data.Title, data.Tab, data.Sub = c.page.T("Corbeille"), "reglages", true
 	for _, b := range bills {
 		data.Rows = append(data.Rows, row{b.ID, b.What, time.Unix(b.Timestamp, 0).Format("02/01/2006"), b.Amount})
 	}
@@ -176,7 +179,7 @@ func (s *server) webRestoreBill(w http.ResponseWriter, r *http.Request, c wctx) 
 		return err
 	}
 	s.record(c.page.P, c.actor, "restore", billLine(*b), true)
-	return seeOther(w, r, c.page.Base+"/corbeille")
+	return done(w, r, c.page.Base+"/corbeille", "restored")
 }
 
 func (s *server) webPurgeBill(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -195,7 +198,7 @@ func (s *server) webPurgeBill(w http.ResponseWriter, r *http.Request, c wctx) er
 		return err
 	}
 	s.record(c.page.P, c.actor, "delete", billLine(*b), true)
-	return seeOther(w, r, c.page.Base+"/corbeille")
+	return done(w, r, c.page.Base+"/corbeille", "purged")
 }
 
 func (s *server) webEmptyTrash(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -207,7 +210,7 @@ func (s *server) webEmptyTrash(w http.ResponseWriter, r *http.Request, c wctx) e
 		return err
 	}
 	s.record(c.page.P, c.actor, "empty", "", false)
-	return seeOther(w, r, c.page.Base+"/corbeille")
+	return done(w, r, c.page.Base+"/corbeille", "emptied")
 }
 
 // --- Export
@@ -267,21 +270,18 @@ func (s *server) webExport(w http.ResponseWriter, r *http.Request, c wctx) error
 type statRow struct {
 	Label        string
 	Amount, Part float64
-	Pct          int // largeur de la barre, sur 100
+	Pct          int // largeur de la barre, sur 100 : la même base que la part écrite à côté
 }
 
 func statRows(totals map[string]float64, order []string) []statRow {
-	var sum, max float64
+	var sum float64
 	for _, v := range totals {
 		sum += v
-		if v > max {
-			max = v
-		}
 	}
 	rows := make([]statRow, 0, len(order))
 	for _, k := range order {
 		if v := totals[k]; v >= cent {
-			rows = append(rows, statRow{Label: k, Amount: v, Part: v / sum * 100, Pct: int(v/max*100 + 0.5)})
+			rows = append(rows, statRow{Label: k, Amount: v, Part: v / sum * 100, Pct: int(v/sum*100 + 0.5)})
 		}
 	}
 	return rows
@@ -438,7 +438,7 @@ func (s *server) webSetShare(w http.ResponseWriter, r *http.Request, c wctx) err
 		return err
 	}
 	s.record(c.page.P, c.actor, "share", user, false)
-	return seeOther(w, r, c.page.Base+"/reglages")
+	return done(w, r, c.page.Base+"/reglages", "shared")
 }
 
 func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -455,23 +455,41 @@ func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) erro
 	if err := s.st.NewLink(c.page.P.ID, label, level, &m.ID); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "share", label, false)
-	return seeOther(w, r, c.page.Base+"/reglages")
+	s.record(c.page.P, c.actor, "linkadd", label, false)
+	return done(w, r, c.page.Base+"/reglages", "link-added")
 }
 
 func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) error {
-	if err := s.st.DeleteShare(c.page.P.ID, pathID(r, "sid")); err != nil {
+	// Le journal garde le nom de la personne du lien, jamais le jeton.
+	sid, what := pathID(r, "sid"), ""
+	links, err := s.st.Links(c.page.P.ID)
+	if err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "share", "", false)
-	return seeOther(w, r, c.page.Base+"/reglages")
+	for _, l := range links {
+		if l.ID == sid {
+			what = l.Label
+			if l.MemberID != nil {
+				if m, ok := memberByID(c.members, *l.MemberID); ok {
+					what = m.Name
+				}
+			}
+		}
+	}
+	if err := s.st.DeleteShare(c.page.P.ID, sid); err != nil {
+		return err
+	}
+	if what != "" {
+		s.record(c.page.P, c.actor, "linkdel", what, false)
+	}
+	return done(w, r, c.page.Base+"/reglages", "link-removed")
 }
 
 func (s *server) webSetNtfy(w http.ResponseWriter, r *http.Request, c wctx) error {
 	if err := s.st.SetProjectNtfy(c.page.P.ID, r.PostFormValue("ntfy") == "1"); err != nil {
 		return err
 	}
-	return seeOther(w, r, c.page.Base+"/reglages")
+	return done(w, r, c.page.Base+"/reglages", "ntfy")
 }
 
 // --- Compte : mots de passe d'appli pour MoneyBuster
@@ -519,7 +537,7 @@ func (s *server) webDeleteAppPassword(w http.ResponseWriter, r *http.Request, c 
 	if err := s.st.DeleteAppPassword(c.uid, pathID(r, "id")); err != nil {
 		return err
 	}
-	return seeOther(w, r, "/compte")
+	return done(w, r, "/compte", "password-removed")
 }
 
 // --- MoneyBuster : lien cospend://, code QR, connexion intégrée
@@ -575,7 +593,7 @@ type flowPage struct {
 // webLoginFlow est la page où la WebView de MoneyBuster atterrit (AccountActivity.java:353) : la personne est
 // déjà identifiée par le proxy, il reste à lui demander si elle veut connecter l'appli.
 func (s *server) webLoginFlow(w http.ResponseWriter, r *http.Request, c wctx) error {
-	c.page.Title = c.page.T("Connecter MoneyBuster")
+	c.page.Title, c.page.Bare = c.page.T("Connecter MoneyBuster"), true
 	status := http.StatusOK
 	if !s.publicOK() {
 		status = http.StatusUnprocessableEntity
@@ -598,7 +616,7 @@ func (s *server) webLoginFlowDone(w http.ResponseWriter, r *http.Request, c wctx
 	}
 	link := "nc://login/server:" + url.QueryEscape(s.publicURL) + "&user:" + url.QueryEscape(c.uid) + "&password:" + url.QueryEscape(pw)
 	// html/template ne laisse passer aucune adresse dans content : l'attribut est écrit ici, échappé.
-	c.page.Title, c.page.Refresh = c.page.T("Connecter MoneyBuster"), template.HTMLAttr(`content="0;url=`+html.EscapeString(link)+`"`)
+	c.page.Title, c.page.Bare, c.page.Refresh = c.page.T("Connecter MoneyBuster"), true, template.HTMLAttr(`content="0;url=`+html.EscapeString(link)+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	return s.render(w, http.StatusOK, "moneybuster.html", flowPage{page: c.page, User: c.uid, Label: label, Ready: true, Link: template.URL(link)})
 }

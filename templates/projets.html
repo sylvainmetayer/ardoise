@@ -18,7 +18,7 @@
   <h2>{{.T "Nouveau projet"}}</h2>
   <div class="inline">
     <div class="field"><label for="name">{{.T "Nom du projet"}}</label><input class="input" id="name" name="name" autocomplete="off" required maxlength="100"></div>
-    <button class="btn" type="submit">{{.T "Créer"}}</button>
+    <button class="btn{{if not .Active}} btn-primary{{end}}" type="submit">{{.T "Créer"}}</button>
   </div>
 </form>
 {{if .Archived}}

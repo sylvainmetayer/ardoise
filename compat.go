@@ -380,7 +380,7 @@ func (s *server) routes() http.Handler {
 	reg("DELETE", "/bills/{billId}", levelParticipant, s.deleteBill)
 	mux.HandleFunc("GET /index.php/apps/cospend/apiv2/projects/{token}/{password}/bills", s.pub(levelViewer, true, s.getBills))
 	s.webRoutes(mux)
-	return logRequests(mux)
+	return logRequests(s.withNotFound(mux))
 }
 
 type statusWriter struct {

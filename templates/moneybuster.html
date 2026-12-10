@@ -1,5 +1,5 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.T "Connecter MoneyBuster"}}</h1><a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a></div>
+<div class="page-head"><h1>{{.T "Connecter MoneyBuster"}}</h1></div>
 {{if not .Ready}}
 <p class="notice" role="alert">{{.T "Ardoise ne connaît pas sa propre adresse publique (option -public-url) : la connexion ne peut pas être préparée. Demande à la personne qui gère le serveur de la renseigner."}}</p>
 {{else if .Link}}
@@ -12,7 +12,7 @@
 <form class="stack" method="post" action="/index.php/login/flow">
   <p>{{.Tf "Connecter MoneyBuster au compte %s ?" .User}}</p>
   <p class="small muted">{{.T "MoneyBuster reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte."}}</p>
-  <div><button class="btn btn-primary" type="submit">{{.T "Connecter"}}</button></div>
+  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Connecter"}}</button><a class="btn btn-quiet" href="/projets">{{.T "Annuler"}}</a></div>
 </form>
 {{end}}
 {{template "foot" .}}
