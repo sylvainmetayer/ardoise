@@ -125,6 +125,21 @@ func TestWebFlow(t *testing.T) {
 	if loc := alice.do("GET", "/", nil, "Cookie", strings.SplitN(visit.Header().Get("Set-Cookie"), ";", 2)[0]).Header().Get("Location"); loc != base {
 		t.Errorf("accueil après visite : %q", loc)
 	}
+	// En-têtes des pages privées, titres distincts d'un onglet à l'autre, lien d'évitement.
+	hdr := visit.Header()
+	if hdr.Get("X-Content-Type-Options") != "nosniff" || hdr.Get("Cache-Control") != "private, no-cache" {
+		t.Errorf("en-têtes de la page : %v", hdr)
+	}
+	titles := map[string]bool{}
+	for _, tab := range []string{"", "/soldes", "/reglages", "/stats"} {
+		pg := alice.page(base + tab)
+		wants(t, pg, `href="#contenu"`, `id="contenu"`)
+		title := pg[strings.Index(pg, "<title>"):strings.Index(pg, "</title>")]
+		if titles[title] {
+			t.Errorf("titre en double : %s", title)
+		}
+		titles[title] = true
+	}
 	wants(t, alice.page(base+"?q=cour"), "Courses")
 	wants(t, alice.page(base+"?q=zzz"), "Aucune dépense ne correspond")
 

@@ -15,22 +15,22 @@
   </div>
   <div class="field">
     <label for="payer">{{.T "Payé par"}}</label>
-    <select class="select" id="payer" name="payer">
+    <select class="select" id="payer" name="payer"{{if index .Errors "payer"}} aria-invalid="true" aria-describedby="payer-help"{{end}}>
       {{range .Members}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>
-    <p class="help help-error">{{index .Errors "payer"}}</p>
+    <p class="help help-error" id="payer-help">{{index .Errors "payer"}}</p>
   </div>
-  <fieldset class="field">
+  <fieldset class="field"{{if index .Errors "for"}} aria-invalid="true" aria-describedby="for-help"{{end}}>
     <legend>{{.T "Pour qui"}}</legend>
     <div class="checks">
       {{range .Members}}<label class="check"><input type="checkbox" name="for" value="{{.ID}}"{{if index $.Owers .ID}} checked{{end}}> {{.Name}}</label>{{end}}
     </div>
-    <p class="help help-error">{{index .Errors "for"}}</p>
+    <p class="help help-error" id="for-help">{{index .Errors "for"}}</p>
   </fieldset>
   <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "date") (index .Errors "comment")}} open{{end}}>
     <summary>{{.T "Plus de détails"}}</summary>
     <div>
-      <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"><p class="help help-error">{{index .Errors "date"}}</p></div>
+      <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p></div>
       <div class="field"><label for="cat">{{.T "Catégorie"}}</label><select class="select" id="cat" name="cat">
         <option value="0">{{.T "Aucune"}}</option>
         {{range .Categories}}<option value="{{.ID}}"{{if eq .ID $.CategoryID}} selected{{end}}>{{.Name}}</option>{{end}}
@@ -45,17 +45,17 @@
         <option value="montants"{{if eq .Split "montants"}} selected{{end}}>{{.T "Montants à la main"}}</option>
         <option value="perso"{{if eq .Split "perso"}} selected{{end}}>{{.T "Parts perso, le reste partagé"}}</option>
       </select></div>
-      <fieldset class="field">
+      <fieldset class="field"{{if index .Errors "parts"}} aria-invalid="true" aria-describedby="parts-help"{{end}}>
         <legend>{{.T "Montant par personne, pour les deux dernières répartitions"}}</legend>
         {{range .Members}}<div class="parts"><label for="part-{{.ID}}">{{.Name}}</label><input class="input num" id="part-{{.ID}}" name="part-{{.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts .ID}}"></div>{{end}}
-        <p class="help help-error">{{index .Errors "parts"}}</p>
+        <p class="help help-error" id="parts-help">{{index .Errors "parts"}}</p>
       </fieldset>
       {{end}}
       <div class="field"><label for="repeat">{{.T "Répéter"}}</label><select class="select" id="repeat" name="repeat">
         {{range .Repeats}}<option value="{{.Value}}"{{if eq .Value $.Repeat}} selected{{end}}>{{.Label}}</option>{{end}}
       </select></div>
       <div class="field"><label for="until">{{.T "Répéter jusqu’au (facultatif)"}}</label><input class="input" id="until" name="until" type="date" value="{{.Until}}"></div>
-      <div class="field"><label for="comment">{{.T "Commentaire"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"><p class="help help-error">{{index .Errors "comment"}}</p></div>
+      <div class="field"><label for="comment">{{.T "Commentaire"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"{{if index .Errors "comment"}} aria-invalid="true" aria-describedby="comment-help"{{end}}><p class="help help-error" id="comment-help">{{index .Errors "comment"}}</p></div>
     </div>
   </details>
   {{if .Can 2}}<div class="actions"><button class="btn btn-primary btn-wide" type="submit">{{.T "Enregistrer"}}</button></div>{{end}}

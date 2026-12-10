@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log"
 	"math"
@@ -163,6 +164,8 @@ func (s *server) webUser(r *http.Request) string {
 func (s *server) web(need int, h whandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private, no-cache") // pages de comptes et de liens d'invité : jamais gardées par un cache partagé
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		c := wctx{page: page{Lang: langOf(r)}}
 		pid, level := r.PathValue("pid"), 0
@@ -258,8 +261,20 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	files := http.StripPrefix("/static/", http.FileServerFS(static))
 	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
 		// shortcut: une heure de cache sans empreinte dans le nom ; à revoir si un style périmé gêne après une mise à jour.
+		if strings.HasSuffix(r.URL.Path, "/") { // pas de liste des fichiers d'un dossier
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
+		if strings.HasSuffix(r.URL.Path, ".webmanifest") {
+			w.Header().Set("Content-Type", "application/manifest+json") // Go ne connaît pas cette extension
+		}
 		files.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		io.WriteString(w, "User-agent: *\nDisallow: /\n")
 	})
 	get("/{$}", 0, s.webHome)
 	get("/projets", 0, s.webProjects)
@@ -659,7 +674,7 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 		Rows       []boardRow
 		Plan       []planRow
 	}{page: c.page, HasMembers: len(members) > 0}
-	data.Title, data.Tab = c.page.P.Name, "soldes"
+	data.Title, data.Tab = c.page.T("Soldes")+", "+c.page.P.Name, "soldes"
 	idx, order := map[int64]Member{}, make([]int64, 0, len(members))
 	for _, m := range members {
 		idx[m.ID] = m
@@ -1025,7 +1040,7 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		NtfyReady bool
 		Levels    []option
 	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != ""}
-	data.Title, data.Tab = c.page.P.Name, "reglages"
+	data.Title, data.Tab = c.page.T("Réglages")+", "+c.page.P.Name, "reglages"
 	pid := c.page.P.ID
 	var err error
 	if data.Ntfy, err = s.st.ProjectNtfy(pid); err != nil {

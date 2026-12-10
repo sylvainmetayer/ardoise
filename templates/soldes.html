@@ -1,8 +1,8 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.P.Name}}</h1></div>
 {{if .HasMembers}}
-<div class="board">
-  {{range .Rows}}<div class="board-row">
+<div class="board" role="list">
+  {{range .Rows}}<div class="board-row" role="listitem">
     <span class="board-name">{{.Name}}<span class="board-word">{{.Word}}</span></span>
     <span class="board-fig {{.Class}}">{{signed .Balance}}</span>
   </div>{{end}}

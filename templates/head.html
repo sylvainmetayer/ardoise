@@ -3,15 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="{{.T "Ardoise : partager les dépenses d’un foyer, d’un voyage ou d’un événement et voir qui doit quoi à qui."}}">
+<meta name="robots" content="noindex">
 {{if .Refresh}}<meta http-equiv="refresh" {{.Refresh}}>
 {{end}}<title>{{.Title}}, Ardoise</title>
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <script src="/static/mode.js"></script>
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
+<a class="skip" href="#contenu">{{.T "Aller au contenu"}}</a>
 <header class="top">
   {{if .Guest}}<a class="wordmark" href="{{.Base}}">Ardoise</a>{{else}}<a class="wordmark" href="/projets" aria-label="{{.T "Ardoise, tous les projets"}}">Ardoise</a>{{end}}
   {{if .P}}<nav class="tabs tabs-fixed" aria-label="{{.T "Projet"}}">
@@ -22,7 +27,7 @@
   </nav>{{end}}
   {{if not .Guest}}<a class="btn btn-quiet top-account" href="/compte">{{.T "Mon compte"}}</a>{{end}}
 </header>
-<main class="page">
+<main class="page" id="contenu" tabindex="-1">
 {{end}}
 {{define "foot"}}</main>
 </body>

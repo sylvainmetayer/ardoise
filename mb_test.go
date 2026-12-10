@@ -430,3 +430,13 @@ func TestMBLinkBadPublicURL(t *testing.T) {
 		t.Fatal("lien produit pour une adresse illisible")
 	}
 }
+
+// MoneyBuster demande l'avatar de chaque personne liée à un compte (NextcloudClient.java:109) et
+// décode toute réponse < 400 comme une image : une page HTML en 200 le fait planter. Ardoise n'a
+// pas d'avatar, la réponse doit rester une erreur.
+func TestAvatarIsAnError(t *testing.T) {
+	_, c := setup(t)
+	if code, _ := raw(c.h, "GET", "/index.php/avatar/ana/45", nil, "", ""); code < 400 {
+		t.Fatalf("avatar : %d, MoneyBuster le décoderait comme une image", code)
+	}
+}

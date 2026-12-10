@@ -3,9 +3,7 @@
  * nav: barre d'onglets en bas sous 60rem, en haut au-delà · signature: l'ardoise des soldes, sombre dans les deux modes · states: plein, vide, erreur de saisie
  * axes: light/grotesk-sans/chromatic-yellow · posture: l'accent ne marque que l'action principale et l'onglet courant · modes: light+dark · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: aucun sous 4 ; coupé : la texture de craie et les icônes de la barre d'onglets */
-/* Hallmark · answered: F5 pastille ronde sur les dépenses, demandée par Sylvain le 10/12/2026 pour égayer la liste ; fond neutre, icône choisie par la personne */
-@import url("./tokens.css");
-@import url("./base.css");
+/* Hallmark · answered F5 · pastille ronde sur les dépenses, demandée par Sylvain le 10/12/2026 pour égayer la liste ; fond neutre, icône choisie par la personne */
 
 body { font-synthesis: none; }
 [data-mode="dark"] body { font-weight: 380; }
@@ -39,7 +37,8 @@ h3 { font-size: var(--text-md); font-weight: 700; line-height: 1.3; }
 .input:focus-visible, .select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -1px; }
 .input[aria-invalid="true"] { border-color: var(--color-error); }
 .input-amount { min-height: 64px; font-size: var(--text-3xl); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.help { min-height: 1lh; font-size: var(--text-sm); color: var(--color-muted); }
+.help:empty { display: none; }
+.help { font-size: var(--text-sm); color: var(--color-muted); }
 .help-error { color: var(--color-error); font-weight: 600; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
@@ -101,15 +100,17 @@ details.more > div { display: grid; gap: var(--space-md); padding-bottom: var(--
 
 /* La coquille de l'appli : barre du haut, onglets en bas sous 60rem, en haut au-delà. */
 body { min-height: 100dvh; }
-.top { display: flex; align-items: center; gap: var(--space-lg); min-height: 56px; padding: 0 var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.top { display: flex; align-items: center; gap: var(--space-lg); min-height: 56px; padding: 0 max(var(--space-md), calc((100% - 44rem) / 2 + var(--space-md))); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .page { width: 100%; max-width: 44rem; margin-inline: auto; display: grid; align-content: start; gap: var(--space-md); padding: var(--space-md) var(--space-md) 10rem; }
-.top-account { margin-left: auto; }
+.top-account { margin-left: auto; white-space: nowrap; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 48px; }
 .tabs-fixed { position: fixed; inset: auto 0 0 0; z-index: var(--z-sticky-nav); }
 .addbar { position: fixed; inset: auto 0 56px 0; z-index: var(--z-sticky); padding: var(--space-sm) var(--space-md); background: var(--color-paper); border-top: var(--rule-hair) solid var(--color-rule); }
 .search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs); }
 .inline { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-xs); }
 .inline .field { flex: 1 1 8rem; }
+.inline .btn { min-height: 44px; }
+.input:disabled { opacity: 0.6; cursor: not-allowed; }
 .notice { padding: var(--space-sm) var(--space-md); border: 1.5px solid var(--color-error); border-radius: var(--radius-control); color: var(--color-error); font-weight: 600; }
 .parts { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: var(--space-xs); }
 .pager { display: flex; justify-content: space-between; gap: var(--space-sm); }
@@ -133,4 +134,17 @@ body { min-height: 100dvh; }
 .trash { padding: var(--space-xs) 0 var(--space-sm); gap: var(--space-xs); }
 .trash .row:hover { background: transparent; }
 li.row:hover { background: transparent; }
-.qr { width: 12rem; height: 12rem; max-width: 100%; image-rendering: pixelated; border: 1.5px solid var(--color-rule); border-radius: var(--radius-control); background: #fff; }
+.qr { width: 12rem; height: 12rem; max-width: 100%; image-rendering: pixelated; border: 1.5px solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-qr); }
+.skip { position: absolute; left: var(--space-xs); top: var(--space-xs); z-index: var(--z-toast); padding: var(--space-xs) var(--space-md); background: var(--color-paper); color: var(--color-ink); border: 1.5px solid var(--color-ink); border-radius: var(--radius-control); font-weight: 600; transform: translateY(-200%); }
+.skip:focus { transform: none; }
+main:focus { outline: none; }
+html { scroll-padding-bottom: 9rem; }
+.tabs a[aria-current="page"] { font-weight: 700; }
+@media print {
+  .tabs-fixed, .addbar, .top-account, .skip, .btn { display: none !important; }
+  body { background: #fff; color: #000; }
+  .page { max-width: none; padding: 0; }
+  .board { background: none; color: #000; border: 1px solid #000; }
+  .board-fig.pos, .board-fig.neg, .board-word { color: #000; }
+  a { color: inherit; }
+}

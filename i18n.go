@@ -9,6 +9,7 @@ var en = map[string]string{
 	"Ton nouveau mot de passe, affiché cette seule fois": "Your new password, shown this once only",
 	"Adresse du serveur": "Server address", "Sans nom": "Unnamed", "créé le": "created on", "Retirer": "Revoke",
 	"Nom de l’appareil": "Device name", "Créer un mot de passe": "Create a password", "Langue": "Language",
+	"Aller au contenu": "Skip to content", "Ardoise : partager les dépenses d’un foyer, d’un voyage ou d’un événement et voir qui doit quoi à qui.": "Ardoise: share the expenses of a household, a trip or an event and see who owes what to whom.",
 	"Corbeille": "Trash", "Retour": "Back", "Restaurer": "Restore", "Supprimer pour de bon": "Delete for good",
 	"Vider la corbeille": "Empty the trash",
 	"Toutes les dépenses de la corbeille seront supprimées pour de bon. C’est sans retour.": "Every expense in the trash will be deleted for good. This cannot be undone.",
@@ -121,7 +122,7 @@ var en = map[string]string{
 	"Connecter MoneyBuster": "Connect MoneyBuster", "Connecter": "Connect", "Ouvrir MoneyBuster": "Open MoneyBuster",
 	"Connecter MoneyBuster au compte %s ?": "Connect MoneyBuster to the account %s?",
 	"MoneyBuster reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte.":                                                       "MoneyBuster gets an app password of its own for this phone, which you can revoke at any time from My account.",
-	"MoneyBuster va s’ouvrir. Si rien ne se passe, touche le bouton ci-dessous.":                                                                                                   "MoneyBuster is about to open. If nothing happens, tap the button below.",
+	"MoneyBuster va s’ouvrir. Si rien ne se passe, touche « Ouvrir MoneyBuster ».":                                                                                                 "MoneyBuster is about to open. If nothing happens, tap “Open MoneyBuster”.",
 	"Un mot de passe d’appli « %s » a été créé : tu peux le retirer depuis Mon compte.":                                                                                            "An app password “%s” was created: you can revoke it from My account.",
 	"Ardoise ne connaît pas sa propre adresse publique (option -public-url) : la connexion ne peut pas être préparée. Demande à la personne qui gère le serveur de la renseigner.": "Ardoise does not know its own public address (the -public-url option): the connection cannot be prepared. Ask whoever runs the server to set it.",
 }

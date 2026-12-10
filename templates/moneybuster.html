@@ -4,7 +4,7 @@
 <p class="notice" role="alert">{{.T "Ardoise ne connaît pas sa propre adresse publique (option -public-url) : la connexion ne peut pas être préparée. Demande à la personne qui gère le serveur de la renseigner."}}</p>
 {{else if .Link}}
 <div class="notice notice-ok" role="status">
-  <p>{{.T "MoneyBuster va s’ouvrir. Si rien ne se passe, touche le bouton ci-dessous."}}</p>
+  <p>{{.T "MoneyBuster va s’ouvrir. Si rien ne se passe, touche « Ouvrir MoneyBuster »."}}</p>
   <p><a class="btn btn-primary" href="{{.Link}}">{{.T "Ouvrir MoneyBuster"}}</a></p>
   <p class="small muted">{{.Tf "Un mot de passe d’appli « %s » a été créé : tu peux le retirer depuis Mon compte." .Label}}</p>
 </div>

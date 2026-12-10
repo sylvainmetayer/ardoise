@@ -22,6 +22,7 @@
 <section class="stack">
   <h2>{{.T "Par personne"}}</h2>
   <table class="table">
+    <caption class="visually-hidden">{{.T "Par personne"}}</caption>
     <thead><tr><th scope="col">{{.T "Personne"}}</th><th scope="col" class="num">{{.T "A payé"}}</th><th scope="col" class="num">{{.T "Sa part"}}</th></tr></thead>
     <tbody>{{range .Members}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Paid}}</td><td class="num">{{money .Share}}</td></tr>{{end}}</tbody>
   </table>
@@ -41,6 +42,7 @@
 <section class="stack">
   <h2>{{.T}}</h2>
   <table class="table">
+    <caption class="visually-hidden">{{.T}}</caption>
     <tbody>{{range .Rows}}<tr>
       <th scope="row">{{.Label}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
       <td class="num">{{money .Amount}}</td><td class="num muted">{{printf "%.0f" .Part}} %</td>
