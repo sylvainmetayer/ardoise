@@ -117,6 +117,10 @@ ont leur propre authentification : `/status.php`, `/ocs/v2.php/cloud/capabilitie
 `/static/*`. Tout le reste, dont `/index.php/login/flow` et les images des codes QR
 (`/p/*/liens/*/qr.png`), reste derrière la connexion.
 
+Le jeton d'un lien d'invité fait partie de l'adresse : Ardoise ne l'écrit pas dans son
+journal, mais le journal d'accès du proxy le garde. Un lien, quel que soit son niveau dans
+Cospend, saisit au plus des dépenses.
+
 ## Reprendre les données de Cospend
 
 On suppose que la base MariaDB de Nextcloud tourne dans un conteneur Docker (`nextcloud_db`

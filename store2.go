@@ -80,10 +80,11 @@ type Link struct {
 	Label    string
 	Level    int
 	MemberID *int64
+	HasPw    bool // lien importé de Cospend avec un mot de passe : pas de lien MoneyBuster, qui porte « no-pass »
 }
 
 func (s *Store) Links(projectID string) ([]Link, error) {
-	rows, err := s.db.Query(`SELECT id, user_id, COALESCE(label,''), access_level, member_id FROM shares WHERE project_id=? AND type='l' ORDER BY id`, projectID)
+	rows, err := s.db.Query(`SELECT id, user_id, COALESCE(label,''), access_level, member_id, COALESCE(password,'')<>'' FROM shares WHERE project_id=? AND type='l' ORDER BY id`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +92,7 @@ func (s *Store) Links(projectID string) ([]Link, error) {
 	var out []Link
 	for rows.Next() {
 		var l Link
-		if err := rows.Scan(&l.ID, &l.Token, &l.Label, &l.Level, &l.MemberID); err != nil {
+		if err := rows.Scan(&l.ID, &l.Token, &l.Label, &l.Level, &l.MemberID, &l.HasPw); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

@@ -1063,7 +1063,10 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 			return err
 		}
 		for _, l := range links {
-			row := linkRow{Link: l, URL: s.publicURL + "/i/" + url.PathEscape(l.Token), MB: template.URL(s.mbLink(l.Token))}
+			row := linkRow{Link: l, URL: s.publicURL + "/i/" + url.PathEscape(l.Token)}
+			if !l.HasPw {
+				row.MB = template.URL(s.mbLink(l.Token))
+			}
 			if l.MemberID != nil {
 				if m, ok := memberByID(c.members, *l.MemberID); ok {
 					row.Member = m.Name

@@ -117,6 +117,10 @@ they have their own authentication: `/status.php`, `/ocs/v2.php/cloud/capabiliti
 Everything else, including `/index.php/login/flow` and the QR code images
 (`/p/*/liens/*/qr.png`), stays behind the sign-in.
 
+A guest link's token is part of the address: Ardoise keeps it out of its own log, but the
+proxy's access log holds it. A link, whatever its level was in Cospend, can add expenses
+at most.
+
 ## Moving your data from Cospend
 
 This assumes Nextcloud's MariaDB runs in a Docker container (`nextcloud_db` by

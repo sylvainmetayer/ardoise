@@ -531,8 +531,11 @@ func (s *server) webDeleteAppPassword(w http.ResponseWriter, r *http.Request, c 
 // (VersatileProjectSyncClient.java:110-116) et enverrait le jeton comme identifiant de projet.
 func (s *server) mbLink(token string) string {
 	u, err := url.Parse(s.publicURL)
+	if err != nil {
+		return ""
+	}
 	scheme := map[string]string{"https": "cospend", "http": "cospend+http"}[u.Scheme]
-	if err != nil || u.Host == "" || scheme == "" {
+	if u.Host == "" || scheme == "" {
 		return ""
 	}
 	return scheme + "://" + u.Host + strings.TrimRight(u.Path, "/") + "/index.php/apps/cospend/" + url.PathEscape(token) + "/no-pass"
@@ -545,7 +548,7 @@ func (s *server) webLinkQR(w http.ResponseWriter, r *http.Request, c wctx) error
 		return err
 	}
 	for _, l := range links {
-		if l.ID != pathID(r, "sid") || s.mbLink(l.Token) == "" {
+		if l.ID != pathID(r, "sid") || l.HasPw || s.mbLink(l.Token) == "" {
 			continue
 		}
 		code, err := qr.Encode(s.mbLink(l.Token), qr.M)

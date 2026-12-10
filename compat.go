@@ -322,11 +322,16 @@ func (s *server) pub(min int, plain bool, h phandler) http.HandlerFunc {
 			fail(w, http.StatusUnauthorized, "message", "project not found or invalid password")
 			return
 		}
-		if sh.AccessLevel < min {
+		// Comme sur le web : un lien saisit au plus des dépenses, même importé de Cospend à un niveau supérieur.
+		level := sh.AccessLevel
+		if level > levelParticipant {
+			level = levelParticipant
+		}
+		if level < min {
 			fail(w, http.StatusUnauthorized, "message", "insufficient access level")
 			return
 		}
-		h(w, r, pctx{pid: sh.ProjectID, level: sh.AccessLevel}, readParams(w, r))
+		h(w, r, pctx{pid: sh.ProjectID, level: level}, readParams(w, r))
 	}
 }
 

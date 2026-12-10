@@ -106,15 +106,13 @@ func TestLegacyPublicAPI(t *testing.T) {
 	if code, body = do("GET", edit, "/members", nil); code != 200 || len(jsonOf(t, body).([]any)) != 2 {
 		t.Errorf("membres : %d %s", code, body)
 	}
-	// createRemoteMember : l'identifiant nu (ServerResponse.java:147-150) ; il faut le niveau « personnes », comme sur la route OCS.
-	if code, _ = do("POST", edit, "/members", url.Values{"name": {"Zoé"}}); code != 401 {
-		t.Errorf("membre créé avec un lien en saisie : %d", code)
+	// Les personnes restent aux comptes : un lien, même de niveau supérieur (importé de Cospend), est ramené à la saisie.
+	for _, tok := range []string{edit, maint} {
+		if code, _ = do("POST", tok, "/members", url.Values{"name": {"Zoé"}}); code != 401 {
+			t.Errorf("membre créé par un lien : %d", code)
+		}
 	}
-	code, body = do("POST", maint, "/members", url.Values{"name": {"Cleo"}})
-	cleo, err := strconv.ParseInt(body, 10, 64)
-	if code != 200 || err != nil || cleo <= 0 {
-		t.Fatalf("création de membre : %d %q", code, body)
-	}
+	cleo := int64(c.ok("POST", ocsBase+"/projects/trip/members", url.Values{"name": {"Cleo"}}).(map[string]any)["id"].(float64))
 	// createRemoteBill avec les clés d'avant Cospend 1.6.1 (VersatileProjectSyncClient.java:660-663) : l'identifiant nu.
 	form := url.Values{"date": {"2026-12-10"}, "timestamp": {"1796900000"}, "what": {"Courses"}, "comment": {""}, "repeat": {"n"},
 		"payer": {fmt.Sprint(ana)}, "payed_for": {fmt.Sprintf("%d,%d,%d", ana, bob, cleo)}, "amount": {"30"},
@@ -139,10 +137,8 @@ func TestLegacyPublicAPI(t *testing.T) {
 	if code, body = do("PUT", edit, fmt.Sprintf("/bills/%d", billID), form); code != 200 || body != fmt.Sprint(billID) {
 		t.Errorf("modification de dépense : %d %q", code, body)
 	}
-	// editRemoteMember : l'objet membre nu (ServerResponse.java:195-205).
-	code, body = do("PUT", maint, fmt.Sprintf("/members/%d", cleo), url.Values{"name": {"Cléo"}, "weight": {"1"}, "activated": {"true"}})
-	if m, _ := jsonOf(t, body).(map[string]any); code != 200 || m["id"] != float64(cleo) || m["name"] != "Cléo" {
-		t.Errorf("modification de membre : %d %s", code, body)
+	if code, _ = do("PUT", maint, fmt.Sprintf("/members/%d", cleo), url.Values{"name": {"Cléo"}}); code != 401 {
+		t.Errorf("membre modifié par un lien : %d", code)
 	}
 	// Lecture seule : lire passe, écrire est refusé comme sur la route OCS.
 	if code, _ = do("GET", view, "/bills", nil); code != 200 {
@@ -425,5 +421,12 @@ func TestLoginFlow(t *testing.T) {
 	rec = b.do("POST", "/index.php/login/flow", url.Values{})
 	if pws, _ := srv.st.AppPasswords("carol"); rec.Code != 422 || len(pws) != 0 || strings.Contains(rec.Body.String(), "nc://") {
 		t.Errorf("POST sans adresse publique : %d, %d mot(s) de passe", rec.Code, len(pws))
+	}
+}
+
+// Une adresse publique illisible ne fait pas paniquer.
+func TestMBLinkBadPublicURL(t *testing.T) {
+	if (&server{publicURL: "https://x:80a"}).mbLink("abc") != "" {
+		t.Fatal("lien produit pour une adresse illisible")
 	}
 }
