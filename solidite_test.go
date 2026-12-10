@@ -279,3 +279,57 @@ func TestImportMessagesTranslated(t *testing.T) {
 		t.Error("traduction manquante")
 	}
 }
+
+// Les plafonds par catégorie suivent l'export ; un plafond invalide refuse tout l'import.
+func TestProjectBudgetsRoundTrip(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	for _, n := range []string{"Courses", "Loisirs"} {
+		if err := srv.st.AddLabel("maison", "categories", Label{Name: &n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cats, _ := srv.st.Labels("maison", "categories", "a")
+	if err := srv.st.SetBudgets("maison", []int64{cats[0].ID}, map[int64]float64{cats[0].ID: 120.5}); err != nil {
+		t.Fatal(err)
+	}
+	data := alice.do("GET", "/p/maison/export.json", nil).Body.Bytes()
+	if rec := alice.upload(data); rec.Code != http.StatusSeeOther {
+		t.Fatalf("import : %d %s", rec.Code, rec.Body)
+	}
+	got, _ := srv.st.Budgets("maison-2")
+	newCats, _ := srv.st.Labels("maison-2", "categories", "a")
+	if len(got) != 1 || got[newCats[0].ID] != 120.5 {
+		t.Fatalf("plafonds importés : %v (catégories %v)", got, newCats)
+	}
+	var f projectFile
+	json.Unmarshal(data, &f)
+	var raw map[string]any
+	json.Unmarshal(data, &raw)
+	for name, caps := range map[string]string{
+		"catégorie inconnue": `[{"category_id":99,"amount":5}]`,
+		"négatif":            `[{"category_id":ID,"amount":-1}]`,
+		"énorme":             `[{"category_id":ID,"amount":1e9}]`,
+		"doublon":            `[{"category_id":ID,"amount":1},{"category_id":ID,"amount":2}]`,
+	} {
+		c := strings.ReplaceAll(caps, "ID", itoa(f.Categories[0].ID))
+		var list any
+		json.Unmarshal([]byte(c), &list)
+		raw["budgets"] = list
+		bad, _ := json.Marshal(raw)
+		if rec := alice.upload(bad); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s : code %d", name, rec.Code)
+		}
+	}
+	if ids, _ := srv.st.ProjectIDsOf("alice"); len(ids) != 2 {
+		t.Errorf("%d projets, attendu 2 (rien créé par les refus)", len(ids))
+	}
+	// Un fichier sans le champ reste valide.
+	delete(raw, "budgets")
+	old, _ := json.Marshal(raw)
+	if rec := alice.upload(old); rec.Code != http.StatusSeeOther {
+		t.Errorf("fichier sans plafonds : %d", rec.Code)
+	}
+}

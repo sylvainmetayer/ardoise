@@ -1161,44 +1161,38 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			b.PaymentMode = *m.OldID
 		}
 	}
-	wrote := false
-	save := func(amount float64, owers []int64, suffix string) error {
+	var bills []*Bill
+	var billOwers [][]int64
+	add := func(amount float64, owers []int64, suffix string) {
 		nb := b
 		nb.Amount, nb.What = amount, b.What+suffix
-		if err := s.st.SaveBill(&nb, owers); err != nil {
-			return err
-		}
-		wrote = true
-		action := "add"
-		if old != nil {
-			action = "edit"
-		}
-		s.record(c.page.P, c.actor, action, billLine(nb), true)
-		s.checkBudget(c.page.P, nb)
-		return nil
+		bills, billOwers = append(bills, &nb), append(billOwers, owers)
 	}
-	// shortcut: les répartitions « montants » et « perso » créent plusieurs dépenses simples, comme le web de
-	// Cospend, sans transaction commune : une panne au milieu en laisse une partie. À regrouper si ça arrive.
-	err = nil
 	if split != "parts" {
 		for _, m := range f.Members {
-			if v := parts[m.ID]; v >= cent && err == nil {
-				err = save(v, []int64{m.ID}, " ("+m.Name+")")
+			if v := parts[m.ID]; v >= cent {
+				add(v, []int64{m.ID}, " ("+m.Name+")")
 			}
 		}
 	}
-	if err == nil && split == "parts" {
-		err = save(amount, owers, "")
-	} else if err == nil && split == "perso" && rest >= cent {
-		err = save(rest, owers, "")
+	if split == "parts" {
+		add(amount, owers, "")
+	} else if split == "perso" && rest >= cent {
+		add(rest, owers, "")
 	}
-	if err != nil {
-		if idem != "" && !wrote {
-			// Rien d'écrit : la personne (ou la file) pourra réessayer. Une répartition en plusieurs dépenses
-			// interrompue au milieu garde sa clé : la rejouer doublerait les premières.
-			s.st.IdemRelease(idem)
+	if err := s.st.SaveBills(bills, billOwers); err != nil {
+		if idem != "" {
+			s.st.IdemRelease(idem) // rien n'a été écrit : la personne (ou la file) pourra réessayer
 		}
 		return err
+	}
+	action := "add"
+	if old != nil {
+		action = "edit"
+	}
+	for _, nb := range bills {
+		s.record(c.page.P, c.actor, action, billLine(*nb), true)
+		s.checkBudget(c.page.P, *nb)
 	}
 	if old != nil {
 		return done(w, r, c.page.Base, "edited")

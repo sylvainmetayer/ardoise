@@ -106,7 +106,7 @@ schéma de la base est mis à niveau au démarrage. **Sauvegarde** : la base est
 donc copier `ardoise.db` seul pendant que le serveur tourne peut perdre des écritures
 récentes. Soit arrêter le conteneur et copier tout le volume, soit lancer
 `sqlite3 ardoise.db ".backup 'copie.db'"` sur le fichier, depuis l'hôte. L'export JSON d'un
-projet (réglages, section « Suivi ») sert à déplacer ou archiver un projet, mais il omet les plafonds par catégorie, les
+projet (réglages, section « Suivi ») sert à déplacer ou archiver un projet, mais il omet les
 liens d'invité, les mots de passe d'appli et les partages : ce n'est pas une sauvegarde.
 
 ## Derrière un proxy d'authentification

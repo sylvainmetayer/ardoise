@@ -106,7 +106,7 @@ database schema is brought up to date at start. **Backup**: the database is in W
 so copying `ardoise.db` alone while the server runs can miss recent writes. Either stop
 the container and copy the whole volume, or run `sqlite3 ardoise.db ".backup 'copy.db'"`
 on the file from the host. A project's JSON export (settings, section "Records") is
-handy to move or archive one project, but it leaves out category caps, guest links, app passwords and
+handy to move or archive one project, but it leaves out guest links, app passwords and
 shares: it is not a backup.
 
 ## Behind an authentication proxy

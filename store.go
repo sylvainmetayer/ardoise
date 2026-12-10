@@ -422,6 +422,21 @@ func (s *Store) SaveBill(b *Bill, owers []int64) error {
 	return tx.Commit()
 }
 
+// SaveBills enregistre plusieurs dépenses d'un même projet en une transaction : toutes, ou aucune.
+func (s *Store) SaveBills(bills []*Bill, owers [][]int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for i, b := range bills {
+		if err := saveBill(tx, b, owers[i]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 	if b.ID == 0 {
 		res, err := tx.Exec(`INSERT INTO bills(project_id, what, comment, amount, timestamp, payer_id, category_id,

@@ -199,3 +199,37 @@ func TestOfflineSendPassesCrossOriginProtection(t *testing.T) {
 }
 
 var regexpIdem = regexp.MustCompile(`name="idem" value="([^"]*)"`)
+
+// Une répartition en plusieurs dépenses s'écrit en une transaction : si la dernière part échoue, rien n'est écrit,
+// la clé est rendue et le rejeu crée bien les trois.
+func TestSplitIsAtomic(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	base := "/p/maison"
+	for _, n := range []string{"Bruno", "Carole"} {
+		alice.post(base+"/membres", url.Values{"id": {"0"}, "name": {n}, "weight": {"1"}, "activated": {"1"}})
+	}
+	ms, _ := srv.st.Members("maison", 0)
+	form := url.Values{"amount": {"30"}, "what": {"Billets"}, "payer": {itoa(ms[0].ID)}, "date": {"2026-12-10"},
+		"split": {"montants"}, "idem": {"0123456789abcdef-0123"}}
+	for _, m := range ms {
+		form.Set("part-"+itoa(m.ID), "10")
+	}
+	count := func() int { b, _ := srv.st.Bills("maison", BillFilter{}); return len(b) }
+	// La dernière part (Carole) est refusée par la base : les deux premières ne doivent pas rester.
+	if _, err := srv.st.db.Exec(`CREATE TRIGGER boom BEFORE INSERT ON bills WHEN NEW.what LIKE '%(Carole)'
+		BEGIN SELECT RAISE(ABORT, 'panne simulée'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := alice.do("POST", base+"/ajouter", form); rec.Code < 500 || count() != 0 {
+		t.Fatalf("échec : code %d, %d dépenses", rec.Code, count())
+	}
+	if _, err := srv.st.db.Exec(`DROP TRIGGER boom`); err != nil {
+		t.Fatal(err)
+	}
+	if loc := alice.post(base+"/ajouter", form); loc != base+"?ok=added" || count() != 3 {
+		t.Fatalf("rejeu : %q, %d dépenses, attendu 3", loc, count())
+	}
+}

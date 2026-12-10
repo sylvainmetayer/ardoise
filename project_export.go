@@ -69,6 +69,11 @@ type exportBill struct {
 	Deleted         bool    `json:"deleted"` // dans la corbeille
 }
 
+type exportBudget struct {
+	CategoryID int64   `json:"category_id"`
+	Amount     float64 `json:"amount"`
+}
+
 type projectFile struct {
 	Format   string `json:"format"`
 	Version  int    `json:"version"`
@@ -84,6 +89,7 @@ type projectFile struct {
 	Categories   []exportLabel  `json:"categories"`
 	PaymentModes []exportLabel  `json:"payment_modes"`
 	Bills        []exportBill   `json:"bills"`
+	Budgets      []exportBudget `json:"budgets,omitempty"` // plafonds mensuels par catégorie ; absent des fichiers plus anciens
 }
 
 func (s *server) webExportJSON(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -111,6 +117,15 @@ func (s *server) webExportJSON(w http.ResponseWriter, r *http.Request, c wctx) e
 	for _, b := range bills {
 		f.Bills = append(f.Bills, exportBill{b.ID, b.What, b.Amount, b.Timestamp, b.PayerID, b.OwerIDs, b.CategoryID,
 			b.PaymentModeID, b.PaymentMode, b.Comment, b.Repeat, b.RepeatFreq, b.RepeatAllActive != 0, b.RepeatUntil, b.Deleted != 0})
+	}
+	caps, err := s.st.Budgets(pid)
+	if err != nil {
+		return err
+	}
+	for _, l := range f.Categories {
+		if a, ok := caps[l.ID]; ok {
+			f.Budgets = append(f.Budgets, exportBudget{l.ID, a})
+		}
 	}
 	body, err := json.MarshalIndent(f, "", " ")
 	if err != nil {
@@ -189,6 +204,14 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 			}
 			labelIDs[table][l.ID] = true
 		}
+	}
+	capped := map[int64]bool{}
+	for i, b := range f.Budgets {
+		if !labelIDs["categories"][b.CategoryID] || b.CategoryID <= 0 || b.CategoryID == categoryReimburse || capped[b.CategoryID] ||
+			math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) || b.Amount < 0 || b.Amount >= 1e9 {
+			return nil, bad(inv, fmt.Sprintf("budgets[%d]", i))
+		}
+		capped[b.CategoryID] = true
 	}
 	owers := 0
 	for i, b := range f.Bills {
@@ -290,6 +313,12 @@ func (s *Store) ImportProject(f *projectFile, uid string, now int64) (string, er
 			if labels[table][l.ID], err = res.LastInsertId(); err != nil {
 				return "", err
 			}
+		}
+	}
+	for _, b := range f.Budgets {
+		if _, err := tx.Exec(`INSERT INTO budgets(project_id, category_id, amount) VALUES(?,?,?)`,
+			pid, labels["categories"][b.CategoryID], b.Amount); err != nil {
+			return "", err
 		}
 	}
 	for _, e := range f.Bills {
