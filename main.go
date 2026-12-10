@@ -30,10 +30,16 @@ func main() {
 	case "serve":
 		addr := fs.String("addr", ":8080", "adresse d'écoute")
 		ipHeader := fs.String("client-ip-header", "", "en-tête qui porte l'adresse du client, derrière un proxy de confiance seulement")
+		userHeader := fs.String("web-user-header", "", "en-tête où le proxy d'authentification écrit l'identifiant (ex. Remote-User) ; seulement si le proxy l'efface des requêtes des clients")
+		devUser := fs.String("dev-user", "", "compte utilisé pour le web sans proxy : essais sur un poste seulement")
 		fs.Parse(os.Args[2:])
 		st := mustOpen(*dbPath)
 		srv := newServer(st)
 		srv.ipHeader = *ipHeader
+		srv.userHeader, srv.devUser = *userHeader, *devUser
+		if *devUser != "" {
+			log.Printf("ATTENTION : -dev-user ouvre le web sans authentification, en tant que %s", *devUser)
+		}
 		log.Printf("ardoise écoute sur %s", *addr)
 		log.Fatal((&http.Server{Addr: *addr, Handler: srv.routes(), ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
 	case "import-cospend":

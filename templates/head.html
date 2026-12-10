@@ -1,0 +1,27 @@
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}, Ardoise</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<script src="/static/mode.js"></script>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="wordmark" href="/projets" aria-label="{{.T "Ardoise, tous les projets"}}">Ardoise</a>
+  {{if .P}}<nav class="tabs tabs-fixed" aria-label="{{.T "Projet"}}">
+    <a href="/p/{{.P.ID}}"{{if eq .Tab "depenses"}} aria-current="page"{{end}}>{{.T "Dépenses"}}</a>
+    <a href="/p/{{.P.ID}}/soldes"{{if eq .Tab "soldes"}} aria-current="page"{{end}}>{{.T "Soldes"}}</a>
+    <a href="/p/{{.P.ID}}/reglages"{{if eq .Tab "reglages"}} aria-current="page"{{end}}>{{.T "Réglages"}}</a>
+  </nav>{{end}}
+</header>
+<main class="page">
+{{end}}
+{{define "foot"}}</main>
+</body>
+</html>
+{{end}}

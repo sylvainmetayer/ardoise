@@ -1,0 +1,43 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.P.Name}}</h1></div>
+{{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
+<section class="stack">
+  <h2>{{.T "Personnes"}}</h2>
+  {{range .Members}}
+  <form class="inline" method="post" action="/p/{{$.P.ID}}/membres">
+    <input type="hidden" name="id" value="{{.ID}}">
+    <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100"{{if not ($.Can 3)}} disabled{{end}}></div>
+    <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}"{{if not ($.Can 3)}} disabled{{end}}></div>
+    <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}}{{if not ($.Can 3)}} disabled{{end}}> {{$.T "Dans le partage"}}</label>
+    {{if $.Can 3}}<button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>{{end}}
+  </form>
+  {{if and (not $.Me) (not .UserID)}}<form method="post" action="/p/{{$.P.ID}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
+  {{end}}
+  {{if .Can 3}}
+  <form class="inline" method="post" action="/p/{{.P.ID}}/membres">
+    <input type="hidden" name="id" value="0"><input type="hidden" name="activated" value="1">
+    <div class="field"><label for="name-new">{{.T "Nouvelle personne"}}</label><input class="input" id="name-new" name="name" autocomplete="off" required maxlength="100"></div>
+    <div class="field"><label for="weight-new">{{.T "Parts"}}</label><input class="input num" id="weight-new" name="weight" inputmode="decimal" autocomplete="off" value="1"></div>
+    <button class="btn btn-primary" type="submit">{{.T "Ajouter"}}</button>
+  </form>
+  {{end}}
+  <p class="small muted">{{.T "Les parts règlent le partage : avec 2 parts, une personne paie le double d’une personne à 1 part. Changer une part recalcule aussi les anciennes dépenses."}}</p>
+</section>
+{{if .Can 4}}
+<section class="stack">
+  <h2>{{.T "Projet"}}</h2>
+  <form class="inline" method="post" action="/p/{{.P.ID}}/nom">
+    <div class="field"><label for="pname">{{.T "Nom du projet"}}</label><input class="input" id="pname" name="name" autocomplete="off" value="{{.P.Name}}" required maxlength="100"></div>
+    <button class="btn" type="submit">{{.T "Renommer"}}</button>
+  </form>
+</section>
+{{end}}
+<section class="stack">
+  <h2>{{.T "Affichage"}}</h2>
+  <div class="inline" role="group" aria-label="{{.T "Mode d’affichage"}}">
+    <button class="btn" type="button" data-set-mode="">{{.T "Automatique"}}</button>
+    <button class="btn" type="button" data-set-mode="light">{{.T "Clair"}}</button>
+    <button class="btn" type="button" data-set-mode="dark">{{.T "Sombre"}}</button>
+  </div>
+</section>
+{{template "foot" .}}

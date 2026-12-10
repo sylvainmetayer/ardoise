@@ -1,0 +1,40 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.P.Name}}</h1><a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a></div>
+{{if not .HasMembers}}
+<div class="empty">
+  <h2>{{.T "L’ardoise est vide"}}</h2>
+  <p>{{.T "Ajoute d’abord les personnes qui partagent les frais, puis la première dépense."}}</p>
+  <a class="btn btn-primary" href="/p/{{.P.ID}}/reglages">{{.T "Ajouter des personnes"}}</a>
+</div>
+{{else}}
+{{if .Me}}<div class="board">
+  <a class="board-line" href="/p/{{.P.ID}}/soldes"><span>{{.MineWord}}</span><span class="board-fig {{.MineClass}}">{{signed .Mine}}</span></a>
+</div>{{end}}
+<form class="field" method="get" action="/p/{{.P.ID}}" role="search">
+  <label for="q">{{.T "Chercher une dépense"}}</label>
+  <div class="search"><input class="input" id="q" name="q" type="search" autocomplete="off" value="{{.Query}}"><button class="btn" type="submit">{{.T "Chercher"}}</button></div>
+</form>
+{{if .Days}}<div>
+  {{range .Days}}<h2 class="day">{{.Label}}</h2>
+  <ul class="rows">
+    {{range .Rows}}<li><a class="row" href="/p/{{$.P.ID}}/d/{{.ID}}">
+      <span class="row-what">{{.What}}</span><span class="row-amount">{{money .Amount}}</span>
+      <span class="row-meta">{{.Meta}}</span><span class="row-meta num">{{.Share}}</span>
+    </a></li>{{end}}
+  </ul>{{end}}
+</div>
+{{else if .Query}}
+<p>{{.T "Aucune dépense ne correspond à cette recherche."}}</p>
+{{else}}
+<div class="empty">
+  <h2>{{.T "L’ardoise est vide"}}</h2>
+  <p>{{.T "Aucune dépense pour l’instant dans ce projet."}}</p>
+</div>
+{{end}}
+{{if or .Prev .Next}}<nav class="pager" aria-label="{{.T "Pages"}}">
+  {{if .Prev}}<a class="btn" href="{{.Prev}}">{{.T "Plus récentes"}}</a>{{else}}<span></span>{{end}}
+  {{if .Next}}<a class="btn" href="{{.Next}}">{{.T "Plus anciennes"}}</a>{{end}}
+</nav>{{end}}
+{{if .Can 2}}<div class="addbar"><a class="btn btn-primary btn-wide" href="/p/{{.P.ID}}/ajouter">{{.T "Ajouter une dépense"}}</a></div>{{end}}
+{{end}}
+{{template "foot" .}}

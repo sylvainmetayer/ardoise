@@ -3,8 +3,9 @@
 Partage de dépenses, hors de Nextcloud, compatible avec l'API de Cospend 4.3.0 : l'appli
 Android MoneyBuster s'y connecte en changeant seulement l'adresse du serveur.
 
-État : lots 1 et 2 de l'analyse du besoin (modèle, import depuis Cospend avec contrôle des
-soldes, routes de Cospend). Pas encore d'interface web, de récurrence ni de notifications.
+État : lots 1 à 3 de l'analyse du besoin (modèle, import depuis Cospend avec contrôle des
+soldes, routes de Cospend, interface web de base). Pas encore de gestion des partages dans
+le web, de statistiques, de récurrence ni de notifications.
 
 ## Commandes
 
@@ -32,6 +33,24 @@ recalculés en SQL dans la base de Nextcloud. Un écart fait échouer la command
 2. `./ardoise serve -db ardoise.db -addr :8080` sur une machine joignable par le téléphone.
 3. Dans MoneyBuster : ajouter un compte par adresse (pas « via l'appli Nextcloud »), avec
    `http://<adresse de la machine>:8080`, l'identifiant et le mot de passe d'appli.
+
+## Interface web
+
+Pages rendues par le serveur, utilisables sans JavaScript, installables sur téléphone (PWA).
+Ardoise n'a pas de page de connexion : l'identité vient d'un proxy d'authentification.
+
+```sh
+./ardoise serve -db ardoise.db -web-user-header Remote-User   # derrière le proxy
+./ardoise serve -db ardoise.db -dev-user <compte>             # essai sur un poste, sans authentification
+```
+
+`-web-user-header` fait confiance à l'en-tête : le proxy doit l'effacer des requêtes des
+clients, et Ardoise ne doit être joignable que par lui. Les routes de MoneyBuster (`/ocs/`,
+`/index.php/`, `/status.php`) gardent leur propre authentification par mot de passe d'appli.
+
+Le design (ardoise sombre, craie jaune, chiffres à la main) vit dans `static/` : `tokens.css`
+porte toutes les couleurs et polices, `app.css` les composants. Polices Rethink Sans et
+Shantell Sans (licence OFL), servies par Ardoise.
 
 ## Choix à connaître
 

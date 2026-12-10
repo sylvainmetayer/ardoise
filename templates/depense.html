@@ -1,0 +1,68 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="/p/{{.P.ID}}">{{.T "Annuler"}}</a></div>
+{{if .Errors}}<p class="notice" role="alert">{{.T "La dépense n’est pas enregistrée : corrige les champs signalés."}}</p>{{end}}
+<form class="stack" method="post" action="{{.Action}}">
+  <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
+  <div class="field">
+    <label for="amount">{{.T "Montant en euros"}}</label>
+    <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required{{if index .Errors "amount"}} aria-invalid="true" aria-describedby="amount-help" autofocus{{else if not .Bill}}{{if not .Errors}} autofocus{{end}}{{end}}>
+    <p class="help help-error" id="amount-help">{{index .Errors "amount"}}</p>
+  </div>
+  <div class="field">
+    <label for="what">{{.T "Libellé"}}</label>
+    <input class="input" id="what" name="what" autocomplete="off" maxlength="300" value="{{.What}}" required{{if index .Errors "what"}} aria-invalid="true" aria-describedby="what-help"{{end}}>
+    <p class="help help-error" id="what-help">{{index .Errors "what"}}</p>
+  </div>
+  <div class="field">
+    <label for="payer">{{.T "Payé par"}}</label>
+    <select class="select" id="payer" name="payer">
+      {{range .Members}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <p class="help help-error">{{index .Errors "payer"}}</p>
+  </div>
+  <fieldset class="field">
+    <legend>{{.T "Pour qui"}}</legend>
+    <div class="checks">
+      {{range .Members}}<label class="check"><input type="checkbox" name="for" value="{{.ID}}"{{if index $.Owers .ID}} checked{{end}}> {{.Name}}</label>{{end}}
+    </div>
+    <p class="help help-error">{{index .Errors "for"}}</p>
+  </fieldset>
+  <details class="more"{{if or .Bill (index .Errors "parts")}} open{{end}}>
+    <summary>{{.T "Plus de détails"}}</summary>
+    <div>
+      <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"><p class="help help-error">{{index .Errors "date"}}</p></div>
+      <div class="field"><label for="cat">{{.T "Catégorie"}}</label><select class="select" id="cat" name="cat">
+        <option value="0">{{.T "Aucune"}}</option>
+        {{range .Categories}}<option value="{{.ID}}"{{if eq .ID $.CategoryID}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></div>
+      <div class="field"><label for="pm">{{.T "Moyen de paiement"}}</label><select class="select" id="pm" name="pm">
+        <option value="0">{{.T "Aucun"}}</option>
+        {{range .PaymentModes}}<option value="{{.ID}}"{{if eq .ID $.PaymentModeID}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></div>
+      {{if not .Bill}}
+      <div class="field"><label for="split">{{.T "Répartition"}}</label><select class="select" id="split" name="split">
+        <option value="parts"{{if eq .Split "parts"}} selected{{end}}>{{.T "Selon les parts de chacun"}}</option>
+        <option value="montants"{{if eq .Split "montants"}} selected{{end}}>{{.T "Montants à la main"}}</option>
+        <option value="perso"{{if eq .Split "perso"}} selected{{end}}>{{.T "Parts perso, le reste partagé"}}</option>
+      </select></div>
+      <fieldset class="field">
+        <legend>{{.T "Montant par personne, pour les deux dernières répartitions"}}</legend>
+        {{range .Members}}<div class="parts"><label for="part-{{.ID}}">{{.Name}}</label><input class="input num" id="part-{{.ID}}" name="part-{{.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts .ID}}"></div>{{end}}
+        <p class="help help-error">{{index .Errors "parts"}}</p>
+      </fieldset>
+      {{end}}
+      <div class="field"><label for="repeat">{{.T "Répéter"}}</label><select class="select" id="repeat" name="repeat">
+        {{range .Repeats}}<option value="{{.Value}}"{{if eq .Value $.Repeat}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select></div>
+      <div class="field"><label for="comment">{{.T "Commentaire"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"></div>
+    </div>
+  </details>
+  {{if .Can 2}}<div class="actions"><button class="btn btn-primary btn-wide" type="submit">{{.T "Enregistrer"}}</button></div>{{end}}
+  </fieldset>
+</form>
+{{if and .Bill (.Can 2) (not .P.DeletionDisabled)}}
+<form method="post" action="/p/{{.P.ID}}/d/{{.Bill.ID}}/supprimer">
+  <button class="btn" type="submit">{{.T "Mettre à la corbeille"}}</button>
+</form>
+{{end}}
+{{template "foot" .}}

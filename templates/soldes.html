@@ -1,0 +1,34 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.P.Name}}</h1></div>
+{{if .Rows}}
+<div class="board">
+  {{range .Rows}}<div class="board-row">
+    <span class="board-name">{{.Name}}<span class="board-word">{{.Word}}</span></span>
+    <span class="board-fig {{.Class}}">{{signed .Balance}}</span>
+  </div>{{end}}
+</div>
+<div class="stack">
+  <h2>{{.T "Pour solder"}}</h2>
+  {{if .Plan}}
+  <ul class="rows">
+    {{range .Plan}}<li class="settle">
+      <span>{{.FromName}} {{$.T "donne"}} <strong class="num">{{money .Amount}}</strong> {{$.T "à"}} {{.ToName}}</span>
+      {{if $.Can 2}}<form method="post" action="/p/{{$.P.ID}}/rembourser">
+        <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}"><input type="hidden" name="amount" value="{{.Raw}}">
+        <button class="btn" type="submit" aria-label="{{$.T "C’est fait"}} : {{.FromName}} {{$.T "donne"}} {{money .Amount}} {{$.T "à"}} {{.ToName}}">{{$.T "C’est fait"}}</button>
+      </form>{{end}}
+    </li>{{end}}
+  </ul>
+  <p class="small muted">{{.T "« C’est fait » ajoute une dépense de remboursement, que tu peux supprimer depuis la liste."}}</p>
+  {{else}}
+  <p>{{.T "Personne ne doit rien à personne."}}</p>
+  {{end}}
+</div>
+{{else}}
+<div class="empty">
+  <h2>{{.T "L’ardoise est vide"}}</h2>
+  <p>{{.T "Les soldes apparaissent dès qu’il y a des personnes dans le projet."}}</p>
+  <a class="btn btn-primary" href="/p/{{.P.ID}}/reglages">{{.T "Ajouter des personnes"}}</a>
+</div>
+{{end}}
+{{template "foot" .}}

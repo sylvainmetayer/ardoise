@@ -36,7 +36,9 @@ type server struct {
 	st       *Store
 	now      func() int64
 	ipHeader string
-	fails    *limiter
+	// userHeader : en-tête où le proxy d'authentification écrit l'identifiant ; devUser : compte forcé, pour un poste.
+	userHeader, devUser string
+	fails               *limiter
 }
 
 func newServer(st *Store) *server {
@@ -342,6 +344,7 @@ func (s *server) routes() http.Handler {
 	reg("GET", "/bills/{billId}", levelViewer, s.getBill)
 	reg("PUT", "/bills/{billId}", levelParticipant, s.editBill)
 	reg("DELETE", "/bills/{billId}", levelParticipant, s.deleteBill)
+	s.webRoutes(mux)
 	return logRequests(mux)
 }
 
@@ -588,29 +591,10 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 		fail(w, 400, "message", "Invalid project id")
 		return
 	}
-	pid := *id
-	for i := 1; ; i++ {
-		if _, err := s.st.Project(pid); errors.Is(err, errNotFound) {
-			break
-		} else if err != nil {
-			serverError(w, err)
-			return
-		}
-		pid = *id + "-" + strconv.Itoa(i)
-	}
-	proj := Project{ID: pid, Name: *name, UserID: &uid, CategorySort: "a", PaymentModeSort: "a", AutoEx: "n", LastChanged: s.now()}
-	if err := s.st.SaveProject(&proj, true); err != nil {
+	pid, err := s.newProject(uid, *id, *name)
+	if err != nil {
 		serverError(w, err)
 		return
-	}
-	for table, labels := range map[string][]Label{"categories": defaultCategories, "payment_modes": defaultPaymentModes} {
-		for i, l := range labels {
-			l.Order = int64(i)
-			if err := s.st.AddLabel(pid, table, l); err != nil {
-				serverError(w, err)
-				return
-			}
-		}
 	}
 	s.getProject(w, r, pctx{uid: uid, pid: pid, level: levelAdmin}, nil)
 }

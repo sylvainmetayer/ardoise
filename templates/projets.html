@@ -1,0 +1,35 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Projets"}}</h1></div>
+{{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
+{{if .Active}}
+<ul class="rows">
+  {{range .Active}}<li><a class="row" href="/p/{{.P.ID}}">
+    <span class="row-what">{{.P.Name}}</span>
+    {{if .HasMe}}<span class="row-amount {{.Class}}">{{signed .Mine}}</span>{{else}}<span></span>{{end}}
+  </a></li>{{end}}
+</ul>
+{{else}}
+<div class="empty">
+  <h2>{{.T "Aucun projet en cours"}}</h2>
+  <p>{{.T "Un projet regroupe les dépenses d’un foyer, d’un voyage ou d’un événement."}}</p>
+</div>
+{{end}}
+<form class="stack" method="post" action="/projets">
+  <h2>{{.T "Nouveau projet"}}</h2>
+  <div class="inline">
+    <div class="field"><label for="name">{{.T "Nom du projet"}}</label><input class="input" id="name" name="name" autocomplete="off" required maxlength="100"></div>
+    <button class="btn" type="submit">{{.T "Créer"}}</button>
+  </div>
+</form>
+{{if .Archived}}
+<details class="more">
+  <summary>{{.T "Projets archivés"}}</summary>
+  <ul class="rows">
+    {{range .Archived}}<li><a class="row" href="/p/{{.P.ID}}">
+      <span class="row-what">{{.P.Name}}</span>
+      {{if .HasMe}}<span class="row-amount {{.Class}}">{{signed .Mine}}</span>{{else}}<span></span>{{end}}
+    </a></li>{{end}}
+  </ul>
+</details>
+{{end}}
+{{template "foot" .}}
