@@ -176,6 +176,8 @@ var en = map[string]string{
 	"Ces personnes manquent dans « %s » (ou y sont en double) : %s. Ajoute-les d’abord : la dépense n’a pas été déplacée.": "These people are missing from “%s” (or appear twice): %s. Add them first: the expense was not moved.",
 	"a déplacé vers un autre projet": "moved to another project", "a reçu d’un autre projet": "received from another project",
 	// Saisie hors ligne.
+	"Autre personne": "Someone else",
+	"Cette dépense a été saisie par une autre personne sur cet appareil : elle n’a pas été enregistrée.": "This expense was entered by someone else on this device: it was not saved.",
 	"Hors ligne": "Offline", "Dépenses en attente": "Pending expenses",
 	"Cette page n’est pas disponible sans réseau. Les pages déjà ouvertes restent consultables.": "This page is not available without a network. Pages you already opened can still be read.",
 	"Hors ligne : données du %s.": "Offline: data from %s.", "Actualiser la page": "Refresh the page",
