@@ -8,15 +8,7 @@ permalink: "{{ p.url }}"
 eleventyComputed:
   title: "{{ p.title }}"
 ---
-<header class="bar">
-  <div class="container bar__in">
-    <a class="wordmark" href="{{ p.url }}">Ardoise</a>
-    <nav class="bar__nav" aria-label="{{ p.langLabel }}">
-      <a href="{{ p.altUrl }}" hreflang="{{ p.altLang }}" lang="{{ p.altLang }}">{{ p.altName }}</a>
-      <a class="btn" href="{{ p.repo }}">{{ p.repoLabel }}</a>
-    </nav>
-  </div>
-</header>
+{% include "header.njk" %}
 
 <main id="contenu">
 <section class="hero" aria-labelledby="h-hero">
@@ -25,53 +17,67 @@ eleventyComputed:
       <h1 id="h-hero">{{ p.hero.h1 }}</h1>
       <p class="lead">{{ p.hero.lead }}</p>
       <p class="acts">
-        <a class="btn btn-primary" href="{{ p.repo }}">{{ p.hero.primary }}</a>
+        <a class="btn btn-primary" href="{{ p.repo }}">{{ p.hero.primary }}<span class="visually-hidden"> {{ p.external }}</span></a>
         <a class="btn btn-quiet" href="#reprise">{{ p.hero.secondary }}</a>
       </p>
     </div>
     <picture class="shot">
-      <source srcset="/images/depenses-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
-      <img src="/images/depenses-{{ p.lang }}-clair.webp" srcset="/images/depenses-{{ p.lang }}-clair.webp 2x" width="390" height="844" alt="{{ p.hero.alt }}" fetchpriority="high">
+      <source srcset="/images/soldes-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
+      <img src="/images/soldes-{{ p.lang }}-clair.webp" srcset="/images/soldes-{{ p.lang }}-clair.webp 2x" width="390" height="720" alt="{{ p.hero.alt }}" fetchpriority="high">
     </picture>
   </div>
 </section>
 
 <section class="board band" aria-labelledby="h-soldes">
-  <div class="container split">
-    <div class="split__text">
-      <h2 id="h-soldes">{{ p.soldes.h2 }}</h2>
+  <div class="container pair">
+    <h2 id="h-soldes">{{ p.soldes.h2 }}</h2>
+    <div class="pair__body">
       <p>{{ p.soldes.p }}</p>
     </div>
-    <picture class="shot">
-      <source srcset="/images/soldes-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
-      <img src="/images/soldes-{{ p.lang }}-clair.webp" srcset="/images/soldes-{{ p.lang }}-clair.webp 2x" width="390" height="720" alt="{{ p.soldes.alt }}" loading="lazy" decoding="async">
-    </picture>
   </div>
 </section>
 
 <section class="band" aria-labelledby="h-cospend">
-  <div class="container narrow">
+  <div class="container pair">
     <h2 id="h-cospend">{{ p.cospend.h2 }}</h2>
-    <p>{{ p.cospend.p1 }}</p>
-    <p>{{ p.cospend.p2 }}</p>
-    <p>{{ p.cospend.p3 }}</p>
-    <ul class="links">
-      {%- for l in p.cospend.links %}
-      <li><a href="{{ l.href }}">{{ l.label }}</a></li>
-      {%- endfor %}
-    </ul>
+    <div class="pair__body">
+      <p>{{ p.cospend.p1 | safe }}</p>
+      <p>{{ p.cospend.alt }}</p>
+      <p>{{ p.cospend.p2 }}</p>
+      <p>{{ p.cospend.p3 }}</p>
+      <ul class="links">
+        {%- for l in p.cospend.links %}
+        <li><a href="{{ l.href }}">{{ l.label }}<span class="visually-hidden"> {{ p.external }}</span></a></li>
+        {%- endfor %}
+      </ul>
+    </div>
   </div>
 </section>
 
 <section class="band band--rule" id="reprise" aria-labelledby="h-reprise">
-  <div class="container narrow">
+  <div class="container pair">
     <h2 id="h-reprise">{{ p.reprise.h2 }}</h2>
-    <p>{{ p.reprise.p }}</p>
-    <figure class="cmd board">
-      <figcaption>{{ p.reprise.codeLabel }}</figcaption>
-      <pre><code>{{ p.reprise.code }}</code></pre>
-    </figure>
-    <p><a class="btn" href="{{ p.readme }}">{{ p.reprise.link }}</a></p>
+    <div class="pair__body">
+      <p>{{ p.reprise.p }}</p>
+      <figure class="cmd board">
+        <figcaption>{{ p.reprise.codeLabel }}</figcaption>
+        <pre tabindex="0"><code>{{ p.reprise.code }}</code></pre>
+      </figure>
+      <p><a class="btn" href="{{ p.readme }}">{{ p.reprise.link }}<span class="visually-hidden"> {{ p.external }}</span></a></p>
+    </div>
+  </div>
+</section>
+
+<section class="band band--rule" id="essai" aria-labelledby="h-essai">
+  <div class="container pair">
+    <h2 id="h-essai">{{ p.essai.h2 }}</h2>
+    <div class="pair__body">
+      <p>{{ p.essai.p | safe }}</p>
+      <figure class="cmd board">
+        <figcaption>{{ p.essai.codeLabel }}</figcaption>
+        <pre tabindex="0"><code>{{ p.essai.code }}</code></pre>
+      </figure>
+    </div>
   </div>
 </section>
 
@@ -81,7 +87,7 @@ eleventyComputed:
       <h2 id="h-quotidien">{{ p.quotidien.h2 }}</h2>
       <ul class="plain">
         {%- for i in p.quotidien.items %}
-        <li>{{ i }}</li>
+        <li>{{ i | safe }}</li>
         {%- endfor %}
       </ul>
     </div>
@@ -99,31 +105,28 @@ eleventyComputed:
 </section>
 
 <section class="band board" aria-labelledby="h-partage">
-  <div class="container narrow">
+  <div class="container pair">
     <h2 id="h-partage">{{ p.partage.h2 }}</h2>
-    <p>{{ p.partage.p }}</p>
+    <div class="pair__body">
+      <p>{{ p.partage.p }}</p>
+    </div>
   </div>
 </section>
 
 <section class="band" aria-labelledby="h-limites">
-  <div class="container narrow">
+  <div class="container pair">
     <h2 id="h-limites">{{ p.limites.h2 }}</h2>
-    <ul class="plain">
-      {%- for i in p.limites.items %}
-      <li>{{ i }}</li>
-      {%- endfor %}
-    </ul>
-    <p>{{ p.limites.tech }}</p>
-    <p><a class="btn btn-primary" href="{{ p.repo }}">{{ p.limites.cta }}</a></p>
+    <div class="pair__body">
+      <ul class="plain">
+        {%- for i in p.limites.items %}
+        <li>{{ i }}</li>
+        {%- endfor %}
+      </ul>
+      <p>{{ p.limites.tech | safe }}</p>
+      <p><a class="btn btn-primary" href="{{ p.repo }}">{{ p.limites.cta }}<span class="visually-hidden"> {{ p.external }}</span></a></p>
+    </div>
   </div>
 </section>
 </main>
 
-<footer class="foot">
-  <div class="container foot__in">
-    <p class="wordmark">Ardoise</p>
-    <p>{{ p.footer }}</p>
-    <p><a href="{{ p.repo }}">{{ p.repoLabel }}</a></p>
-    <p><a href="{{ p.repo }}/blob/main/LICENSE">{{ p.licenceLabel }}</a></p>
-  </div>
-</footer>
+{% include "footer.njk" %}

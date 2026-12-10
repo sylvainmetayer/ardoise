@@ -1,0 +1,12 @@
+<footer class="foot">
+  <div class="container foot__in">
+    <p class="wordmark">Ardoise</p>
+    <ul class="foot__links">
+      <li><a href="{{ p.repo }}">{{ p.repoLabel }}<span class="visually-hidden"> {{ p.external }}</span></a></li>
+      <li><a href="{{ p.issues }}">{{ p.issuesLabel }}<span class="visually-hidden"> {{ p.external }}</span></a></li>
+      <li><a href="{{ p.repo }}/blob/main/LICENSE">{{ p.licenceLabel }}<span class="visually-hidden"> {{ p.external }}</span></a></li>
+      <li><a href="{{ p.privacy.url }}">{{ p.privacyLabel }}</a></li>
+    </ul>
+    <p class="foot__fine">{{ p.footer }} {{ p.author.by }} <a href="{{ p.author.url }}">{{ p.author.name }}<span class="visually-hidden"> {{ p.external }}</span></a>.</p>
+  </div>
+</footer>

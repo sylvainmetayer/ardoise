@@ -1,0 +1,33 @@
+---
+layout: base.njk
+isPrivacy: true
+pagination:
+  data: pages
+  size: 1
+  alias: p
+permalink: "{{ p.privacy.url }}"
+eleventyExcludeFromCollections: true
+eleventyComputed:
+  title: "{{ p.privacy.title }}"
+---
+{% include "header.njk" %}
+
+<main id="contenu">
+<section class="band band--s" aria-labelledby="h-privacy">
+  <div class="container">
+    <h1 id="h-privacy">{{ p.privacy.h1 }}</h1>
+  </div>
+</section>
+{%- for s in p.privacy.sections %}
+<section class="band band--s band--rule" aria-labelledby="h-p{{ loop.index }}">
+  <div class="container pair">
+    <h2 id="h-p{{ loop.index }}">{{ s.h2 }}</h2>
+    <div class="pair__body">
+      <p>{{ s.p | safe }}</p>
+    </div>
+  </div>
+</section>
+{%- endfor %}
+</main>
+
+{% include "footer.njk" %}

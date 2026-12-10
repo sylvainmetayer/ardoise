@@ -10,17 +10,27 @@ layout: false
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Page introuvable, Ardoise</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/tokens.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
+<header class="bar">
+  <div class="container bar__in">
+    <a class="wordmark" href="/">Ardoise</a>
+    <nav class="bar__nav" aria-label="Langue / Language">
+      <a href="/" hreflang="fr" lang="fr">Français</a>
+      <a href="/en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
 <main id="contenu" class="lost">
   <div class="container lost__in">
-    <p class="wordmark">Ardoise</p>
-    <h1 lang="fr">Cette page n'existe pas</h1>
-    <p lang="fr"><a class="btn btn-primary" href="/">Retour à l'accueil</a></p>
+    <h1 lang="fr">Cette page n’existe pas</h1>
+    <p lang="fr"><a class="btn btn-primary" href="/">Retour à l’accueil</a></p>
     <h2 lang="en" class="lost__en">This page does not exist</h2>
     <p lang="en"><a class="btn" href="/en/">Back to the home page</a></p>
   </div>

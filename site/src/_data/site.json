@@ -2,5 +2,6 @@
   "name": "Ardoise",
   "url": "https://ardoise.sylvain.dev",
   "repo": "https://github.com/sylvainmetayer/ardoise",
+  "author": { "id": "https://www.sylvain.dev/#me", "name": "Sylvain Métayer", "url": "https://www.sylvain.dev/", "sameAs": ["https://github.com/sylvainmetayer"] },
   "beaconToken": "0dc9c48eb4954cdf8f467d64d39657e8"
 }

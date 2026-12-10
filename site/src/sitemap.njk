@@ -11,5 +11,11 @@ eleventyExcludeFromCollections: true
     <xhtml:link rel="alternate" hreflang="en" href="{{ site.url }}/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{ site.url }}/"/>
   </url>
+  <url>
+    <loc>{{ site.url }}{{ p.privacy.url }}</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="{{ site.url }}/vie-privee/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="{{ site.url }}/en/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="{{ site.url }}/vie-privee/"/>
+  </url>
 {%- endfor %}
 </urlset>

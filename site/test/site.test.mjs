@@ -15,7 +15,7 @@ test('les deux pages existent, avec le bon lang et leur hreflang croisé', () =>
   assert.match(page.en, /<html lang="en">/);
   assert.match(page.fr, /<link rel="alternate" hreflang="en" href="https:\/\/ardoise\.sylvain\.dev\/en\/">/);
   assert.match(page.en, /<link rel="alternate" hreflang="fr" href="https:\/\/ardoise\.sylvain\.dev\/">/);
-  for (const f of ['404.html', 'robots.txt', 'sitemap.xml', '_headers', 'favicon.svg']) assert.ok(existsSync(out(f)), f);
+  for (const f of ['404.html', 'robots.txt', 'sitemap.xml', '_headers', 'favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'vie-privee/index.html', 'en/privacy/index.html']) assert.ok(existsSync(out(f)), f);
 });
 
 test('aucun lien interne ni ressource cassés', () => {
@@ -106,9 +106,9 @@ test('hreflang réciproques avec x-default, et sitemap avec ses alternates', () 
     for (const [l, u] of [['fr', '/'], ['en', '/en/'], ['x-default', '/']]) assert.match(html, new RegExp(`<link rel="alternate" hreflang="${l}" href="https://ardoise\\.sylvain\\.dev${u}">`));
   }
   const sm = readFileSync(out('sitemap.xml'), 'utf8');
-  assert.equal([...sm.matchAll(/<url>/g)].length, 2);
-  for (const u of ['/', '/en/']) assert.match(sm, new RegExp(`<loc>https://ardoise\\.sylvain\\.dev${u}</loc>`));
-  assert.equal([...sm.matchAll(/hreflang="x-default"/g)].length, 2);
+  assert.equal([...sm.matchAll(/<url>/g)].length, 4);
+  for (const u of ['/', '/en/', '/vie-privee/', '/en/privacy/']) assert.match(sm, new RegExp(`<loc>https://ardoise\\.sylvain\\.dev${u}</loc>`));
+  assert.equal([...sm.matchAll(/hreflang="x-default"/g)].length, 4);
   assert.match(readFileSync(out('robots.txt'), 'utf8'), /^Sitemap: https:\/\/ardoise\.sylvain\.dev\/sitemap\.xml$/m);
   assert.match(readFileSync(out('404.html'), 'utf8'), /noindex/);
 });
@@ -154,4 +154,86 @@ test('style du texte : pas de tiret cadratin, de point médian ni de capitales e
     assert.doesNotMatch(html, /[\u2014\u00b7\u2022]/);
     assert.doesNotMatch(html, /\b(?:[A-Z] ){3,}[A-Z]\b/);
   }
+});
+
+const priv = { fr: readFileSync(out('vie-privee/index.html'), 'utf8'), en: readFileSync(out('en/privacy/index.html'), 'utf8') };
+const text = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
+
+test('titres des pages d\'accueil : alternative à Cospend et Tricount', () => {
+  assert.equal(decode(/<title>(.*?)<\/title>/.exec(page.fr)[1]), 'Ardoise, alternative auto-hébergée à Cospend et Tricount');
+  assert.equal(decode(/<title>(.*?)<\/title>/.exec(page.en)[1]), 'Ardoise, a self-hosted Cospend and Tricount alternative');
+  assert.match(decode(metaOf(page.fr, 'description')), /Tricount et Splitwise/);
+  assert.match(decode(metaOf(page.en, 'description')), /Tricount and Splitwise/);
+  assert.match(text(page.fr), /alternative auto-hébergée à Tricount et Splitwise/);
+  assert.match(text(page.en), /self-hosted alternative to Tricount and Splitwise/);
+});
+
+test('pages vie privée : une par langue, canonical, hreflang croisés, liées du pied de toutes les pages', () => {
+  const urls = { fr: '/vie-privee/', en: '/en/privacy/' };
+  for (const [lang, html] of Object.entries(priv)) {
+    const other = lang === 'fr' ? 'en' : 'fr';
+    assert.match(html, new RegExp(`<html lang="${lang}">`));
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://ardoise\\.sylvain\\.dev${urls[lang]}">`));
+    assert.match(html, new RegExp(`hreflang="${other}" href="https://ardoise\\.sylvain\\.dev${urls[other]}"`));
+    assert.match(html, /hreflang="x-default" href="https:\/\/ardoise\.sylvain\.dev\/vie-privee\/"/);
+    assert.equal([...html.matchAll(/<h1[\s>]/g)].length, 1);
+    assert.doesNotMatch(html, /noindex|application\/ld\+json|\sstyle="/);
+    assert.match(html, /Cloudflare Pages/);
+    assert.match(html, /Cloudflare Web Analytics/);
+    assert.doesNotMatch(html, /mailto:/, 'aucune adresse de contact inventée');
+    assert.match(html, /github\.com\/sylvainmetayer\/ardoise\/issues/);
+    assert.match(html, /https:\/\/www\.sylvain\.dev\//);
+  }
+  for (const html of [...Object.values(page), ...Object.values(priv)]) {
+    const lang = /<html lang="(\w+)"/.exec(html)[1];
+    assert.match(html, new RegExp(`<footer[\\s\\S]*href="${urls[lang]}"[\\s\\S]*</footer>`));
+  }
+  const nf = readFileSync(out('404.html'), 'utf8');
+  assert.match(nf, /<header class="bar">[\s\S]*href="\/en\/"/);
+});
+
+test('auteur : lien vers www.sylvain.dev comme planning.sylvain.dev, signalement, GitHub dans le JSON-LD', () => {
+  const lang = { fr: 'https://www.sylvain.dev/', en: 'https://www.sylvain.dev/en/' };
+  for (const [l, html] of Object.entries(page)) {
+    assert.match(html, new RegExp(`<a href="${lang[l]}">Sylvain Métayer<span class="visually-hidden"> \\((?:site externe|external site)\\)</span></a>`));
+    assert.match(html, /<a href="https:\/\/github\.com\/sylvainmetayer\/ardoise\/issues">(?:Signaler un problème|Report a problem)/);
+    const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1]);
+    const me = ld['@graph'].find((n) => n['@type'] === 'Person');
+    assert.equal(me.url, 'https://www.sylvain.dev/');
+    assert.deepEqual(me.sameAs, ['https://github.com/sylvainmetayer']);
+  }
+});
+
+test('essai local : la commande du README, telle quelle, avec la mise en garde', () => {
+  for (const [lang, file] of [['fr', '../README.fr.md'], ['en', '../README.md']]) {
+    const cmd = /```sh\n(docker run[\s\S]*?)\n```/.exec(read(file))[1];
+    const html = page[lang];
+    const code = /<figure class="cmd board">\s*<figcaption>[^<]*(?:essai|trial)[^<]*<\/figcaption>\s*<pre[^>]*><code>([\s\S]*?)<\/code>/.exec(html)[1];
+    assert.equal(decode(code).replaceAll('&#92;', '\\'), cmd);
+    assert.match(html, /-dev-user<\/code>/);
+  }
+});
+
+test('typographie française : espaces insécables et apostrophes courbes', () => {
+  const pages = read('src/_data/pages.js');
+  const fr = pages.slice(pages.indexOf("lang: 'fr'"), pages.indexOf("lang: 'en'"));
+  const en = pages.slice(pages.indexOf("lang: 'en'"));
+  assert.doesNotMatch(fr, / [:;?!»€]|« /, 'espace ordinaire devant une ponctuation haute');
+  assert.doesNotMatch(fr, /\p{L}'\p{L}/u, 'apostrophe droite');
+  assert.doesNotMatch(en, /\p{L}'\p{L}/u, 'apostrophe droite');
+  for (const html of [page.fr, priv.fr]) assert.doesNotMatch(text(html), /\p{L}'\p{L}/u);
+});
+
+test('sigles expliqués à leur première occurrence', () => {
+  const first = (html, w) => { const i = html.search(new RegExp(`\\b${w}\\b`)); return html.slice(Math.max(0, i - 6), i); };
+  for (const html of Object.values(page)) {
+    const body = html.slice(html.indexOf('<main'));
+    for (const w of ['API', 'CSV', 'AGPL']) assert.match(first(body.replace(/<abbr title="[^"]*">/g, '<abbr>'), w), /^<abbr>$/, w);
+  }
+  assert.match(priv.fr, /<abbr title="[^"]+">IP<\/abbr>/);
+});
+
+test('liens visités distincts, 404 avec navigation', () => {
+  assert.match(read('src/assets/style.css'), /:visited\s*\{\s*color: var\(--color-visited\)/);
+  assert.match(read('src/assets/tokens.css'), /--color-visited/);
 });
