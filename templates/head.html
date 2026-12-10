@@ -11,7 +11,9 @@
 <link rel="icon" href="/static/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <script src="/static/mode.js"></script>
-{{if .State}}<script src="/static/live.js" defer data-url="{{.Base}}/etat" data-state="{{.State}}"></script>
+{{if .User}}<meta name="ardoise-user" content="{{.User}}">
+<script src="/static/horsligne.js" defer></script>
+{{end}}{{if .State}}<script src="/static/live.js" defer data-url="{{.Base}}/etat" data-state="{{.State}}"></script>
 {{end}}
 <link rel="stylesheet" href="/static/tokens.css">
 <link rel="stylesheet" href="/static/base.css">
@@ -31,7 +33,37 @@
 </header>
 <main class="page" id="contenu" tabindex="-1">
 {{if .Notice}}<p class="notice notice-ok" role="status">{{.Notice}}</p>
-{{end}}{{end}}
+{{end}}{{if .User}}{{template "offline-ui" .}}{{end}}{{end}}
+{{define "offline-ui"}}<template id="hl-texts">
+  <span data-k="offline">{{.T "Hors ligne : données du %s."}}</span>
+  <span data-k="refresh">{{.T "Actualiser la page"}}</span>
+  <span data-k="queued1">{{.T "1 dépense en attente d’envoi sur cet appareil."}}</span>
+  <span data-k="queuedN">{{.T "%d dépenses en attente d’envoi sur cet appareil."}}</span>
+  <span data-k="fix1">{{.T "1 dépense à corriger avant l’envoi."}}</span>
+  <span data-k="fixN">{{.T "%d dépenses à corriger avant l’envoi."}}</span>
+  <span data-k="other1">{{.T "1 dépense en attente est celle de %s : elle ne sera pas envoyée sous ton identité."}}</span>
+  <span data-k="otherN">{{.T "%d dépenses en attente sont celles de %s : elles ne seront pas envoyées sous ton identité."}}</span>
+  <span data-k="see">{{.T "Voir les dépenses en attente"}}</span>
+  <span data-k="expired">{{.T "Ta session a expiré : tes dépenses en attente restent sur cet appareil et partiront après ta reconnexion."}}</span>
+  <span data-k="relogin">{{.T "Se reconnecter"}}</span>
+  <span data-k="saved">{{.T "Dépense enregistrée sur cet appareil : elle sera envoyée au retour du réseau."}}</span>
+  <span data-k="empty">{{.T "Aucune dépense en attente sur cet appareil."}}</span>
+  <span data-k="pending">{{.T "En attente d’envoi"}}</span>
+  <span data-k="invalid">{{.T "À corriger"}}</span>
+  <span data-k="fixlink">{{.T "Corriger et renvoyer"}}</span>
+  <span data-k="remove">{{.T "Retirer de la file"}}</span>
+  <span data-k="removeNamed">{{.T "Retirer de la file : %s"}}</span>
+  <span data-k="confirmRemove">{{.T "Retirer cette dépense de l’appareil ? Elle ne sera pas envoyée."}}</span>
+  <span data-k="entered">{{.T "saisie le %s"}}</span>
+  <span data-k="foreign">{{.T "Dépense de %s, saisie le %s"}}</span>
+</template>
+<div class="hl-banners">
+  <p class="notice notice-ok hl-banner" aria-live="polite" aria-atomic="true" id="hl-offline"></p>
+  <p class="notice notice-ok hl-banner" aria-live="polite" aria-atomic="true" id="hl-saved"></p>
+  <p class="notice notice-ok hl-banner" aria-live="polite" aria-atomic="true" id="hl-queue"></p>
+  <p class="notice hl-banner" role="alert" id="hl-login"></p>
+</div>
+{{end}}
 {{define "display"}}<section class="stack">
   <h2>{{.T "Affichage"}}</h2>
   <div class="inline" role="group" aria-label="{{.T "Mode d’affichage"}}" data-needs-js hidden>

@@ -1,7 +1,9 @@
 {
   "name": "Ardoise",
   "short_name": "Ardoise",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#1f2933",
   "theme_color": "#1f2933",

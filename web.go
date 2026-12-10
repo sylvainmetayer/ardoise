@@ -95,6 +95,7 @@ type page struct {
 	Level            int
 	Me               *Member
 	Guest            bool
+	User             string            // compte connecté, hors invités : non vide, la page charge le mode hors ligne (static/horsligne.js)
 	Bare             bool              // pas de navigation dans l'en-tête : page ouverte dans la fenêtre intégrée d'une autre appli
 	Sub              bool              // sous-page de l'onglet : l'onglet est le parent, pas la page courante
 	Notice           string            // message de réussite après un formulaire, choisi dans notices
@@ -246,7 +247,7 @@ func (s *server) web(need int, h whandler) http.Handler {
 				s.errorPage(w, c.page, http.StatusUnauthorized, "Connexion requise", "Ardoise ne sait pas qui tu es : passe par l’adresse habituelle.")
 				return
 			}
-			c.actor = c.uid
+			c.actor, c.page.User = c.uid, c.uid
 			if _, seen := s.seen.Load(c.uid); !seen {
 				if err = s.st.EnsureUser(c.uid); err == nil {
 					s.seen.Store(c.uid, true)
@@ -349,6 +350,8 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, "User-agent: *\nDisallow: /\n")
 	})
+	mux.HandleFunc("GET /sw.js", s.serveSW)
+	get("/hors-ligne", 0, s.webOffline)
 	get("/{$}", 0, s.webHome)
 	get("/projets", 0, s.webProjects)
 	post("/projets", 0, s.webNewProject)
@@ -875,6 +878,8 @@ type billForm struct {
 	MoveTargets                        []option // projets où la dépense peut être déplacée : Value l'identifiant, Label le nom
 	Errors                             map[string]string
 	Focus                              string // premier champ en erreur : il reçoit autofocus
+	Idem                               string // identifiant de saisie (champ caché) : rejoué, il ne crée pas la dépense deux fois
+	Posted                             bool   // formulaire rendu de nouveau après un envoi refusé : l'identifiant envoyé est gardé
 }
 
 // newBillForm prépare le formulaire : membres actifs (plus ceux de la dépense), catégories, moyens de paiement.
@@ -882,7 +887,7 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	pid := c.page.P.ID
 	f := &billForm{page: c.page, Bill: b, Action: c.page.Base + "/ajouter", Split: "parts", Repeat: "n",
 		Owers: map[int64]bool{}, Parts: map[int64]string{}, Repeats: make([]option, len(repeats)), Errors: map[string]string{}}
-	f.Title, f.Tab, f.Sub = f.T("Nouvelle dépense"), "depenses", true
+	f.Title, f.Tab, f.Sub, f.Idem = f.T("Nouvelle dépense"), "depenses", true, newIdem()
 	for i, o := range repeats {
 		f.Repeats[i] = option{o.Value, f.T(o.Label)}
 	}
@@ -1003,6 +1008,17 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return nil
 	}
 	pid, form, now := c.page.P.ID, r.PostForm, s.now()
+	idem := ""
+	if old == nil && validIdem(form.Get("idem")) {
+		idem = form.Get("idem")
+		f.Idem, f.Posted = idem, true
+		// Réponse perdue en route : la dépense existe déjà, on répond comme à la première fois.
+		if seen, err := s.st.IdemSeen(idem); err != nil {
+			return err
+		} else if seen {
+			return done(w, r, c.page.Base, "added")
+		}
+	}
 	f.Amount, f.What, f.Date = strings.TrimSpace(form.Get("amount")), strings.TrimSpace(form.Get("what")), form.Get("date")
 	f.Comment, f.Repeat, f.Until = strings.TrimSpace(form.Get("comment")), form.Get("repeat"), form.Get("until")
 	if _, err := time.Parse("2006-01-02", f.Until); err != nil {
@@ -1106,6 +1122,14 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return s.render(w, http.StatusUnprocessableEntity, "depense.html", f)
 	}
 
+	if idem != "" {
+		// Après les contrôles : un envoi refusé ne réserve rien, la version corrigée pourra partir.
+		if fresh, err := s.st.IdemClaim(idem, pid, now); err != nil {
+			return err
+		} else if !fresh {
+			return done(w, r, c.page.Base, "added")
+		}
+	}
 	// Midi : la date reste la même quel que soit le fuseau du client qui la relira.
 	ts := day.Add(12 * time.Hour).Unix()
 	if day.Format("2006-01-02") == time.Unix(now, 0).Format("2006-01-02") {
@@ -1148,21 +1172,23 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	// shortcut: les répartitions « montants » et « perso » créent plusieurs dépenses simples, comme le web de
 	// Cospend, sans transaction commune : une panne au milieu en laisse une partie. À regrouper si ça arrive.
+	err = nil
 	if split != "parts" {
 		for _, m := range f.Members {
-			if v := parts[m.ID]; v >= cent {
-				if err := save(v, []int64{m.ID}, " ("+m.Name+")"); err != nil {
-					return err
-				}
+			if v := parts[m.ID]; v >= cent && err == nil {
+				err = save(v, []int64{m.ID}, " ("+m.Name+")")
 			}
 		}
 	}
-	if split == "parts" {
+	if err == nil && split == "parts" {
 		err = save(amount, owers, "")
-	} else if split == "perso" && rest >= cent {
+	} else if err == nil && split == "perso" && rest >= cent {
 		err = save(rest, owers, "")
 	}
 	if err != nil {
+		if idem != "" {
+			s.st.IdemRelease(idem) // la personne (ou la file) pourra réessayer
+		}
 		return err
 	}
 	if old != nil {

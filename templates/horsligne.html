@@ -1,0 +1,9 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Hors ligne"}}</h1><a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a></div>
+<p id="hl-unavailable" hidden>{{.T "Cette page n’est pas disponible sans réseau. Les pages déjà ouvertes restent consultables."}}</p>
+<section class="stack" aria-labelledby="hl-title">
+  <h2 id="hl-title">{{.T "Dépenses en attente"}}</h2>
+  <p id="hl-empty" class="muted" hidden></p>
+  <ul class="rows" id="hl-list"></ul>
+</section>
+{{template "foot" .}}
