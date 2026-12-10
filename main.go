@@ -81,6 +81,10 @@ func main() {
 			log.Fatalf("%d projet(s) dont les soldes diffèrent de Cospend : import annulé", bad)
 		}
 		fmt.Printf("soldes identiques à Cospend sur %d projets\n", len(checks))
+		// Tout ramener dans le fichier principal : qui copie ardoise.db sans son -wal n'emporte sinon qu'une base vide.
+		if _, err := st.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+			log.Fatal(err)
+		}
 	case "app-password":
 		fs.Parse(os.Args[2:])
 		if fs.NArg() < 1 {
