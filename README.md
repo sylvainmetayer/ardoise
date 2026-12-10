@@ -31,7 +31,22 @@ expenses, ntfy notifications, French and English. The tour with screenshots is o
 
 ## Try it locally
 
-With Go (version in [`go.mod`](go.mod)):
+Get the binary (static, Linux, macOS and Windows) from the
+[releases page](https://github.com/sylvainmetayer/ardoise/releases/latest), or with
+[mise](https://mise.jdx.dev):
+
+```sh
+mise use -g github:sylvainmetayer/ardoise
+ardoise version
+```
+
+Then start it:
+
+```sh
+ardoise serve -db ardoise.db -dev-user alice
+```
+
+Or build it with Go (version in [`go.mod`](go.mod)):
 
 ```sh
 go build -o ardoise .

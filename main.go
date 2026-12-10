@@ -13,11 +13,15 @@ import (
 	_ "time/tzdata" // l'image du conteneur n'a pas forcément la base des fuseaux
 )
 
+// version est posée à la compilation des releases (-ldflags -X main.version=…).
+var version = "dev"
+
 func usage() {
 	fmt.Fprint(os.Stderr, `usage :
   ardoise serve [-db fichier] [-addr :8080] [-client-ip-header nom]
   ardoise import-cospend [-db fichier] [-replace] <dossier d'export>
   ardoise app-password [-db fichier] <compte> [libellé]
+  ardoise version
 `)
 	os.Exit(2)
 }
@@ -107,6 +111,8 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Println(token)
+	case "version":
+		fmt.Println(version)
 	default:
 		usage()
 	}

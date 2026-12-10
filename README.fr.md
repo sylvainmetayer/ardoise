@@ -31,7 +31,22 @@ répétées, notifications ntfy, français et anglais. La visite guidée avec ca
 
 ## Essayer en local
 
-Avec Go (version dans [`go.mod`](go.mod)) :
+Récupérer le binaire (statique, pour Linux, macOS et Windows) sur la
+[page des releases](https://github.com/sylvainmetayer/ardoise/releases/latest), ou avec
+[mise](https://mise.jdx.dev) :
+
+```sh
+mise use -g github:sylvainmetayer/ardoise
+ardoise version
+```
+
+Puis le lancer :
+
+```sh
+ardoise serve -db ardoise.db -dev-user alice
+```
+
+Ou le construire avec Go (version dans [`go.mod`](go.mod)) :
 
 ```sh
 go build -o ardoise .
