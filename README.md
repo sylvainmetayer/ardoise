@@ -109,6 +109,16 @@ on the file from the host. A project's JSON export (settings, section "Records")
 handy to move or archive one project, but it leaves out category caps, guest links, app passwords and
 shares: it is not a backup.
 
+The same import form on `/projets` also reads a CSV export from **IHateMoney** or from a
+**Splitwise** group ("Export as spreadsheet"); the format is recognised by the header row.
+The file name becomes the project name. A CSV import leaves out what the files do not
+carry or Ardoise cannot hold: several currencies (the file is refused), comments, payment
+methods and recurrence. Splitwise unequal splits become one expense per debtor, and an
+expense with several payers is split into one expense per payer and debtor, so the
+balances are exact but the original expense lines are not kept. The conversion is refused if the
+balances recomputed by Ardoise differ from the file's. The formats were written from the
+public sources of both tools, not tested on a real export.
+
 ## Behind an authentication proxy
 
 ```sh

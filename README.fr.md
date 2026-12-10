@@ -109,6 +109,16 @@ récentes. Soit arrêter le conteneur et copier tout le volume, soit lancer
 projet (réglages, section « Suivi ») sert à déplacer ou archiver un projet, mais il omet les plafonds par catégorie, les
 liens d'invité, les mots de passe d'appli et les partages : ce n'est pas une sauvegarde.
 
+Le même formulaire d'import de `/projets` lit aussi un export CSV de **IHateMoney** ou d'un
+groupe **Splitwise** (« Exporter en tableur ») ; le format est reconnu à la ligne d'en-tête.
+Le nom du fichier devient le nom du projet. Un import CSV ne reprend pas ce que ces fichiers
+ne portent pas ou qu'Ardoise ne sait pas tenir : plusieurs devises (le fichier est refusé),
+commentaires, moyens de paiement, récurrence. Les parts inégales de Splitwise deviennent une dépense
+par débiteur et une dépense à plusieurs payeurs est découpée en une dépense par payeur et par débiteur :
+les soldes sont exacts, pas les lignes d'origine. La conversion est refusée si les soldes
+recalculés par Ardoise diffèrent de ceux du fichier. Les formats viennent des sources publiques
+des deux outils, sans essai sur un vrai export.
+
 ## Derrière un proxy d'authentification
 
 ```sh

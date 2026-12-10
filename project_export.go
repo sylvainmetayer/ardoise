@@ -153,10 +153,19 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 	if f.Format != exportFormat || f.Version != exportVersion {
 		return nil, bad("Ce fichier n’est pas un export Ardoise de version 1.")
 	}
+	if e := validateProject(&f); e != nil {
+		return nil, e
+	}
+	return &f, nil
+}
+
+// validateProject valide la structure d'un projet à importer, qu'elle vienne du JSON ou d'une conversion de CSV :
+// tailles, références, montants. C'est la seule porte avant ImportProject.
+func validateProject(f *projectFile) *importErr {
 	const inv = "Export invalide, à corriger près de : %s"
 	name := strings.TrimSpace(f.Project.Name)
 	if name == "" || !okText(name, 100) || !okOptText(f.Project.Currency, 32) {
-		return nil, bad(inv, "project")
+		return bad(inv, "project")
 	}
 	f.Project.Name = name
 	for _, v := range []*string{&f.Project.CategorySort, &f.Project.PaymentModeSort} {
@@ -164,11 +173,11 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 			*v = "a"
 		}
 		if len(*v) != 1 || !strings.Contains("amur", *v) {
-			return nil, bad(inv, "project sort")
+			return bad(inv, "project sort")
 		}
 	}
 	if len(f.Members) > maxImportMembers || len(f.Categories) > maxImportLabels || len(f.PaymentModes) > maxImportLabels || len(f.Bills) > maxImportBills {
-		return nil, bad("Export trop volumineux (limites : 200 personnes, 200 catégories, 200 moyens de paiement, 20 000 dépenses).")
+		return bad("Export trop volumineux (limites : 200 personnes, 200 catégories, 200 moyens de paiement, 20 000 dépenses).")
 	}
 	members := map[int64]bool{}
 	for i, m := range f.Members {
@@ -176,7 +185,7 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 		if m.ID <= 0 || members[m.ID] || strings.TrimSpace(m.Name) == "" || !okText(m.Name, 100) ||
 			math.IsNaN(m.Weight) || math.IsInf(m.Weight, 0) || m.Weight < 0 || m.Weight > 1e6 ||
 			!okOptText(m.Color, 32) || !okOptText(m.UserID, maxText) {
-			return nil, bad(inv, where)
+			return bad(inv, where)
 		}
 		members[m.ID] = true
 	}
@@ -185,7 +194,7 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 		for i, l := range list {
 			if l.ID <= 0 || labelIDs[table][l.ID] || !okOptText(l.Name, 100) || !okOptText(l.Color, 32) ||
 				!okOptText(l.Icon, 64) || !okOptText(l.OldID, 32) {
-				return nil, bad(inv, fmt.Sprintf("%s[%d]", table, i))
+				return bad(inv, fmt.Sprintf("%s[%d]", table, i))
 			}
 			labelIDs[table][l.ID] = true
 		}
@@ -203,21 +212,21 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 		if !okText(b.What, maxText) || !okText(b.Comment, maxComment) || math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) ||
 			math.Abs(b.Amount) >= 1e9 || b.Timestamp < 0 || b.Timestamp > 4102444800 || !okRepeat || !okPM || !okUntil ||
 			b.RepeatFreq < 0 || b.RepeatFreq > 1000 || len(b.OwerIDs) > maxImportMembers {
-			return nil, bad(inv, where)
+			return bad(inv, where)
 		}
 		if !members[b.PayerID] {
-			return nil, bad(inv, where+".payer_id")
+			return bad(inv, where+".payer_id")
 		}
 		seen := map[int64]bool{}
 		for _, o := range b.OwerIDs {
 			if !members[o] || seen[o] {
-				return nil, bad(inv, where+".owers")
+				return bad(inv, where+".owers")
 			}
 			seen[o] = true
 		}
 		// Borne le travail de l'import, qui tient le verrou d'écriture de la base.
 		if owers += len(b.OwerIDs); owers > maxImportOwers {
-			return nil, bad(inv, where+".owers")
+			return bad(inv, where+".owers")
 		}
 		// L'API de MoneyBuster enregistre une catégorie ou un moyen de paiement sans vérifier qu'il existe :
 		// un export doit rester réimportable, on les ramène à « aucun ».
@@ -228,7 +237,7 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 			f.Bills[i].PaymentModeID = 0
 		}
 	}
-	return &f, nil
+	return nil
 }
 
 // ImportProject crée un nouveau projet de uid à partir d'un export validé, en une seule transaction.
@@ -338,7 +347,7 @@ func (s *server) webImportProject(w http.ResponseWriter, r *http.Request, c wctx
 		return refuse(http.StatusUnprocessableEntity, bad("Aucun fichier reçu."))
 	}
 	defer r.MultipartForm.RemoveAll()
-	file, _, err := r.FormFile("file")
+	file, hdr, err := r.FormFile("file")
 	if err != nil {
 		return refuse(http.StatusUnprocessableEntity, bad("Aucun fichier reçu."))
 	}
@@ -351,7 +360,7 @@ func (s *server) webImportProject(w http.ResponseWriter, r *http.Request, c wctx
 	if len(data) > importMax {
 		return refuse(http.StatusRequestEntityTooLarge, bad("Le fichier dépasse la taille permise (5 Mo)."))
 	}
-	f, ierr := decodeProject(strings.NewReader(string(data)))
+	f, ierr := decodeUpload(data, hdr.Filename)
 	if ierr != nil {
 		return refuse(http.StatusUnprocessableEntity, ierr)
 	}
