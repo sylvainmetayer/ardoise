@@ -13,7 +13,7 @@ import (
 // Toute phrase passée à T dans les gabarits et le code a sa traduction anglaise.
 func TestEnglishCoverage(t *testing.T) {
 	files, _ := filepath.Glob("templates/*.html")
-	files = append(files, "web.go", "web2.go")
+	files = append(files, "web.go", "web_extras.go")
 	re := regexp.MustCompile(`\.Tf? ?\(?"((?:[^"\\]|\\.)*)"`)
 	for _, f := range files {
 		src, err := os.ReadFile(f)
@@ -60,7 +60,7 @@ func TestNextRepeat(t *testing.T) {
 	}
 }
 
-func TestLots456(t *testing.T) {
+func TestExtras(t *testing.T) {
 	srv, _ := setup(t)
 	srv.userHeader, srv.publicURL = "Remote-User", "https://ardoise.example"
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local).Unix()

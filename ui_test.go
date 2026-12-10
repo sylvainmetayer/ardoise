@@ -316,9 +316,9 @@ func TestBareMoneyBusterPageAndSmallThings(t *testing.T) {
 	}
 }
 
-// Constats de revue : un GET sur une route du web réservée au POST garde son 405, l'adresse nue de
+// Un GET sur une route du web réservée au POST garde son 405, l'adresse nue de
 // l'API garde sa réponse brute, et une barre de stats reste entre 0 et 100 même si le total s'annule.
-func TestReviewNotFoundAndBars(t *testing.T) {
+func TestMethodNotAllowedAndBarBounds(t *testing.T) {
 	_, c := setup(t)
 	if code, _ := raw(c.h, "GET", "/langue", nil, "", ""); code != 405 {
 		t.Errorf("GET sur une route POST : %d", code)
