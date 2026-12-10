@@ -62,8 +62,11 @@
   </fieldset>
 </form>
 {{if and .Bill (.Can 2) (not .P.DeletionDisabled)}}
-<form method="post" action="{{.Base}}/d/{{.Bill.ID}}/supprimer">
-  <button class="btn" type="submit">{{.T "Mettre à la corbeille"}}</button>
-</form>
+<div class="inline">
+  <a class="btn" href="{{.Base}}/ajouter?de={{.Bill.ID}}">{{.T "Dupliquer"}}</a>
+  <form method="post" action="{{.Base}}/d/{{.Bill.ID}}/supprimer">
+    <button class="btn" type="submit">{{.T "Mettre à la corbeille"}}</button>
+  </form>
+</div>
 {{end}}
 {{template "foot" .}}

@@ -95,6 +95,7 @@ type page struct {
 	Bare             bool              // pas de navigation dans l'en-tête : page ouverte dans la fenêtre intégrée d'une autre appli
 	Sub              bool              // sous-page de l'onglet : l'onglet est le parent, pas la page courante
 	Notice           string            // message de réussite après un formulaire, choisi dans notices
+	State            string            // valeur de /etat au rendu : non vide, la page se recharge d'elle-même (static/live.js) quand elle change
 	Refresh          template.HTMLAttr // attribut content d'une balise meta refresh : la page repart d'elle-même, sans script
 }
 
@@ -349,6 +350,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	}
 	both(get, "", levelViewer, s.webBills)
 	both(get, "/soldes", levelViewer, s.webBalances)
+	both(get, "/etat", levelViewer, s.webState)
 	both(post, "/rembourser", levelParticipant, s.webReimburse)
 	both(get, "/ajouter", levelParticipant, s.webBillForm)
 	both(post, "/ajouter", levelParticipant, s.webSaveBill)
@@ -598,6 +600,17 @@ func describe(pg page, b Bill, idx map[int64]Member, active int, me *Member) (me
 	return payer + ", " + forWho, share
 }
 
+// webState rend une valeur qui change à chaque modification du projet : la page qui l'a lue sait si elle est périmée.
+func (s *server) webState(w http.ResponseWriter, r *http.Request, c wctx) error {
+	st, err := s.st.State(c.page.P.ID)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, err = io.WriteString(w, st)
+	return err
+}
+
 func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error {
 	pid := c.page.P.ID
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -639,6 +652,9 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Found                    int64 // nombre de dépenses qui répondent à la recherche ou aux filtres
 	}{page: c.page, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
 	data.Title, data.Tab = c.page.P.Name, "depenses"
+	if data.State, err = s.st.State(pid); err != nil {
+		return err
+	}
 	if q != "" || len(picked) > 0 {
 		if data.Found, err = s.st.CountFound(pid, filter); err != nil {
 			return err
@@ -744,6 +760,9 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 		Plan       []planRow
 	}{page: c.page, HasMembers: len(members) > 0}
 	data.Title, data.Tab = c.page.T("Soldes")+", "+c.page.P.Name, "soldes"
+	if data.State, err = s.st.State(c.page.P.ID); err != nil {
+		return err
+	}
 	idx, order := map[int64]Member{}, make([]int64, 0, len(members))
 	for _, m := range members {
 		idx[m.ID] = m
@@ -896,6 +915,17 @@ func (s *server) webBillForm(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 		for _, m := range f.Members {
 			f.Owers[m.ID] = true
+		}
+		// ?de=<dépense> : duplication, la date du jour et pas de répétition ; la répartition suit les parts de chacun, comme toute dépense enregistrée.
+		if de, err := strconv.ParseInt(r.URL.Query().Get("de"), 10, 64); err == nil {
+			if src, err := s.st.Bill(c.page.P.ID, de); err == nil && src.Deleted == 0 {
+				f.Amount = strings.Replace(strconv.FormatFloat(src.Amount, 'f', -1, 64), ".", ",", 1)
+				f.What, f.PayerID, f.CategoryID, f.PaymentModeID = src.What, src.PayerID, src.CategoryID, src.PaymentModeID
+				f.Owers = map[int64]bool{}
+				for _, id := range src.OwerIDs {
+					f.Owers[id] = true
+				}
+			}
 		}
 	} else {
 		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10)

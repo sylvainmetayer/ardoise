@@ -54,7 +54,7 @@ var en = map[string]string{
 	"ntfy n’est pas configuré sur ce serveur.":                          "ntfy is not set up on this server.",
 	"Suivi": "Records", "Exporter en CSV": "Export as CSV", "Affichage": "Display", "Mode d’affichage": "Display mode",
 	"Automatique": "Automatic", "Clair": "Light", "Sombre": "Dark", "Pour solder": "To settle up", "donne": "gives", "à": "to",
-	"C’est fait": "Done",
+	"C’est fait": "Done", "Dupliquer": "Duplicate",
 	"« C’est fait » ajoute une dépense de remboursement, que tu peux supprimer depuis la liste.": "“Done” adds a reimbursement expense, which you can delete from the list.",
 	"Personne ne doit rien à personne.":                                   "Nobody owes anybody anything.",
 	"Les soldes apparaissent dès qu’il y a des personnes dans le projet.": "Balances show up as soon as the project has people.",

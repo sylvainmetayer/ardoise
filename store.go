@@ -456,6 +456,15 @@ func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 	return err
 }
 
+// State rend une valeur qui change quand une dépense ou une personne change, ou qu'une dépense disparaît.
+// shortcut: des secondes pour horloge ; deux modifications d'une même seconde sans changer le nombre de dépenses passent inaperçues, à revoir si ça gêne.
+func (s *Store) State(projectID string) (string, error) {
+	var v string
+	err := s.db.QueryRow(`SELECT p.last_changed || '-' || (SELECT COALESCE(MAX(last_changed),0) || '-' || COUNT(*) FROM bills WHERE project_id=p.id)
+		|| '-' || (SELECT COALESCE(MAX(last_changed),0) FROM members WHERE project_id=p.id) FROM projects p WHERE p.id=?`, projectID).Scan(&v)
+	return v, err
+}
+
 func (s *Store) DeleteBill(projectID string, id, now int64) error {
 	if _, err := s.db.Exec(`DELETE FROM bills WHERE project_id=? AND id=?`, projectID, id); err != nil {
 		return err
