@@ -24,9 +24,9 @@
 </form>
 <form class="stack" method="post" action="/projets/importer" enctype="multipart/form-data">
   <h2>{{.T "Importer un projet"}}</h2>
-  <p class="small muted">{{.T "Crée un nouveau projet à partir d’un export JSON d’Ardoise, sans rien écraser."}}</p>
+  <p class="small muted">{{.T "Crée un nouveau projet à partir d’un export JSON d’Ardoise ou d’un export CSV de IHateMoney ou de Splitwise, sans rien écraser."}}</p>
   <div class="inline">
-    <div class="field"><label for="file">{{.T "Fichier d’export (.json)"}}</label><input class="input" id="file" name="file" type="file" accept=".json,application/json" required></div>
+    <div class="field"><label for="file">{{.T "Fichier d’export (.json ou .csv)"}}</label><input class="input" id="file" name="file" type="file" accept=".json,.csv,application/json,text/csv" required></div>
     <button class="btn" type="submit">{{.T "Importer"}}</button>
   </div>
 </form>

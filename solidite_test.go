@@ -269,10 +269,12 @@ func TestProjectImportRefusals(t *testing.T) {
 
 // Les phrases de refus de l'import ont leur traduction anglaise.
 func TestImportMessagesTranslated(t *testing.T) {
-	src, _ := os.ReadFile("project_export.go")
-	for _, m := range regexp.MustCompile(`bad\(\s*"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(string(src), -1) {
-		if _, ok := en[m[1]]; !ok {
-			t.Errorf("pas de traduction anglaise pour %q", m[1])
+	for _, file := range []string{"project_export.go", "csv_import.go"} {
+		src, _ := os.ReadFile(file)
+		for _, m := range regexp.MustCompile(`bad\(\s*"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(string(src), -1) {
+			if _, ok := en[m[1]]; !ok {
+				t.Errorf("pas de traduction anglaise pour %q", m[1])
+			}
 		}
 	}
 	if _, ok := en["Export invalide, à corriger près de : %s"]; !ok {
