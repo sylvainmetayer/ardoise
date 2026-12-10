@@ -69,6 +69,7 @@ func TestLots456(t *testing.T) {
 	alice, bob := browser{t, h, "alice"}, browser{t, h, "bob"}
 	alice.post("/projets", url.Values{"name": {"Maison"}})
 	base := "/p/maison"
+	wants(t, alice.page("/projets"), `href="/p/maison"`, "Maison")
 	alice.post(base+"/membres", url.Values{"id": {"0"}, "name": {"Zoé"}, "weight": {"1"}, "activated": {"1"}})
 	members, _ := srv.st.Members("maison", 0)
 	ids := map[string]string{}

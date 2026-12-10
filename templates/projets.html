@@ -3,7 +3,7 @@
 {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
 {{if .Active}}
 <ul class="rows">
-  {{range .Active}}<li><a class="row" href="{{.Base}}">
+  {{range .Active}}<li><a class="row" href="/p/{{.P.ID}}">
     <span class="row-what">{{.P.Name}}</span>
     {{if .HasMe}}<span class="row-amount {{.Class}}">{{signed .Mine}}</span>{{else}}<span></span>{{end}}
   </a></li>{{end}}
@@ -25,7 +25,7 @@
 <details class="more">
   <summary>{{.T "Projets archivés"}}</summary>
   <ul class="rows">
-    {{range .Archived}}<li><a class="row" href="{{.Base}}">
+    {{range .Archived}}<li><a class="row" href="/p/{{.P.ID}}">
       <span class="row-what">{{.P.Name}}</span>
       {{if .HasMe}}<span class="row-amount {{.Class}}">{{signed .Mine}}</span>{{else}}<span></span>{{end}}
     </a></li>{{end}}
