@@ -37,6 +37,34 @@
   <p>{{.T "Choisis une période plus large pour voir des chiffres."}}</p>
 </div>
 {{end}}
+{{if .Budgets}}
+<section class="stack">
+  <h2>{{.T "Plafonds du mois"}}</h2>
+  <table class="table">
+    <caption class="visually-hidden">{{.T "Plafonds du mois"}}</caption>
+    <thead><tr><th scope="col">{{.T "Catégorie"}}</th><th scope="col" class="num">{{.T "Dépensé"}}</th><th scope="col" class="num">{{.T "Plafond"}}</th><th scope="col">{{.T "État"}}</th></tr></thead>
+    <tbody>{{range .Budgets}}<tr>
+      <th scope="row">{{.Label}}<svg class="bar{{if .Over}} bar-over{{end}}" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
+      <td class="num">{{money .Spent}}</td><td class="num">{{money .Cap}}</td><td{{if .Over}} class="over"{{end}}>{{.Note}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+</section>
+{{end}}
+{{if .Evolution}}
+<section class="stack">
+  <h2>{{.T "Évolution sur 12 mois"}}</h2>
+  <table class="table">
+    <caption class="visually-hidden">{{.T "Évolution sur 12 mois"}}</caption>
+    <thead><tr><th scope="col">{{.T "Mois"}}</th><th scope="col" class="num">{{.T "Total"}}</th><th scope="col">{{.T "Par catégorie"}}</th></tr></thead>
+    <tbody>{{range .Evolution}}<tr>
+      <th scope="row">{{.Label}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
+      <td class="num">{{money .Total}}</td>
+      <td>{{range $i, $c := .Cats}}{{if $i}} ; {{end}}{{$c.Label}} : {{money $c.Amount}}{{else}}<span class="muted">{{$.T "Aucune dépense"}}</span>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  <p class="small muted">{{.T "Les 12 derniers mois civils, quelle que soit la période choisie plus haut."}}</p>
+</section>
+{{end}}
 {{template "foot" .}}
 {{define "bars"}}{{if .Rows}}
 <section class="stack">

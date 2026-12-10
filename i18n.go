@@ -142,4 +142,14 @@ var en = map[string]string{
 	"%s va s’ouvrir. Si rien ne se passe, touche « Ouvrir %s ».":                                                                                                                   "%s is about to open. If nothing happens, tap “Open %s”.",
 	"Un mot de passe d’appli « %s » a été créé : tu peux le retirer depuis Mon compte.":                                                                                            "An app password “%s” was created: you can revoke it from My account.",
 	"Ardoise ne connaît pas sa propre adresse publique (option -public-url) : la connexion ne peut pas être préparée. Demande à la personne qui gère le serveur de la renseigner.": "Ardoise does not know its own public address (the -public-url option): the connection cannot be prepared. Ask whoever runs the server to set it.",
+	// Évolution sur 12 mois, plafonds par catégorie.
+	"Plafonds du mois": "Budgets this month", "Dépensé": "Spent", "Plafond": "Limit", "État": "Status", "Total": "Total",
+	"Évolution sur 12 mois": "Last 12 months", "Aucune dépense": "No expense",
+	"Les 12 derniers mois civils, quelle que soit la période choisie plus haut.": "The last 12 calendar months, whatever period is chosen above.",
+	"Plafond dépassé de %s": "Over the limit by %s", "%d %% du plafond": "%d %% of the limit",
+	"Plafonds par catégorie": "Budgets by category", "Enregistrer les plafonds": "Save the budgets",
+	"Un plafond mensuel en euros par catégorie, facultatif : laisse vide pour ne pas en fixer. Si les notifications sont activées, ntfy prévient à 80 % et à 100 % du plafond.": "A monthly limit in euros per category, optional: leave empty for none. If notifications are on, ntfy warns at 80% and 100% of the limit.",
+	"Écris un montant en euros, zéro ou plus, ou laisse vide.":            "Enter an amount in euros, zero or more, or leave it empty.",
+	"Les plafonds ne sont pas enregistrés : corrige les champs signalés.": "The budgets are not saved: fix the fields marked below.",
+	"Plafonds enregistrés.": "Budgets saved.",
 }

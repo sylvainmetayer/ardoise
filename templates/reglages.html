@@ -81,6 +81,20 @@
     <button class="btn" type="submit">{{.T "Renommer"}}</button>
   </form>
 </section>
+{{if .Budgets}}
+<section class="stack">
+  <h2>{{.T "Plafonds par catégorie"}}</h2>
+  <p class="small muted">{{.T "Un plafond mensuel en euros par catégorie, facultatif : laisse vide pour ne pas en fixer. Si les notifications sont activées, ntfy prévient à 80 % et à 100 % du plafond."}}</p>
+  <form class="stack" method="post" action="{{.Base}}/budgets">
+    {{range .Budgets}}
+    <div class="field"><label for="budget-{{.ID}}">{{.Name}}</label>
+      <input class="input num" id="budget-{{.ID}}" name="budget-{{.ID}}" inputmode="decimal" autocomplete="off" value="{{.Value}}"{{if .Error}} aria-invalid="true" aria-describedby="budget-{{.ID}}-help"{{end}}>
+      <p class="help help-error" id="budget-{{.ID}}-help">{{.Error}}</p></div>
+    {{end}}
+    <button class="btn" type="submit">{{.T "Enregistrer les plafonds"}}</button>
+  </form>
+</section>
+{{end}}
 <section class="stack">
   <h2>{{.T "Partages"}}</h2>
   <p class="small muted">{{.T "Propriétaire"}} : {{.Owner}}</p>

@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS journal(
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, what TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS journal_project ON journal(project_id, id);
+-- Plafond mensuel par catégorie ; notified_* : le dernier seuil (80 ou 100) déjà signalé, et pour quel mois (« 2026-12 »).
+CREATE TABLE IF NOT EXISTS budgets(
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  amount REAL NOT NULL, notified_month TEXT NOT NULL DEFAULT '', notified_level INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(project_id, category_id));
 `
 
 // Colonnes ajoutées après la première version : ALTER échoue si elles existent déjà, ce qui est attendu.
@@ -71,6 +77,60 @@ func (s *Store) ProjectNtfy(projectID string) (bool, error) {
 func (s *Store) SetProjectNtfy(projectID string, on bool) error {
 	_, err := s.db.Exec(`UPDATE projects SET ntfy=? WHERE id=?`, on, projectID)
 	return err
+}
+
+// Budgets rend le plafond mensuel de chaque catégorie qui en a un.
+func (s *Store) Budgets(projectID string) (map[int64]float64, error) {
+	rows, err := s.db.Query(`SELECT category_id, amount FROM budgets WHERE project_id=?`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]float64{}
+	for rows.Next() {
+		var id int64
+		var a float64
+		if err := rows.Scan(&id, &a); err != nil {
+			return nil, err
+		}
+		out[id] = a
+	}
+	return out, rows.Err()
+}
+
+// SetBudgets fixe le plafond de chaque catégorie de la liste, ou le retire si elle n'est pas dans caps.
+// Changer un plafond efface le seuil déjà signalé, pour que le nouveau soit surveillé de zéro.
+func (s *Store) SetBudgets(projectID string, categories []int64, caps map[int64]float64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, id := range categories {
+		a, ok := caps[id]
+		if !ok {
+			_, err = tx.Exec(`DELETE FROM budgets WHERE project_id=? AND category_id=?`, projectID, id)
+		} else {
+			_, err = tx.Exec(`INSERT INTO budgets(project_id, category_id, amount) VALUES(?,?,?)
+				ON CONFLICT(project_id, category_id) DO UPDATE SET
+				notified_level=CASE WHEN amount<>excluded.amount THEN 0 ELSE notified_level END, amount=excluded.amount`, projectID, id, a)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// MarkBudget note que le seuil level a été signalé pour ce mois ; faux s'il l'était déjà (ou un seuil plus haut).
+func (s *Store) MarkBudget(projectID string, categoryID int64, month string, level int) (bool, error) {
+	res, err := s.db.Exec(`UPDATE budgets SET notified_month=?, notified_level=? WHERE project_id=? AND category_id=?
+		AND NOT (notified_month=? AND notified_level>=?)`, month, level, projectID, categoryID, month, level)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // Link est un lien d'invité : un jeton secret, un niveau, et la personne du projet qu'il représente.
