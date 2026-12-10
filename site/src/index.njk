@@ -30,8 +30,8 @@ eleventyComputed:
       </p>
     </div>
     <picture class="shot">
-      <source srcset="/images/depenses-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
-      <img src="/images/depenses-{{ p.lang }}-clair.webp" width="390" height="844" alt="{{ p.hero.alt }}" fetchpriority="high">
+      <source srcset="/images/depenses-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
+      <img src="/images/depenses-{{ p.lang }}-clair.webp" srcset="/images/depenses-{{ p.lang }}-clair.webp 2x" width="390" height="844" alt="{{ p.hero.alt }}" fetchpriority="high">
     </picture>
   </div>
 </section>
@@ -43,8 +43,8 @@ eleventyComputed:
       <p>{{ p.soldes.p }}</p>
     </div>
     <picture class="shot">
-      <source srcset="/images/soldes-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
-      <img src="/images/soldes-{{ p.lang }}-clair.webp" width="390" height="720" alt="{{ p.soldes.alt }}" loading="lazy">
+      <source srcset="/images/soldes-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
+      <img src="/images/soldes-{{ p.lang }}-clair.webp" srcset="/images/soldes-{{ p.lang }}-clair.webp 2x" width="390" height="720" alt="{{ p.soldes.alt }}" loading="lazy">
     </picture>
   </div>
 </section>
@@ -87,12 +87,12 @@ eleventyComputed:
     </div>
     <div class="duo">
       <picture class="shot">
-        <source srcset="/images/ajouter-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
-        <img src="/images/ajouter-{{ p.lang }}-clair.webp" width="390" height="800" alt="{{ p.quotidien.altForm }}" loading="lazy">
+        <source srcset="/images/ajouter-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
+        <img src="/images/ajouter-{{ p.lang }}-clair.webp" srcset="/images/ajouter-{{ p.lang }}-clair.webp 2x" width="390" height="800" alt="{{ p.quotidien.altForm }}" loading="lazy">
       </picture>
       <picture class="shot">
-        <source srcset="/images/stats-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
-        <img src="/images/stats-{{ p.lang }}-clair.webp" width="390" height="944" alt="{{ p.quotidien.altStats }}" loading="lazy">
+        <source srcset="/images/stats-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
+        <img src="/images/stats-{{ p.lang }}-clair.webp" srcset="/images/stats-{{ p.lang }}-clair.webp 2x" width="390" height="944" alt="{{ p.quotidien.altStats }}" loading="lazy">
       </picture>
     </div>
   </div>

@@ -7,7 +7,7 @@ export default function config(eleventyConfig) {
   eleventyConfig.addPassthroughCopy('src/images');
   eleventyConfig.addPassthroughCopy('src/fonts');
   eleventyConfig.addPassthroughCopy('src/assets');
-  eleventyConfig.addPassthroughCopy({ 'src/_headers': '_headers', 'src/favicon.svg': 'favicon.svg' });
+  eleventyConfig.addPassthroughCopy({ 'src/_headers': '_headers', 'src/og-fr.png': 'og-fr.png', 'src/og-en.png': 'og-en.png', 'src/favicon.svg': 'favicon.svg' });
   eleventyConfig.addWatchTarget('src/assets/');
   return { dir: { input: 'src', output: '_site' }, htmlTemplateEngine: 'njk' };
 }

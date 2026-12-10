@@ -3,6 +3,7 @@ const repo = 'https://github.com/sylvainmetayer/ardoise';
 const links = {
   cospend: 'https://github.com/julien-nc/cospend-nc',
   moneybuster: 'https://f-droid.org/packages/net.eneiluj.moneybuster/',
+  moneybusterSource: 'https://gitlab.com/eneiluj/moneybuster',
 };
 
 export default [
@@ -14,6 +15,7 @@ export default [
     altName: 'English',
     title: 'Ardoise, un partage de dépenses compatible Cospend',
     description: "Ardoise partage les dépenses d'un foyer, d'un voyage ou d'un événement. Petit serveur auto-hébergé, il répond à l'API de Cospend : MoneyBuster continue de marcher.",
+    ogAlt: "Ardoise : « Les comptes du groupe, écrits à la craie », et trois soldes écrits à la craie sur une ardoise sombre : Ana + 408,72 €, Inès − 258,38 €, Léo − 150,33 €.",
     skip: 'Aller au contenu',
     repoLabel: 'Dépôt GitHub',
     langLabel: 'Langue',
@@ -39,6 +41,7 @@ export default [
       links: [
         { href: links.cospend, label: 'Cospend sur GitHub' },
         { href: links.moneybuster, label: 'MoneyBuster sur F-Droid' },
+        { href: links.moneybusterSource, label: 'Code de MoneyBuster sur GitLab' },
       ],
     },
     reprise: {
@@ -85,6 +88,7 @@ export default [
     altName: 'Français',
     title: 'Ardoise, shared expenses that speak Cospend',
     description: 'Ardoise splits the expenses of a household, a trip or an event. A small self-hosted server that answers the Cospend API, so MoneyBuster keeps working.',
+    ogAlt: 'Ardoise: “The group’s accounts, written in chalk”, and three balances written in chalk on a dark slate: Ana + 408,72 €, Inès − 258,38 €, Léo − 150,33 €.',
     skip: 'Skip to content',
     repoLabel: 'GitHub repository',
     langLabel: 'Language',
@@ -110,6 +114,7 @@ export default [
       links: [
         { href: links.cospend, label: 'Cospend on GitHub' },
         { href: links.moneybuster, label: 'MoneyBuster on F-Droid' },
+        { href: links.moneybusterSource, label: 'MoneyBuster source code on GitLab' },
       ],
     },
     reprise: {

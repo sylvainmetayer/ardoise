@@ -23,7 +23,7 @@ test('aucun lien interne ni ressource cassés', () => {
     const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
     for (const [, url] of html.matchAll(/(?:href|src|srcset)="([^"]+)"/g)) {
       if (/^(https?:|mailto:)/.test(url)) continue;
-      const [path, hash] = url.split('#');
+      const [path, hash] = url.split(' ')[0].split('#');
       if (path) {
         const file = out(path.endsWith('/') ? `${path}index.html` : path);
         assert.ok(existsSync(file), `${lang}: ${url} introuvable`);
@@ -61,4 +61,22 @@ test('pas de balise analytics sans jeton, pas de script en ligne', () => {
     assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/);
     assert.doesNotMatch(html, /\sstyle="/);
   }
+});
+
+test('balises Open Graph et Twitter dans les deux langues, fichiers og présents', () => {
+  const meta = (html, key) => new RegExp(`<meta (?:property|name)="${key}" content="([^"]+)"`).exec(html)?.[1];
+  for (const [lang, html] of Object.entries(page)) {
+    for (const k of ['og:title', 'og:description', 'og:url', 'og:locale', 'og:image', 'og:image:alt']) assert.ok(meta(html, k), `${lang}: ${k}`);
+    assert.equal(meta(html, 'og:image'), `https://ardoise.sylvain.dev/og-${lang}.png`);
+    assert.equal(meta(html, 'og:image:width'), '1200');
+    assert.equal(meta(html, 'og:image:height'), '630');
+    assert.equal(meta(html, 'twitter:card'), 'summary_large_image');
+    assert.equal(meta(html, 'og:locale'), lang === 'fr' ? 'fr_FR' : 'en_GB');
+    assert.ok(existsSync(out(`og-${lang}.png`)), `og-${lang}.png`);
+  }
+  assert.ok(existsSync(join(root, 'og/render.sh')));
+});
+
+test('le lien du code de MoneyBuster est dans les deux pages', () => {
+  for (const html of Object.values(page)) assert.match(html, /href="https:\/\/gitlab\.com\/eneiluj\/moneybuster"/);
 });
