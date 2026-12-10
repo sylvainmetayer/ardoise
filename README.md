@@ -97,10 +97,25 @@ MoneyBuster signs in with an **app password**, created from the "My account" pag
 In MoneyBuster, add an account by address (not "via the Nextcloud app") with the
 server address, the account name and that password.
 
+Two other ways to connect MoneyBuster, both from the web interface:
+
+- **Guest link as a QR code**: in a project's settings, each guest link also shows a
+  `cospend://` link and a QR code (only if `-public-url` is set). In MoneyBuster, scan it
+  (new project, scan a QR code) or tap the link: the phone joins the project with that
+  link's rights, without an account. The link is the secret, so keep the QR code to the
+  person it is for.
+- **Built-in web login**: in MoneyBuster, add an account by address and use the web
+  login. The app opens `/index.php/login/flow`, which asks "connect MoneyBuster to the
+  account X?" and, on approval, creates an app password named "MoneyBuster, <date>"
+  (listed and revocable in `/compte`) and hands it to the app.
+
 These paths must reach Ardoise **without** going through the proxy's sign-in, since
 they have their own authentication: `/status.php`, `/ocs/v2.php/cloud/capabilities`,
-`/ocs/v2.php/apps/cospend/*`, `/index.php/apps/cospend/api/ping`, `/i/*` (guest links)
-and `/static/*`.
+`/ocs/v2.php/apps/cospend/*`, `/index.php/apps/cospend/api/ping`,
+`/index.php/apps/cospend/api/projects/*` and `/index.php/apps/cospend/apiv2/projects/*`
+(guest links read by MoneyBuster), `/i/*` (guest links in a browser) and `/static/*`.
+Everything else, including `/index.php/login/flow` and the QR code images
+(`/p/*/liens/*/qr.png`), stays behind the sign-in.
 
 ## Moving your data from Cospend
 

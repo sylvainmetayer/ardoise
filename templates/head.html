@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}}, Ardoise</title>
+{{if .Refresh}}<meta http-equiv="refresh" {{.Refresh}}>
+{{end}}<title>{{.Title}}, Ardoise</title>
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icon-180.png">

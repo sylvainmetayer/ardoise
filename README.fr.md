@@ -97,10 +97,25 @@ MoneyBuster se connecte avec un **mot de passe d'appli**, créé depuis « Mon c
 Dans MoneyBuster, ajouter un compte par adresse (pas « via l'appli Nextcloud »), avec
 l'adresse du serveur, le nom du compte et ce mot de passe.
 
+Deux autres façons de connecter MoneyBuster, depuis l'interface web :
+
+- **Lien d'invité en QR code** : dans les réglages d'un projet, chaque lien d'invité montre
+  aussi un lien `cospend://` et un code QR (seulement si `-public-url` est renseigné). Dans
+  MoneyBuster, scanner le code (nouveau projet, scanner un code QR) ou toucher le lien : le
+  téléphone rejoint le projet avec les droits de ce lien, sans compte. Le lien est le
+  secret : le code QR n'est à montrer qu'à la personne concernée.
+- **Connexion web intégrée** : dans MoneyBuster, ajouter un compte par adresse et choisir la
+  connexion web. L'appli ouvre `/index.php/login/flow`, qui demande « connecter MoneyBuster
+  au compte X ? » et, une fois validé, crée un mot de passe d'appli « MoneyBuster, <date> »
+  (visible et révocable dans `/compte`) qu'elle remet à l'appli.
+
 Ces chemins doivent atteindre Ardoise **sans** passer par la connexion du proxy, car ils
 ont leur propre authentification : `/status.php`, `/ocs/v2.php/cloud/capabilities`,
-`/ocs/v2.php/apps/cospend/*`, `/index.php/apps/cospend/api/ping`, `/i/*` (liens d'invité)
-et `/static/*`.
+`/ocs/v2.php/apps/cospend/*`, `/index.php/apps/cospend/api/ping`,
+`/index.php/apps/cospend/api/projects/*` et `/index.php/apps/cospend/apiv2/projects/*`
+(liens d'invité lus par MoneyBuster), `/i/*` (liens d'invité dans un navigateur) et
+`/static/*`. Tout le reste, dont `/index.php/login/flow` et les images des codes QR
+(`/p/*/liens/*/qr.png`), reste derrière la connexion.
 
 ## Reprendre les données de Cospend
 

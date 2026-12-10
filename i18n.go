@@ -114,4 +114,14 @@ var en = map[string]string{
 	"a supprimé pour de bon": "deleted for good", "a noté le remboursement": "recorded the reimbursement", "a répété": "repeated",
 	"a vidé la corbeille": "emptied the trash", "a modifié la personne": "changed the person", "a changé les partages": "changed the sharing",
 	"Montant": "Amount", "Pour": "For",
+	// MoneyBuster : lien cospend://, code QR et connexion intégrée.
+	"Lien pour MoneyBuster": "Link for MoneyBuster", "Ouvrir dans MoneyBuster": "Open in MoneyBuster",
+	"Code QR du lien MoneyBuster de %s": "QR code of the MoneyBuster link for %s",
+	"Sur le téléphone de la personne : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR).": "On the person’s phone: tap “Open in MoneyBuster”, or scan the QR code from MoneyBuster (new project, scan a QR code).",
+	"Connecter MoneyBuster": "Connect MoneyBuster", "Connecter": "Connect", "Ouvrir MoneyBuster": "Open MoneyBuster",
+	"Connecter MoneyBuster au compte %s ?": "Connect MoneyBuster to the account %s?",
+	"MoneyBuster reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte.":                                                       "MoneyBuster gets an app password of its own for this phone, which you can revoke at any time from My account.",
+	"MoneyBuster va s’ouvrir. Si rien ne se passe, touche le bouton ci-dessous.":                                                                                                   "MoneyBuster is about to open. If nothing happens, tap the button below.",
+	"Un mot de passe d’appli « %s » a été créé : tu peux le retirer depuis Mon compte.":                                                                                            "An app password “%s” was created: you can revoke it from My account.",
+	"Ardoise ne connaît pas sa propre adresse publique (option -public-url) : la connexion ne peut pas être préparée. Demande à la personne qui gère le serveur de la renseigner.": "Ardoise does not know its own public address (the -public-url option): the connection cannot be prepared. Ask whoever runs the server to set it.",
 }

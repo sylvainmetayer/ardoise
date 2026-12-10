@@ -91,6 +91,7 @@ type page struct {
 	Level            int
 	Me               *Member
 	Guest            bool
+	Refresh          template.HTMLAttr // attribut content d'une balise meta refresh : la page repart d'elle-même, sans script
 }
 
 // T traduit une phrase écrite en français ; sans traduction, le français reste.
@@ -292,6 +293,9 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	post("/p/{pid}/liens", levelAdmin, s.webNewLink)
 	post("/p/{pid}/liens/{sid}/supprimer", levelAdmin, s.webDeleteLink)
 	post("/p/{pid}/ntfy", levelAdmin, s.webSetNtfy)
+	get("/p/{pid}/liens/{sid}/qr.png", levelAdmin, s.webLinkQR)
+	get("/index.php/login/flow", 0, s.webLoginFlow)
+	post("/index.php/login/flow", 0, s.webLoginFlowDone)
 	get("/compte", 0, s.webAccount)
 	post("/langue", 0, s.webSetLang)
 	post("/compte/mots-de-passe", 0, s.webNewAppPassword)
@@ -1005,6 +1009,7 @@ func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) e
 type linkRow struct {
 	Link
 	URL, Member string
+	MB          template.URL // lien cospend:// ; vide sans adresse publique
 }
 
 func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg string) error {
@@ -1058,7 +1063,7 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 			return err
 		}
 		for _, l := range links {
-			row := linkRow{Link: l, URL: s.publicURL + "/i/" + url.PathEscape(l.Token)}
+			row := linkRow{Link: l, URL: s.publicURL + "/i/" + url.PathEscape(l.Token), MB: template.URL(s.mbLink(l.Token))}
 			if l.MemberID != nil {
 				if m, ok := memberByID(c.members, *l.MemberID); ok {
 					row.Member = m.Name

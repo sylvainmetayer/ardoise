@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"math"
 	"mime"
@@ -28,6 +29,10 @@ const (
 
 	cospendVersion = "4.3.0" // au-dessus de 1.6.1, MoneyBuster passe par les routes OCS
 	ocsBase        = "/ocs/v2.php/apps/cospend/api/v1"
+	// Anciennes routes publiques, hors OCS : MoneyBuster les appelle quand il ne lit pas la version de
+	// Cospend (VersatileProjectSyncClient.java:100-102), par exemple sans compte configuré derrière un proxy
+	// qui refuse /ocs/v2.php/cloud/capabilities. « apiv2 » ne sert que pour la liste des dépenses (:844).
+	legacyBase = "/index.php/apps/cospend/api/projects/{token}/{password}"
 )
 
 var frequencies = "ndwbsmy"
@@ -194,8 +199,24 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Write(append(body, '\n'))
 }
 
+// plainWriter marque les réponses des anciennes routes : le contenu seul, sans l'enveloppe OCS
+// (ServerResponse.java:67-92 lit le corps brut quand isOcsResponse est faux).
+type plainWriter struct{ http.ResponseWriter }
+
+func isPlain(w http.ResponseWriter) bool { _, ok := w.(plainWriter); return ok }
+
 // ocs enveloppe une réponse comme le fait Nextcloud pour /ocs/v2.php.
 func ocs(w http.ResponseWriter, status int, data any) {
+	if isPlain(w) {
+		if text, ok := data.(string); ok { // « OK » doit arriver nu : MoneyBuster le compare tel quel (MoneyBusterServerSyncHelper.java:446)
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(status)
+			io.WriteString(w, text+"\n")
+			return
+		}
+		writeJSON(w, status, data)
+		return
+	}
 	meta := map[string]any{"status": "ok", "statuscode": status, "message": "OK"}
 	if status >= 400 {
 		meta["status"], meta["message"] = "failure", http.StatusText(status)
@@ -278,8 +299,12 @@ func (s *server) proj(min int, h phandler) http.HandlerFunc {
 }
 
 // pub sert les routes d'invité : un jeton de lien public et, s'il y en a un, son mot de passe.
-func (s *server) pub(min int, h phandler) http.HandlerFunc {
+// plain : ancienne route, réponse sans enveloppe OCS.
+func (s *server) pub(min int, plain bool, h phandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if plain {
+			w = plainWriter{w}
+		}
 		ip, now := s.clientIP(r), s.now()
 		if s.fails.blocked(ip, now) {
 			fail(w, http.StatusTooManyRequests, "message", "too many failed attempts, retry later")
@@ -332,7 +357,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST "+ocsBase+"/projects", s.user(s.createProject))
 	reg := func(method, path string, min int, h phandler) {
 		mux.HandleFunc(method+" "+ocsBase+"/projects/{projectId}"+path, s.proj(min, h))
-		mux.HandleFunc(method+" "+ocsBase+"/public/projects/{token}/{password}"+path, s.pub(min, h))
+		mux.HandleFunc(method+" "+ocsBase+"/public/projects/{token}/{password}"+path, s.pub(min, false, h))
+		mux.HandleFunc(method+" "+legacyBase+path, s.pub(min, true, h))
 	}
 	reg("GET", "", levelViewer, s.getProject)
 	reg("PUT", "", levelAdmin, s.editProject)
@@ -347,6 +373,7 @@ func (s *server) routes() http.Handler {
 	reg("GET", "/bills/{billId}", levelViewer, s.getBill)
 	reg("PUT", "/bills/{billId}", levelParticipant, s.editBill)
 	reg("DELETE", "/bills/{billId}", levelParticipant, s.deleteBill)
+	mux.HandleFunc("GET /index.php/apps/cospend/apiv2/projects/{token}/{password}/bills", s.pub(levelViewer, true, s.getBills))
 	s.webRoutes(mux)
 	return logRequests(mux)
 }
@@ -786,6 +813,10 @@ func (s *server) createMember(w http.ResponseWriter, r *http.Request, c pctx, p 
 		serverError(w, err)
 		return
 	}
+	if isPlain(w) { // hors OCS MoneyBuster lit l'identifiant nu : ServerResponse.java:147-150, VersatileProjectSyncClient.java:793
+		ocs(w, 200, m.ID)
+		return
+	}
 	ocs(w, 200, memberJSON(m))
 }
 
@@ -1153,5 +1184,5 @@ func (s *server) deleteBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		return
 	}
 	s.recordAPI(c, action, b)
-	ocs(w, 200, "")
+	ocs(w, 200, "OK") // MoneyBuster ne supprime la dépense en local que si le corps vaut « OK » (MoneyBusterServerSyncHelper.java:446)
 }

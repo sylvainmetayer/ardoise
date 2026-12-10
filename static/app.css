@@ -132,3 +132,4 @@ body { min-height: 100dvh; }
 .trash { padding: var(--space-xs) 0 var(--space-sm); gap: var(--space-xs); }
 .trash .row:hover { background: transparent; }
 li.row:hover { background: transparent; }
+.qr { width: 12rem; height: 12rem; max-width: 100%; image-rendering: pixelated; border: 1.5px solid var(--color-rule); border-radius: var(--radius-control); background: #fff; }

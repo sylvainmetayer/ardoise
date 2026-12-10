@@ -5,6 +5,8 @@ package main
 import (
 	"encoding/csv"
 	"fmt"
+	"html"
+	"html/template"
 	"log"
 	"net/http"
 	"net/url"
@@ -12,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"rsc.io/qr"
 )
 
 func billLine(b Bill) string { return b.What + ", " + money(b.Amount) }
@@ -517,3 +521,83 @@ func (s *server) webDeleteAppPassword(w http.ResponseWriter, r *http.Request, c 
 	}
 	return seeOther(w, r, "/compte")
 }
+
+// --- MoneyBuster : lien cospend://, code QR, connexion intégrée
+
+// mbLink est le lien que MoneyBuster lit (NewProjectFragment.java:716-747, applyMBLink) : le jeton
+// et le mot de passe sont les deux derniers segments, le reste du chemin est l'adresse du « serveur »
+// (DBProject.getRequestBaseUrl, :126-132, en tire /api/projects/… ou /ocs/v2.php/…/public/projects/…).
+// Le mot de passe « no-pass » est voulu : vide, MoneyBuster passerait par le compte configuré
+// (VersatileProjectSyncClient.java:110-116) et enverrait le jeton comme identifiant de projet.
+func (s *server) mbLink(token string) string {
+	u, err := url.Parse(s.publicURL)
+	scheme := map[string]string{"https": "cospend", "http": "cospend+http"}[u.Scheme]
+	if err != nil || u.Host == "" || scheme == "" {
+		return ""
+	}
+	return scheme + "://" + u.Host + strings.TrimRight(u.Path, "/") + "/index.php/apps/cospend/" + url.PathEscape(token) + "/no-pass"
+}
+
+// webLinkQR sert le code QR d'un lien d'invité : réservé aux administrateurs, et le jeton n'est pas dans l'adresse.
+func (s *server) webLinkQR(w http.ResponseWriter, r *http.Request, c wctx) error {
+	links, err := s.st.Links(c.page.P.ID)
+	if err != nil {
+		return err
+	}
+	for _, l := range links {
+		if l.ID != pathID(r, "sid") || s.mbLink(l.Token) == "" {
+			continue
+		}
+		code, err := qr.Encode(s.mbLink(l.Token), qr.M)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, err = w.Write(code.PNG())
+		return err
+	}
+	http.NotFound(w, r)
+	return nil
+}
+
+type flowPage struct {
+	page
+	User, Label string
+	Ready       bool
+	Link        template.URL
+}
+
+// webLoginFlow est la page où la WebView de MoneyBuster atterrit (AccountActivity.java:353) : la personne est
+// déjà identifiée par le proxy, il reste à lui demander si elle veut connecter l'appli.
+func (s *server) webLoginFlow(w http.ResponseWriter, r *http.Request, c wctx) error {
+	c.page.Title = c.page.T("Connecter MoneyBuster")
+	status := http.StatusOK
+	if !s.publicOK() {
+		status = http.StatusUnprocessableEntity
+	}
+	return s.render(w, status, "moneybuster.html", flowPage{page: c.page, User: c.uid, Ready: status == http.StatusOK})
+}
+
+// webLoginFlowDone crée le mot de passe d'appli et rend la page qui ouvre nc://login/… : la WebView ne suit
+// que cette adresse (AccountActivity.java:357-362), au format que parseLoginDataUrl découpe (:447-480).
+// Une page 200 plutôt qu'une redirection 3xx : un lien visible sert si la WebView ne suit pas la redirection
+// vers un schéma inconnu, ce que rien ici ne permet d'essayer sans téléphone.
+func (s *server) webLoginFlowDone(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if !s.publicOK() {
+		return s.webLoginFlow(w, r, c)
+	}
+	label := "MoneyBuster, " + time.Unix(s.now(), 0).Format("02/01/2006")
+	pw, err := s.st.NewAppPassword(c.uid, label, s.now())
+	if err != nil {
+		return err
+	}
+	link := "nc://login/server:" + url.QueryEscape(s.publicURL) + "&user:" + url.QueryEscape(c.uid) + "&password:" + url.QueryEscape(pw)
+	// html/template ne laisse passer aucune adresse dans content : l'attribut est écrit ici, échappé.
+	c.page.Title, c.page.Refresh = c.page.T("Connecter MoneyBuster"), template.HTMLAttr(`content="0;url=`+html.EscapeString(link)+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	return s.render(w, http.StatusOK, "moneybuster.html", flowPage{page: c.page, User: c.uid, Label: label, Ready: true, Link: template.URL(link)})
+}
+
+func (s *server) publicOK() bool { return s.mbLink("x") != "" }

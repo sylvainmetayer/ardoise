@@ -63,9 +63,15 @@
 <section class="stack">
   <h2>{{.T "Liens d’invité"}}</h2>
   <p class="small muted">{{.T "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne."}}</p>
+  {{if .Links}}{{if (index .Links 0).MB}}<p class="small muted">{{.T "Sur le téléphone de la personne : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR)."}}</p>{{end}}{{end}}
   {{range .Links}}
   <div class="stack">
     <div class="field"><label for="link-{{.ID}}">{{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}, {{if eq .Level 1}}{{$.T "Lecture"}}{{else}}{{$.T "Saisie"}}{{end}}</label><input class="input" id="link-{{.ID}}" readonly value="{{.URL}}"></div>
+    {{if .MB}}
+    <div class="field"><label for="mb-{{.ID}}">{{$.T "Lien pour MoneyBuster"}}</label><input class="input" id="mb-{{.ID}}" readonly value="{{.MB}}"></div>
+    <p><a class="btn" href="{{.MB}}">{{$.T "Ouvrir dans MoneyBuster"}}</a></p>
+    <img class="qr" src="{{$.Base}}/liens/{{.ID}}/qr.png" width="192" height="192" alt="{{$.Tf "Code QR du lien MoneyBuster de %s" (or .Member .Label)}}">
+    {{end}}
     <form method="post" action="{{$.Base}}/liens/{{.ID}}/supprimer"><button class="btn" type="submit" aria-label="{{$.T "Retirer le lien"}} {{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}">{{$.T "Retirer le lien"}}</button></form>
   </div>
   {{end}}
