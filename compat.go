@@ -38,6 +38,7 @@ type server struct {
 	ipHeader string
 	// userHeader : en-tête où le proxy d'authentification écrit l'identifiant ; devUser : compte forcé, pour un poste.
 	userHeader, devUser string
+	seen                sync.Map // comptes web déjà créés en base
 	fails               *limiter
 }
 

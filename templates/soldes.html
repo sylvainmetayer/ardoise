@@ -1,6 +1,6 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.P.Name}}</h1></div>
-{{if .Rows}}
+{{if .HasMembers}}
 <div class="board">
   {{range .Rows}}<div class="board-row">
     <span class="board-name">{{.Name}}<span class="board-word">{{.Word}}</span></span>

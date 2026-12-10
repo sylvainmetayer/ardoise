@@ -3,6 +3,7 @@
  * nav: barre d'onglets en bas sous 60rem, en haut au-delà · signature: l'ardoise des soldes, sombre dans les deux modes · states: plein, vide, erreur de saisie
  * axes: light/grotesk-sans/chromatic-yellow · posture: l'accent ne marque que l'action principale et l'onglet courant · modes: light+dark · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: aucun sous 4 ; coupé : la texture de craie et les icônes de la barre d'onglets */
+/* Hallmark · answered: F5 pastille ronde sur les dépenses, demandée par Sylvain le 10/12/2026 pour égayer la liste ; fond neutre, icône choisie par la personne */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -89,6 +90,10 @@ details.more > div { display: grid; gap: var(--space-md); padding-bottom: var(--
 .pos { color: var(--color-pos); }
 .neg { color: var(--color-neg); }
 
+/* Pastille de la dépense : l'icône que la personne a choisie pour sa catégorie, sur un fond neutre. */
+.row:has(.row-icon) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.row-icon { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--color-paper-2); font-size: var(--text-lg); font-weight: 600; color: var(--color-ink-2); line-height: 1; }
+.row:hover .row-icon { background: var(--color-paper-3); }
 .settle { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); padding: var(--space-xs) 0; }
 .empty { display: grid; gap: var(--space-md); justify-items: start; padding: var(--space-xl) 0; }
 .stack { display: grid; gap: var(--space-md); }

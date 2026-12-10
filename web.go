@@ -67,8 +67,12 @@ func balanceClass(f float64) string {
 // parseAmount accepte la virgule ou le point, et les espaces de milliers.
 func parseAmount(s string) (float64, bool) {
 	s = strings.NewReplacer(" ", "", " ", "", " ", "", "€", "", ",", ".").Replace(s)
+	// Chiffres seuls : ParseFloat accepterait aussi « 1e3 » ou « 0x1p4 ». Au-delà d'un milliard, les soldes déborderaient.
+	if strings.IndexFunc(s, func(r rune) bool { return !strings.ContainsRune("0123456789.+-", r) }) >= 0 {
+		return 0, false
+	}
 	f, err := strconv.ParseFloat(s, 64)
-	return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	return f, err == nil && math.Abs(f) < 1e9
 }
 
 type page struct {
@@ -133,7 +137,12 @@ func (s *server) web(min int, h whandler) http.Handler {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		c := wctx{uid: uid, page: page{Lang: "fr"}}
-		err := s.st.EnsureUser(uid)
+		var err error
+		if _, seen := s.seen.Load(uid); !seen {
+			if err = s.st.EnsureUser(uid); err == nil {
+				s.seen.Store(uid, true)
+			}
+		}
 		if pid := r.PathValue("pid"); err == nil && pid != "" {
 			var level int
 			if level, err = s.st.AccessLevel(uid, pid); err == nil {
@@ -198,7 +207,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	post("/p/{pid}/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
 	get("/p/{pid}/reglages", levelViewer, s.webSettings)
 	post("/p/{pid}/membres", levelMaintainer, s.webSaveMember)
-	post("/p/{pid}/moi", levelViewer, s.webClaimMember)
+	post("/p/{pid}/moi", levelParticipant, s.webClaimMember)
 	post("/p/{pid}/nom", levelAdmin, s.webRenameProject)
 }
 
@@ -359,6 +368,7 @@ func weightOf(m Member) float64 {
 type billRow struct {
 	ID                int64
 	What, Meta, Share string
+	Icon              string
 	Amount            float64
 }
 
@@ -462,6 +472,18 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 			active++
 		}
 	}
+	icons := map[[2]int64]string{{0, categoryReimburse}: "💰"}
+	for kind, table := range []string{"categories", "payment_modes"} {
+		labels, err := s.st.Labels(pid, table, "a")
+		if err != nil {
+			return err
+		}
+		for _, l := range labels {
+			if l.Icon != nil {
+				icons[[2]int64{int64(kind), l.ID}] = *l.Icon
+			}
+		}
+	}
 	now := time.Unix(s.now(), 0)
 	for _, b := range bills {
 		label := dayLabel(time.Unix(b.Timestamp, 0), now)
@@ -473,6 +495,16 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 			row.What = "(sans libellé)"
 		}
 		row.Meta, row.Share = describe(b, idx, active, c.page.Me)
+		row.Icon = icons[[2]int64{0, b.CategoryID}]
+		if row.Icon == "" {
+			row.Icon = icons[[2]int64{1, b.PaymentModeID}]
+		}
+		if row.Icon == "" {
+			for _, r := range row.What {
+				row.Icon = strings.ToUpper(string(r))
+				break
+			}
+		}
 		d := &data.Days[len(data.Days)-1]
 		d.Rows = append(d.Rows, row)
 	}
@@ -508,9 +540,10 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	data := struct {
 		page
-		Rows []boardRow
-		Plan []planRow
-	}{page: c.page}
+		HasMembers bool
+		Rows       []boardRow
+		Plan       []planRow
+	}{page: c.page, HasMembers: len(members) > 0}
 	data.Title, data.Tab = c.page.P.Name, "soldes"
 	idx, order := map[int64]Member{}, make([]int64, 0, len(members))
 	for _, m := range members {
@@ -602,6 +635,16 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	f.Categories = append(f.Categories, Label{ID: categoryReimburse, Name: sp("Remboursement")})
 	inBill := map[int64]bool{}
 	if b != nil {
+		keep := func(list []Label, id int64, name string) []Label {
+			for _, l := range list {
+				if l.ID == id || id == 0 {
+					return list
+				}
+			}
+			return append(list, Label{ID: id, Name: sp(name)})
+		}
+		f.Categories = keep(f.Categories, b.CategoryID, "Catégorie d’origine")
+		f.PaymentModes = keep(f.PaymentModes, b.PaymentModeID, "Moyen d’origine")
 		inBill[b.PayerID] = true
 		for _, id := range b.OwerIDs {
 			inBill[id] = true
@@ -620,6 +663,9 @@ func (s *server) loadBill(w http.ResponseWriter, r *http.Request, c wctx) (*Bill
 		return nil, nil
 	}
 	b, err := s.st.Bill(c.page.P.ID, pathID(r, "bid"))
+	if err == nil && b.Deleted != 0 {
+		err = errNotFound
+	}
 	if errors.Is(err, errNotFound) {
 		s.errorPage(w, http.StatusNotFound, "Dépense introuvable", "Cette dépense n'existe pas ou plus.")
 		return nil, errNotFound
@@ -700,11 +746,17 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 	}
 	amount, okAmount := parseAmount(f.Amount)
+	amount = math.Round(amount*100) / 100
 	if !okAmount || amount <= 0 {
 		f.Errors["amount"] = "Écris un montant plus grand que zéro, par exemple 12,50."
 	}
 	if f.What == "" {
 		f.Errors["what"] = "Écris ce que c’est : « courses », « essence »…"
+	} else if len([]rune(f.What)) > 300 {
+		f.Errors["what"] = "Ce libellé est trop long (300 caractères au plus)."
+	}
+	if len([]rune(f.Comment)) > 1000 {
+		f.Errors["comment"] = "Ce commentaire est trop long (1 000 caractères au plus)."
 	}
 	if !allowed[f.PayerID] {
 		f.Errors["payer"] = "Choisis qui a payé."
@@ -762,7 +814,9 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 	}
 	b.What, b.Comment, b.Timestamp, b.PayerID, b.CategoryID, b.LastChanged = f.What, f.Comment, ts, f.PayerID, f.CategoryID, now
-	b.PaymentModeID, b.PaymentMode = f.PaymentModeID, "n"
+	if old == nil || old.PaymentModeID != f.PaymentModeID {
+		b.PaymentModeID, b.PaymentMode = f.PaymentModeID, "n"
+	}
 	for _, m := range f.PaymentModes {
 		if m.ID == f.PaymentModeID && m.OldID != nil && *m.OldID != "" {
 			b.PaymentMode = *m.OldID

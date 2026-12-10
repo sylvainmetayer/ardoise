@@ -11,7 +11,7 @@
     <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}}{{if not ($.Can 3)}} disabled{{end}}> {{$.T "Dans le partage"}}</label>
     {{if $.Can 3}}<button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>{{end}}
   </form>
-  {{if and (not $.Me) (not .UserID)}}<form method="post" action="/p/{{$.P.ID}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
+  {{if and (not $.Me) (not .UserID) ($.Can 2)}}<form method="post" action="/p/{{$.P.ID}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
   {{end}}
   {{if .Can 3}}
   <form class="inline" method="post" action="/p/{{.P.ID}}/membres">

@@ -181,6 +181,14 @@ func TestWebFlow(t *testing.T) {
 		t.Errorf("écriture par un lecteur : code %d", rec.Code)
 	}
 	wants(t, bob.page(base), "Courses")
+	if rec := bob.do("POST", base+"/moi", url.Values{"id": {ids["Bruno"]}}); rec.Code != 403 {
+		t.Errorf("un lecteur se lie à une personne : code %d", rec.Code)
+	}
+	// La pastille : l'icône du moyen de paiement faute de catégorie, et la corbeille ne s'ouvre plus par son adresse.
+	wants(t, alice.page(base), `class="row-icon" aria-hidden="true">💳<`)
+	if rec := alice.do("GET", edit, nil); rec.Code != 404 {
+		t.Errorf("dépense à la corbeille ouverte : code %d", rec.Code)
+	}
 
 	if rec := alice.do("GET", "/static/app.css", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Hallmark") {
 		t.Errorf("feuille de style : code %d", rec.Code)

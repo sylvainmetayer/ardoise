@@ -9,6 +9,7 @@ import (
 	"os"
 	"sort"
 	"time"
+	_ "time/tzdata" // l'image du conteneur n'a pas forcément la base des fuseaux
 )
 
 func usage() {
@@ -32,7 +33,13 @@ func main() {
 		ipHeader := fs.String("client-ip-header", "", "en-tête qui porte l'adresse du client, derrière un proxy de confiance seulement")
 		userHeader := fs.String("web-user-header", "", "en-tête où le proxy d'authentification écrit l'identifiant (ex. Remote-User) ; seulement si le proxy l'efface des requêtes des clients")
 		devUser := fs.String("dev-user", "", "compte utilisé pour le web sans proxy : essais sur un poste seulement")
+		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
 		fs.Parse(os.Args[2:])
+		loc, err := time.LoadLocation(*tz)
+		if err != nil {
+			log.Fatalf("fuseau %q inconnu : %v", *tz, err)
+		}
+		time.Local = loc
 		st := mustOpen(*dbPath)
 		srv := newServer(st)
 		srv.ipHeader = *ipHeader

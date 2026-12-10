@@ -18,6 +18,7 @@
   {{range .Days}}<h2 class="day">{{.Label}}</h2>
   <ul class="rows">
     {{range .Rows}}<li><a class="row" href="/p/{{$.P.ID}}/d/{{.ID}}">
+      <span class="row-icon" aria-hidden="true">{{.Icon}}</span>
       <span class="row-what">{{.What}}</span><span class="row-amount">{{money .Amount}}</span>
       <span class="row-meta">{{.Meta}}</span><span class="row-meta num">{{.Share}}</span>
     </a></li>{{end}}

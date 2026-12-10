@@ -27,7 +27,7 @@
     </div>
     <p class="help help-error">{{index .Errors "for"}}</p>
   </fieldset>
-  <details class="more"{{if or .Bill (index .Errors "parts")}} open{{end}}>
+  <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "date") (index .Errors "comment")}} open{{end}}>
     <summary>{{.T "Plus de détails"}}</summary>
     <div>
       <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"><p class="help help-error">{{index .Errors "date"}}</p></div>
@@ -54,7 +54,7 @@
       <div class="field"><label for="repeat">{{.T "Répéter"}}</label><select class="select" id="repeat" name="repeat">
         {{range .Repeats}}<option value="{{.Value}}"{{if eq .Value $.Repeat}} selected{{end}}>{{.Label}}</option>{{end}}
       </select></div>
-      <div class="field"><label for="comment">{{.T "Commentaire"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"></div>
+      <div class="field"><label for="comment">{{.T "Commentaire"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"><p class="help help-error">{{index .Errors "comment"}}</p></div>
     </div>
   </details>
   {{if .Can 2}}<div class="actions"><button class="btn btn-primary btn-wide" type="submit">{{.T "Enregistrer"}}</button></div>{{end}}
