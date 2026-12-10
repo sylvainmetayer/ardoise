@@ -1,5 +1,5 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="/p/{{.P.ID}}">{{.T "Annuler"}}</a></div>
+<div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="{{.Base}}">{{.T "Annuler"}}</a></div>
 {{if .Errors}}<p class="notice" role="alert">{{.T "La dépense n’est pas enregistrée : corrige les champs signalés."}}</p>{{end}}
 <form class="stack" method="post" action="{{.Action}}">
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
@@ -54,6 +54,7 @@
       <div class="field"><label for="repeat">{{.T "Répéter"}}</label><select class="select" id="repeat" name="repeat">
         {{range .Repeats}}<option value="{{.Value}}"{{if eq .Value $.Repeat}} selected{{end}}>{{.Label}}</option>{{end}}
       </select></div>
+      <div class="field"><label for="until">{{.T "Répéter jusqu’au (facultatif)"}}</label><input class="input" id="until" name="until" type="date" value="{{.Until}}"></div>
       <div class="field"><label for="comment">{{.T "Commentaire"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"><p class="help help-error">{{index .Errors "comment"}}</p></div>
     </div>
   </details>
@@ -61,7 +62,7 @@
   </fieldset>
 </form>
 {{if and .Bill (.Can 2) (not .P.DeletionDisabled)}}
-<form method="post" action="/p/{{.P.ID}}/d/{{.Bill.ID}}/supprimer">
+<form method="post" action="{{.Base}}/d/{{.Bill.ID}}/supprimer">
   <button class="btn" type="submit">{{.T "Mettre à la corbeille"}}</button>
 </form>
 {{end}}

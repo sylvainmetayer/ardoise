@@ -1,0 +1,31 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Corbeille"}}</h1><a class="btn btn-quiet" href="{{.Base}}/reglages">{{.T "Retour"}}</a></div>
+{{if .Rows}}
+<ul class="rows">
+  {{range .Rows}}<li class="stack trash">
+    <div class="row">
+      <span class="row-what">{{.What}}</span><span class="row-amount">{{money .Amount}}</span>
+      <span class="row-meta">{{.Date}}</span><span></span>
+    </div>
+    {{if $.Can 2}}<div class="inline">
+      <form method="post" action="{{$.Base}}/corbeille/{{.ID}}/restaurer"><button class="btn" type="submit" aria-label="{{$.T "Restaurer"}} {{.What}}">{{$.T "Restaurer"}}</button></form>
+      {{if not $.P.DeletionDisabled}}<form method="post" action="{{$.Base}}/corbeille/{{.ID}}/supprimer"><button class="btn btn-quiet" type="submit" aria-label="{{$.T "Supprimer pour de bon"}} {{.What}}">{{$.T "Supprimer pour de bon"}}</button></form>{{end}}
+    </div>{{end}}
+  </li>{{end}}
+</ul>
+{{if and (.Can 3) (not .Guest) (not .P.DeletionDisabled)}}
+<details class="more">
+  <summary>{{.T "Vider la corbeille"}}</summary>
+  <div>
+    <p>{{.T "Toutes les dépenses de la corbeille seront supprimées pour de bon. C’est sans retour."}}</p>
+    <form method="post" action="{{.Base}}/corbeille/vider"><button class="btn" type="submit">{{.T "Oui, tout supprimer"}}</button></form>
+  </div>
+</details>
+{{end}}
+{{else}}
+<div class="empty">
+  <h2>{{.T "La corbeille est vide"}}</h2>
+  <p>{{.T "Une dépense supprimée attend ici jusqu’à ce qu’on la restaure ou qu’on la supprime pour de bon."}}</p>
+</div>
+{{end}}
+{{template "foot" .}}

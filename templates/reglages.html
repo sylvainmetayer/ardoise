@@ -4,17 +4,17 @@
 <section class="stack">
   <h2>{{.T "Personnes"}}</h2>
   {{range .Members}}
-  <form class="inline" method="post" action="/p/{{$.P.ID}}/membres">
+  <form class="inline" method="post" action="{{$.Base}}/membres">
     <input type="hidden" name="id" value="{{.ID}}">
     <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100"{{if not ($.Can 3)}} disabled{{end}}></div>
     <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}"{{if not ($.Can 3)}} disabled{{end}}></div>
     <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}}{{if not ($.Can 3)}} disabled{{end}}> {{$.T "Dans le partage"}}</label>
     {{if $.Can 3}}<button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>{{end}}
   </form>
-  {{if and (not $.Me) (not .UserID) ($.Can 2)}}<form method="post" action="/p/{{$.P.ID}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
+  {{if and (not $.Me) (not .UserID) ($.Can 2) (not $.Guest)}}<form method="post" action="{{$.Base}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
   {{end}}
   {{if .Can 3}}
-  <form class="inline" method="post" action="/p/{{.P.ID}}/membres">
+  <form class="inline" method="post" action="{{.Base}}/membres">
     <input type="hidden" name="id" value="0"><input type="hidden" name="activated" value="1">
     <div class="field"><label for="name-new">{{.T "Nouvelle personne"}}</label><input class="input" id="name-new" name="name" autocomplete="off" required maxlength="100"></div>
     <div class="field"><label for="weight-new">{{.T "Parts"}}</label><input class="input num" id="weight-new" name="weight" inputmode="decimal" autocomplete="off" value="1"></div>
@@ -26,12 +26,81 @@
 {{if .Can 4}}
 <section class="stack">
   <h2>{{.T "Projet"}}</h2>
-  <form class="inline" method="post" action="/p/{{.P.ID}}/nom">
+  <form class="inline" method="post" action="{{.Base}}/nom">
     <div class="field"><label for="pname">{{.T "Nom du projet"}}</label><input class="input" id="pname" name="name" autocomplete="off" value="{{.P.Name}}" required maxlength="100"></div>
     <button class="btn" type="submit">{{.T "Renommer"}}</button>
   </form>
 </section>
 {{end}}
+{{if .Can 4}}
+<section class="stack">
+  <h2>{{.T "Partages"}}</h2>
+  <p class="small muted">{{.T "Propriétaire"}} : {{.Owner}}</p>
+  {{range .Shares}}
+  <form class="inline" method="post" action="{{$.Base}}/partages">
+    <input type="hidden" name="user" value="{{.UserID}}">
+    <div class="field"><label for="lvl-{{.ID}}">{{.UserID}}</label><select class="select" id="lvl-{{.ID}}" name="level">
+      {{$lvl := print .AccessLevel}}{{range $.Levels}}<option value="{{.Value}}"{{if eq .Value $lvl}} selected{{end}}>{{.Label}}</option>{{end}}
+      <option value="0">{{$.T "Retirer le partage"}}</option>
+    </select></div>
+    <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.UserID}}">{{$.T "Enregistrer"}}</button>
+  </form>
+  {{end}}
+  {{if .Users}}
+  <form class="inline" method="post" action="{{.Base}}/partages">
+    <div class="field"><label for="share-user">{{.T "Partager avec"}}</label><select class="select" id="share-user" name="user">
+      {{range .Users}}<option value="{{.}}">{{.}}</option>{{end}}
+    </select></div>
+    <div class="field"><label for="share-level">{{.T "Accès"}}</label><select class="select" id="share-level" name="level">
+      {{range .Levels}}<option value="{{.Value}}"{{if eq .Value "2"}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select></div>
+    <button class="btn" type="submit">{{.T "Partager"}}</button>
+  </form>
+  {{else}}
+  <p class="small muted">{{.T "Un compte apparaît ici dès sa première connexion à Ardoise."}}</p>
+  {{end}}
+</section>
+<section class="stack">
+  <h2>{{.T "Liens d’invité"}}</h2>
+  <p class="small muted">{{.T "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne."}}</p>
+  {{range .Links}}
+  <div class="stack">
+    <div class="field"><label for="link-{{.ID}}">{{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}, {{if eq .Level 1}}{{$.T "Lecture"}}{{else}}{{$.T "Saisie"}}{{end}}</label><input class="input" id="link-{{.ID}}" readonly value="{{.URL}}"></div>
+    <form method="post" action="{{$.Base}}/liens/{{.ID}}/supprimer"><button class="btn" type="submit" aria-label="{{$.T "Retirer le lien"}} {{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}">{{$.T "Retirer le lien"}}</button></form>
+  </div>
+  {{end}}
+  {{if .Members}}
+  <form class="inline" method="post" action="{{.Base}}/liens">
+    <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member">
+      {{range .Members}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+    </select></div>
+    <div class="field"><label for="link-level">{{.T "Accès"}}</label><select class="select" id="link-level" name="level">
+      <option value="2">{{.T "Saisie"}}</option><option value="1">{{.T "Lecture"}}</option>
+    </select></div>
+    <button class="btn" type="submit">{{.T "Créer le lien"}}</button>
+  </form>
+  {{end}}
+</section>
+<section class="stack">
+  <h2>{{.T "Notifications"}}</h2>
+  {{if .NtfyReady}}
+  <form class="inline" method="post" action="{{.Base}}/ntfy">
+    <label class="check"><input type="checkbox" name="ntfy" value="1"{{if .Ntfy}} checked{{end}}> {{.T "Prévenir par ntfy à chaque dépense ajoutée, modifiée ou supprimée"}}</label>
+    <button class="btn" type="submit">{{.T "Enregistrer"}}</button>
+  </form>
+  {{else}}
+  <p class="small muted">{{.T "ntfy n’est pas configuré sur ce serveur."}}</p>
+  {{end}}
+</section>
+{{end}}
+<section class="stack">
+  <h2>{{.T "Suivi"}}</h2>
+  <div class="inline">
+    <a class="btn" href="{{.Base}}/corbeille">{{.T "Corbeille"}}</a>
+    <a class="btn" href="{{.Base}}/journal">{{.T "Journal"}}</a>
+    <a class="btn" href="{{.Base}}/export.csv">{{.T "Exporter en CSV"}}</a>
+  </div>
+</section>
 <section class="stack">
   <h2>{{.T "Affichage"}}</h2>
   <div class="inline" role="group" aria-label="{{.T "Mode d’affichage"}}">
@@ -39,5 +108,9 @@
     <button class="btn" type="button" data-set-mode="light">{{.T "Clair"}}</button>
     <button class="btn" type="button" data-set-mode="dark">{{.T "Sombre"}}</button>
   </div>
+  <form class="inline" method="post" action="{{.Base}}/langue">
+    <button class="btn" type="submit" name="lang" value="fr" lang="fr"{{if eq .Lang "fr"}} aria-pressed="true"{{end}}>Français</button>
+    <button class="btn" type="submit" name="lang" value="en" lang="en"{{if eq .Lang "en"}} aria-pressed="true"{{end}}>English</button>
+  </form>
 </section>
 {{template "foot" .}}

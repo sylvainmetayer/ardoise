@@ -1,0 +1,17 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Journal"}}</h1><a class="btn btn-quiet" href="{{.Base}}/reglages">{{.T "Retour"}}</a></div>
+{{if .Rows}}
+<ul class="rows">
+  {{range .Rows}}<li class="row">
+    <span><strong>{{.Actor}}</strong> {{.Did}} {{.What}}</span>
+    <span class="row-meta num">{{.When}}</span>
+  </li>{{end}}
+</ul>
+<p class="small muted">{{.T "Les 200 dernières actions du projet."}}</p>
+{{else}}
+<div class="empty">
+  <h2>{{.T "Rien dans le journal"}}</h2>
+  <p>{{.T "Chaque ajout, modification ou suppression s’écrira ici, avec son auteur."}}</p>
+</div>
+{{end}}
+{{template "foot" .}}

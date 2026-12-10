@@ -1,9 +1,9 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.T "Projets"}}</h1></div>
+<div class="page-head"><h1>{{.T "Projets"}}</h1><a class="btn btn-quiet" href="/compte">{{.T "Mon compte"}}</a></div>
 {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
 {{if .Active}}
 <ul class="rows">
-  {{range .Active}}<li><a class="row" href="/p/{{.P.ID}}">
+  {{range .Active}}<li><a class="row" href="{{.Base}}">
     <span class="row-what">{{.P.Name}}</span>
     {{if .HasMe}}<span class="row-amount {{.Class}}">{{signed .Mine}}</span>{{else}}<span></span>{{end}}
   </a></li>{{end}}
@@ -25,7 +25,7 @@
 <details class="more">
   <summary>{{.T "Projets archivés"}}</summary>
   <ul class="rows">
-    {{range .Archived}}<li><a class="row" href="/p/{{.P.ID}}">
+    {{range .Archived}}<li><a class="row" href="{{.Base}}">
       <span class="row-what">{{.P.Name}}</span>
       {{if .HasMe}}<span class="row-amount {{.Class}}">{{signed .Mine}}</span>{{else}}<span></span>{{end}}
     </a></li>{{end}}

@@ -75,7 +75,8 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
-	return &Store{db}, nil
+	st := &Store{db}
+	return st, st.migrate()
 }
 
 type Project struct {

@@ -39,7 +39,9 @@ type server struct {
 	// userHeader : en-tête où le proxy d'authentification écrit l'identifiant ; devUser : compte forcé, pour un poste.
 	userHeader, devUser string
 	seen                sync.Map // comptes web déjà créés en base
-	fails               *limiter
+	// ntfyURL : adresse complète du sujet ntfy ; publicURL : adresse d'Ardoise vue du dehors, pour les liens.
+	ntfyURL, ntfyToken, publicURL string
+	fails                         *limiter
 }
 
 func newServer(st *Store) *server {
@@ -1083,6 +1085,7 @@ func (s *server) createBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		serverError(w, err)
 		return
 	}
+	s.recordAPI(c, "add", b)
 	ocs(w, 200, b.ID)
 }
 
@@ -1110,6 +1113,7 @@ func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p para
 		serverError(w, err)
 		return
 	}
+	s.recordAPI(c, "edit", b)
 	ocs(w, 200, b.ID)
 }
 
@@ -1136,7 +1140,9 @@ func (s *server) deleteBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 	if v := p.bool("moveToTrash"); v != nil {
 		toTrash = *v
 	}
+	action := "delete"
 	if toTrash && b.Deleted == 0 {
+		action = "trash"
 		b.Deleted, b.LastChanged = 1, s.now()
 		err = s.st.SaveBill(&b, nil)
 	} else {
@@ -1146,5 +1152,6 @@ func (s *server) deleteBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		serverError(w, err)
 		return
 	}
+	s.recordAPI(c, action, b)
 	ocs(w, 200, "")
 }

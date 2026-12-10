@@ -1,0 +1,31 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Mon compte"}}</h1><a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a></div>
+<p>{{.T "Identifiant"}} : <strong>{{.User}}</strong></p>
+<section class="stack">
+  <h2>{{.T "Mots de passe d’appli"}}</h2>
+  <p class="small muted">{{.T "Pour MoneyBuster : dans l’appli, ajoute un compte par adresse avec l’adresse du serveur, ton identifiant et un mot de passe créé ici. Un mot de passe par appareil, pour pouvoir en retirer un seul."}}</p>
+  {{if .Token}}
+  <div class="notice notice-ok" role="status">
+    <div class="field"><label for="token">{{.T "Ton nouveau mot de passe, affiché cette seule fois"}}</label><input class="input" id="token" readonly value="{{.Token}}"></div>
+    {{if .Server}}<p class="small">{{.T "Adresse du serveur"}} : {{.Server}}</p>{{end}}
+  </div>
+  {{end}}
+  {{if .Rows}}<ul class="rows">
+    {{range .Rows}}<li class="settle">
+      <span>{{if .Label}}{{.Label}}{{else}}{{$.T "Sans nom"}}{{end}} <span class="small muted">{{$.T "créé le"}} {{.Created}}</span></span>
+      <form method="post" action="/compte/mots-de-passe/{{.ID}}/supprimer"><button class="btn" type="submit" aria-label="{{$.T "Retirer"}} {{.Label}}">{{$.T "Retirer"}}</button></form>
+    </li>{{end}}
+  </ul>{{end}}
+  <form class="inline" method="post" action="/compte/mots-de-passe">
+    <div class="field"><label for="label">{{.T "Nom de l’appareil"}}</label><input class="input" id="label" name="label" autocomplete="off" maxlength="100"></div>
+    <button class="btn btn-primary" type="submit">{{.T "Créer un mot de passe"}}</button>
+  </form>
+</section>
+<section class="stack">
+  <h2>{{.T "Langue"}}</h2>
+  <form class="inline" method="post" action="/langue">
+    <button class="btn" type="submit" name="lang" value="fr" lang="fr"{{if eq .Lang "fr"}} aria-pressed="true"{{end}}>Français</button>
+    <button class="btn" type="submit" name="lang" value="en" lang="en"{{if eq .Lang "en"}} aria-pressed="true"{{end}}>English</button>
+  </form>
+</section>
+{{template "foot" .}}

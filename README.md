@@ -3,9 +3,8 @@
 Partage de dépenses, hors de Nextcloud, compatible avec l'API de Cospend 4.3.0 : l'appli
 Android MoneyBuster s'y connecte en changeant seulement l'adresse du serveur.
 
-État : lots 1 à 3 de l'analyse du besoin (modèle, import depuis Cospend avec contrôle des
-soldes, routes de Cospend, interface web de base). Pas encore de gestion des partages dans
-le web, de statistiques, de récurrence ni de notifications.
+État : lots 1 à 6 de l'analyse du besoin. Reste le déploiement (image, rôle Ansible, bascule
+depuis Nextcloud).
 
 ## Commandes
 
@@ -47,6 +46,28 @@ Ardoise n'a pas de page de connexion : l'identité vient d'un proxy d'authentifi
 `-web-user-header` fait confiance à l'en-tête : le proxy doit l'effacer des requêtes des
 clients, et Ardoise ne doit être joignable que par lui. Les routes de MoneyBuster (`/ocs/`,
 `/index.php/`, `/status.php`) gardent leur propre authentification par mot de passe d'appli.
+
+Ce que le web sait faire :
+
+- projets, dépenses (recherche, filtres), soldes et plan de remboursement, saisie avec
+  répartitions à la main, personnes et parts ;
+- partages par compte avec quatre niveaux, liens d'invité (`/i/<jeton>`) rattachés à une
+  personne, en lecture ou en saisie, retirables ;
+- mots de passe d'appli pour MoneyBuster, créés et retirés depuis « Mon compte » ;
+- statistiques par personne, catégorie, mois et moyen de paiement, corbeille, journal des
+  actions, export CSV ;
+- dépenses répétées (créées au démarrage puis chaque heure, jours manqués rattrapés) ;
+- notifications ntfy par projet, sans montant ni libellé ;
+- français et anglais, selon le navigateur ou le choix fait dans les réglages.
+
+```sh
+./ardoise serve -db ardoise.db -web-user-header Remote-User \
+  -public-url https://ardoise.example -ntfy-url https://ntfy.example/ardoise -tz Europe/Paris
+```
+
+Le jeton ntfy se donne par la variable `ARDOISE_NTFY_TOKEN`. Derrière un proxy qui exige une
+connexion, les chemins `/i/` (invités) et `/static/` doivent passer sans elle, comme ceux de
+MoneyBuster.
 
 Le design (ardoise sombre, craie jaune, chiffres à la main) vit dans `static/` : `tokens.css`
 porte toutes les couleurs et polices, `app.css` les composants. Polices Rethink Sans et

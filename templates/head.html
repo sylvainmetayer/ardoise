@@ -12,11 +12,12 @@
 </head>
 <body>
 <header class="top">
-  <a class="wordmark" href="/projets" aria-label="{{.T "Ardoise, tous les projets"}}">Ardoise</a>
+  {{if .Guest}}<a class="wordmark" href="{{.Base}}">Ardoise</a>{{else}}<a class="wordmark" href="/projets" aria-label="{{.T "Ardoise, tous les projets"}}">Ardoise</a>{{end}}
   {{if .P}}<nav class="tabs tabs-fixed" aria-label="{{.T "Projet"}}">
-    <a href="/p/{{.P.ID}}"{{if eq .Tab "depenses"}} aria-current="page"{{end}}>{{.T "Dépenses"}}</a>
-    <a href="/p/{{.P.ID}}/soldes"{{if eq .Tab "soldes"}} aria-current="page"{{end}}>{{.T "Soldes"}}</a>
-    <a href="/p/{{.P.ID}}/reglages"{{if eq .Tab "reglages"}} aria-current="page"{{end}}>{{.T "Réglages"}}</a>
+    <a href="{{.Base}}"{{if eq .Tab "depenses"}} aria-current="page"{{end}}>{{.T "Dépenses"}}</a>
+    <a href="{{.Base}}/soldes"{{if eq .Tab "soldes"}} aria-current="page"{{end}}>{{.T "Soldes"}}</a>
+    <a href="{{.Base}}/stats"{{if eq .Tab "stats"}} aria-current="page"{{end}}>{{.T "Stats"}}</a>
+    <a href="{{.Base}}/reglages"{{if eq .Tab "reglages"}} aria-current="page"{{end}}>{{.T "Réglages"}}</a>
   </nav>{{end}}
 </header>
 <main class="page">

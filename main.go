@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strings"
 	"time"
 	_ "time/tzdata" // l'image du conteneur n'a pas forcément la base des fuseaux
 )
@@ -33,6 +34,8 @@ func main() {
 		ipHeader := fs.String("client-ip-header", "", "en-tête qui porte l'adresse du client, derrière un proxy de confiance seulement")
 		userHeader := fs.String("web-user-header", "", "en-tête où le proxy d'authentification écrit l'identifiant (ex. Remote-User) ; seulement si le proxy l'efface des requêtes des clients")
 		devUser := fs.String("dev-user", "", "compte utilisé pour le web sans proxy : essais sur un poste seulement")
+		ntfyURL := fs.String("ntfy-url", "", "adresse du sujet ntfy à prévenir (ex. https://ntfy.example/ardoise) ; le jeton vient de ARDOISE_NTFY_TOKEN")
+		publicURL := fs.String("public-url", "", "adresse d'Ardoise vue du dehors, pour les liens d'invité et de notification")
 		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
 		fs.Parse(os.Args[2:])
 		loc, err := time.LoadLocation(*tz)
@@ -44,6 +47,8 @@ func main() {
 		srv := newServer(st)
 		srv.ipHeader = *ipHeader
 		srv.userHeader, srv.devUser = *userHeader, *devUser
+		srv.ntfyURL, srv.ntfyToken, srv.publicURL = *ntfyURL, os.Getenv("ARDOISE_NTFY_TOKEN"), strings.TrimRight(*publicURL, "/")
+		go srv.repeatLoop()
 		if *devUser != "" {
 			log.Printf("ATTENTION : -dev-user ouvre le web sans authentification, en tant que %s", *devUser)
 		}

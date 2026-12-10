@@ -2,6 +2,6 @@
 <div class="empty">
   <h1>{{.Title}}</h1>
   <p>{{.Message}}</p>
-  <a class="btn" href="/projets">{{.T "Voir les projets"}}</a>
+  {{if not .Guest}}<a class="btn" href="/projets">{{.T "Voir les projets"}}</a>{{end}}
 </div>
 {{template "foot" .}}

@@ -1,0 +1,505 @@
+package main
+
+// Suivi (journal, corbeille, statistiques, export), partages, compte et notifications.
+
+import (
+	"encoding/csv"
+	"fmt"
+	"log"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func billLine(b Bill) string { return b.What + ", " + money(b.Amount) }
+
+// Ce que le journal affiche et ce que ntfy envoie, par action. La notification ne porte ni
+// montant ni libellé : elle s'affiche sur un écran verrouillé.
+var actions = map[string][2]string{
+	"add":     {"a ajouté", "%s a ajouté une dépense dans %s"},
+	"edit":    {"a modifié", "%s a modifié une dépense dans %s"},
+	"trash":   {"a mis à la corbeille", "%s a mis une dépense à la corbeille dans %s"},
+	"restore": {"a restauré", "%s a restauré une dépense dans %s"},
+	"delete":  {"a supprimé pour de bon", "%s a supprimé une dépense dans %s"},
+	"settle":  {"a noté le remboursement", "%s a noté un remboursement dans %s"},
+	"repeat":  {"a répété", "%s a répété une dépense dans %s"},
+	"empty":   {"a vidé la corbeille", ""},
+	"member":  {"a modifié la personne", ""},
+	"share":   {"a changé les partages", ""},
+}
+
+// record écrit le journal et, si le projet le demande, prévient par ntfy. Une panne ici ne doit
+// pas faire échouer l'action déjà enregistrée.
+func (s *server) record(p *Project, actor, action, what string, notify bool) {
+	if err := s.st.AddJournal(p.ID, s.now(), actor, action, what); err != nil {
+		log.Printf("journal : %v", err)
+	}
+	if !notify || s.ntfyURL == "" || actions[action][1] == "" {
+		return
+	}
+	if on, err := s.st.ProjectNtfy(p.ID); err != nil || !on {
+		return
+	}
+	// shortcut: notifications en français seulement, le sujet ntfy est commun à tout le foyer.
+	text, click := fmt.Sprintf(actions[action][1], actor, p.Name), s.publicURL+"/p/"+p.ID
+	go func() {
+		req, err := http.NewRequest("POST", s.ntfyURL, strings.NewReader(text))
+		if err != nil {
+			log.Printf("ntfy : %v", err)
+			return
+		}
+		req.Header.Set("Title", "Ardoise")
+		if s.publicURL != "" {
+			req.Header.Set("Click", click)
+		}
+		if s.ntfyToken != "" {
+			req.Header.Set("Authorization", "Bearer "+s.ntfyToken)
+		}
+		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+		if err != nil {
+			log.Printf("ntfy : envoi impossible")
+			return
+		}
+		resp.Body.Close()
+		if resp.StatusCode >= 300 {
+			log.Printf("ntfy : réponse %d", resp.StatusCode)
+		}
+	}()
+}
+
+// recordAPI journalise une action venue de l'API Cospend (MoneyBuster).
+func (s *server) recordAPI(c pctx, action string, b Bill) {
+	p, err := s.st.Project(c.pid)
+	if err != nil {
+		return
+	}
+	actor := c.uid
+	if actor == "" {
+		actor = "invité"
+	}
+	s.record(&p, actor, action, billLine(b), true)
+}
+
+func (s *server) webSetLang(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if v := r.PostFormValue("lang"); v == "fr" || v == "en" {
+		http.SetCookie(w, &http.Cookie{Name: "lang", Value: v, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	}
+	if c.page.Base == "" {
+		return seeOther(w, r, "/compte")
+	}
+	return seeOther(w, r, c.page.Base+"/reglages")
+}
+
+// --- Journal
+
+func (s *server) webJournal(w http.ResponseWriter, r *http.Request, c wctx) error {
+	entries, err := s.st.Journal(c.page.P.ID, 200)
+	if err != nil {
+		return err
+	}
+	type row struct{ When, Actor, Did, What string }
+	data := struct {
+		page
+		Rows []row
+	}{page: c.page}
+	data.Title, data.Tab = c.page.T("Journal"), "reglages"
+	for _, e := range entries {
+		data.Rows = append(data.Rows, row{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), e.Actor, c.page.T(actions[e.Action][0]), e.What})
+	}
+	return s.render(w, http.StatusOK, "journal.html", data)
+}
+
+// --- Corbeille
+
+func (s *server) webTrash(w http.ResponseWriter, r *http.Request, c wctx) error {
+	one := int64(1)
+	bills, err := s.st.Bills(c.page.P.ID, BillFilter{Deleted: &one, Reverse: true})
+	if err != nil {
+		return err
+	}
+	type row struct {
+		ID         int64
+		What, Date string
+		Amount     float64
+	}
+	data := struct {
+		page
+		Rows []row
+	}{page: c.page}
+	data.Title, data.Tab = c.page.T("Corbeille"), "reglages"
+	for _, b := range bills {
+		data.Rows = append(data.Rows, row{b.ID, b.What, time.Unix(b.Timestamp, 0).Format("02/01/2006"), b.Amount})
+	}
+	return s.render(w, http.StatusOK, "corbeille.html", data)
+}
+
+func (s *server) trashed(w http.ResponseWriter, r *http.Request, c wctx) (*Bill, error) {
+	b, err := s.st.Bill(c.page.P.ID, pathID(r, "bid"))
+	if err == nil && b.Deleted == 0 {
+		err = errNotFound
+	}
+	if err == errNotFound {
+		s.errorPage(w, c.page, http.StatusNotFound, "Dépense introuvable", "Cette dépense n’est pas dans la corbeille.")
+	}
+	return &b, err
+}
+
+func (s *server) webRestoreBill(w http.ResponseWriter, r *http.Request, c wctx) error {
+	b, err := s.trashed(w, r, c)
+	if err == errNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	b.Deleted, b.LastChanged = 0, s.now()
+	if err := s.st.SaveBill(b, nil); err != nil {
+		return err
+	}
+	s.record(c.page.P, c.actor, "restore", billLine(*b), true)
+	return seeOther(w, r, c.page.Base+"/corbeille")
+}
+
+func (s *server) webPurgeBill(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if c.page.P.DeletionDisabled {
+		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
+		return nil
+	}
+	b, err := s.trashed(w, r, c)
+	if err == errNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.st.DeleteBill(c.page.P.ID, b.ID, s.now()); err != nil {
+		return err
+	}
+	s.record(c.page.P, c.actor, "delete", billLine(*b), true)
+	return seeOther(w, r, c.page.Base+"/corbeille")
+}
+
+func (s *server) webEmptyTrash(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if c.page.P.DeletionDisabled {
+		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
+		return nil
+	}
+	if err := s.st.EmptyTrash(c.page.P.ID); err != nil {
+		return err
+	}
+	s.record(c.page.P, c.actor, "empty", "", false)
+	return seeOther(w, r, c.page.Base+"/corbeille")
+}
+
+// --- Export
+
+// csvCell désamorce une cellule qu'un tableur prendrait pour une formule.
+func csvCell(v string) string {
+	if v != "" && strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+		return "'" + v
+	}
+	return v
+}
+
+func (s *server) webExport(w http.ResponseWriter, r *http.Request, c wctx) error {
+	pid, zero := c.page.P.ID, int64(0)
+	bills, err := s.st.Bills(pid, BillFilter{Deleted: &zero})
+	if err != nil {
+		return err
+	}
+	names := map[string]map[int64]string{"members": {}, "categories": {categoryReimburse: c.page.T("Remboursement")}, "payment_modes": {}}
+	for _, m := range c.members {
+		names["members"][m.ID] = m.Name
+	}
+	for _, table := range []string{"categories", "payment_modes"} {
+		labels, err := s.st.Labels(pid, table, "a")
+		if err != nil {
+			return err
+		}
+		for _, l := range labels {
+			if l.Name != nil {
+				names[table][l.ID] = *l.Name
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="ardoise-`+slug(pid)+`.csv"`)
+	out := csv.NewWriter(w)
+	head := []string{"Date", "Libellé", "Montant", "Payé par", "Pour", "Catégorie", "Moyen de paiement", "Commentaire"}
+	for i := range head {
+		head[i] = c.page.T(head[i])
+	}
+	out.Write(head)
+	for _, b := range bills {
+		var owers []string
+		for _, id := range b.OwerIDs {
+			owers = append(owers, names["members"][id])
+		}
+		out.Write([]string{time.Unix(b.Timestamp, 0).Format("2006-01-02"), csvCell(b.What), strconv.FormatFloat(b.Amount, 'f', 2, 64),
+			csvCell(names["members"][b.PayerID]), csvCell(strings.Join(owers, ", ")), csvCell(names["categories"][b.CategoryID]),
+			csvCell(names["payment_modes"][b.PaymentModeID]), csvCell(b.Comment)})
+	}
+	out.Flush()
+	return out.Error()
+}
+
+// --- Statistiques
+
+type statRow struct {
+	Label        string
+	Amount, Part float64
+	Pct          int // largeur de la barre, sur 100
+}
+
+func statRows(totals map[string]float64, order []string) []statRow {
+	var sum, max float64
+	for _, v := range totals {
+		sum += v
+		if v > max {
+			max = v
+		}
+	}
+	rows := make([]statRow, 0, len(order))
+	for _, k := range order {
+		if v := totals[k]; v >= cent {
+			rows = append(rows, statRow{Label: k, Amount: v, Part: v / sum * 100, Pct: int(v/max*100 + 0.5)})
+		}
+	}
+	return rows
+}
+
+func byAmount(totals map[string]float64) []string {
+	keys := make([]string, 0, len(totals))
+	for k := range totals {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if totals[keys[i]] != totals[keys[j]] {
+			return totals[keys[i]] > totals[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+	return keys
+}
+
+func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error {
+	pid, zero, now := c.page.P.ID, int64(0), time.Unix(s.now(), 0)
+	q := r.URL.Query()
+	period := q.Get("periode")
+	from, to := now.AddDate(-1, 0, 0), now
+	switch period {
+	case "mois":
+		from = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
+	case "annee":
+		from = time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.Local)
+	case "tout":
+		from = time.Unix(0, 0)
+	case "dates":
+		a, errA := time.ParseInLocation("2006-01-02", q.Get("du"), time.Local)
+		b, errB := time.ParseInLocation("2006-01-02", q.Get("au"), time.Local)
+		if errA != nil || errB != nil || b.Before(a) {
+			period = "12m"
+			break
+		}
+		from, to = a, b.AddDate(0, 0, 1).Add(-time.Second)
+	default:
+		period = "12m"
+	}
+	bills, err := s.st.Bills(pid, BillFilter{Deleted: &zero})
+	if err != nil {
+		return err
+	}
+	labels := map[string]map[int64]string{}
+	for _, table := range []string{"categories", "payment_modes"} {
+		labels[table] = map[int64]string{}
+		ls, err := s.st.Labels(pid, table, "a")
+		if err != nil {
+			return err
+		}
+		for _, l := range ls {
+			if l.Name != nil {
+				labels[table][l.ID] = *l.Name
+			}
+		}
+	}
+	idx := map[int64]Member{}
+	for _, m := range c.members {
+		idx[m.ID] = m
+	}
+	none := c.page.T("Sans catégorie")
+	paid, owed := map[int64]float64{}, map[int64]float64{}
+	byCat, byPM, byMonth := map[string]float64{}, map[string]float64{}, map[string]float64{}
+	var months []string
+	var total float64
+	count := 0
+	for _, b := range bills { // triées par date croissante
+		t := time.Unix(b.Timestamp, 0)
+		// Un remboursement déplace de l'argent, il n'est pas une dépense.
+		if t.Before(from) || t.After(to) || b.CategoryID == categoryReimburse {
+			continue
+		}
+		count++
+		total += b.Amount
+		paid[b.PayerID] += b.Amount
+		var weights float64
+		for _, id := range b.OwerIDs {
+			if m, ok := idx[id]; ok {
+				weights += weightOf(m)
+			}
+		}
+		for _, id := range b.OwerIDs {
+			if m, ok := idx[id]; ok {
+				owed[id] += b.Amount * weightOf(m) / weights
+			}
+		}
+		cat := labels["categories"][b.CategoryID]
+		if cat == "" {
+			cat = none
+		}
+		byCat[cat] += b.Amount
+		pm := labels["payment_modes"][b.PaymentModeID]
+		if pm == "" {
+			pm = c.page.T("Non précisé")
+		}
+		byPM[pm] += b.Amount
+		month := t.Format("01/2006")
+		if _, seen := byMonth[month]; !seen {
+			months = append(months, month)
+		}
+		byMonth[month] += b.Amount
+	}
+	type memberStat struct {
+		Name        string
+		Paid, Share float64
+	}
+	data := struct {
+		page
+		Period, From, To     string
+		Periods              []option
+		Count                int
+		Total                float64
+		Members              []memberStat
+		ByCat, ByPM, ByMonth []statRow
+	}{page: c.page, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
+		ByPM: statRows(byPM, byAmount(byPM)), ByMonth: statRows(byMonth, months)}
+	data.Title, data.Tab = c.page.T("Statistiques"), "stats"
+	if period == "dates" {
+		data.From, data.To = q.Get("du"), q.Get("au")
+	}
+	for _, o := range []option{{"12m", "Les 12 derniers mois"}, {"mois", "Ce mois-ci"}, {"annee", "Cette année"}, {"tout", "Tout le projet"}, {"dates", "Entre deux dates"}} {
+		data.Periods = append(data.Periods, option{o.Value, c.page.T(o.Label)})
+	}
+	for _, m := range c.members {
+		if paid[m.ID] >= cent || owed[m.ID] >= cent {
+			data.Members = append(data.Members, memberStat{m.Name, paid[m.ID], owed[m.ID]})
+		}
+	}
+	return s.render(w, http.StatusOK, "stats.html", data)
+}
+
+// --- Partages, liens d'invité, notifications
+
+func (s *server) webSetShare(w http.ResponseWriter, r *http.Request, c wctx) error {
+	user := strings.TrimSpace(r.PostFormValue("user"))
+	level, _ := strconv.Atoi(r.PostFormValue("level"))
+	users, err := s.st.Users()
+	if err != nil {
+		return err
+	}
+	known := false
+	for _, u := range users {
+		known = known || u == user
+	}
+	owner := c.page.P.UserID != nil && *c.page.P.UserID == user
+	if !known || owner || level < 0 || level > levelAdmin {
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Ce partage n’est pas valide : compte inconnu, ou c’est le propriétaire du projet."))
+	}
+	if err := s.st.SetUserShare(c.page.P.ID, user, level); err != nil {
+		return err
+	}
+	s.record(c.page.P, c.actor, "share", user, false)
+	return seeOther(w, r, c.page.Base+"/reglages")
+}
+
+func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) error {
+	label := strings.TrimSpace(r.PostFormValue("label"))
+	level, _ := strconv.Atoi(r.PostFormValue("level"))
+	mid, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64)
+	m, ok := memberByID(c.members, mid)
+	if !ok || len(label) > 100 || (level != levelViewer && level != levelParticipant) {
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Choisis la personne que ce lien représente et ce qu’il permet."))
+	}
+	if label == "" {
+		label = m.Name
+	}
+	if err := s.st.NewLink(c.page.P.ID, label, level, &m.ID); err != nil {
+		return err
+	}
+	s.record(c.page.P, c.actor, "share", label, false)
+	return seeOther(w, r, c.page.Base+"/reglages")
+}
+
+func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if err := s.st.DeleteShare(c.page.P.ID, pathID(r, "sid")); err != nil {
+		return err
+	}
+	s.record(c.page.P, c.actor, "share", "", false)
+	return seeOther(w, r, c.page.Base+"/reglages")
+}
+
+func (s *server) webSetNtfy(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if err := s.st.SetProjectNtfy(c.page.P.ID, r.PostFormValue("ntfy") == "1"); err != nil {
+		return err
+	}
+	return seeOther(w, r, c.page.Base+"/reglages")
+}
+
+// --- Compte : mots de passe d'appli pour MoneyBuster
+
+func (s *server) accountPage(w http.ResponseWriter, c wctx, token string) error {
+	pws, err := s.st.AppPasswords(c.uid)
+	if err != nil {
+		return err
+	}
+	type row struct {
+		ID             int64
+		Label, Created string
+	}
+	data := struct {
+		page
+		User, Token, Server string
+		Rows                []row
+	}{page: c.page, User: c.uid, Token: token, Server: s.publicURL}
+	data.Title = c.page.T("Mon compte")
+	for _, p := range pws {
+		data.Rows = append(data.Rows, row{p.ID, p.Label, time.Unix(p.Created, 0).Format("02/01/2006")})
+	}
+	return s.render(w, http.StatusOK, "compte.html", data)
+}
+
+func (s *server) webAccount(w http.ResponseWriter, r *http.Request, c wctx) error {
+	return s.accountPage(w, c, "")
+}
+
+func (s *server) webNewAppPassword(w http.ResponseWriter, r *http.Request, c wctx) error {
+	label := strings.TrimSpace(r.PostFormValue("label"))
+	if len(label) > 100 {
+		label = label[:100]
+	}
+	token, err := s.st.NewAppPassword(c.uid, label, s.now())
+	if err != nil {
+		return err
+	}
+	// Affiché une seule fois, dans la réponse même : rien ne permet de le relire ensuite.
+	w.Header().Set("Cache-Control", "no-store")
+	return s.accountPage(w, c, token)
+}
+
+func (s *server) webDeleteAppPassword(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if err := s.st.DeleteAppPassword(c.uid, pathID(r, "id")); err != nil {
+		return err
+	}
+	return seeOther(w, r, "/compte")
+}

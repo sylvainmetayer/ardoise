@@ -1,30 +1,50 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.P.Name}}</h1><a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a></div>
+<div class="page-head"><h1>{{.P.Name}}</h1>{{if not .Guest}}<a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a>{{end}}</div>
 {{if not .HasMembers}}
 <div class="empty">
   <h2>{{.T "L’ardoise est vide"}}</h2>
   <p>{{.T "Ajoute d’abord les personnes qui partagent les frais, puis la première dépense."}}</p>
-  <a class="btn btn-primary" href="/p/{{.P.ID}}/reglages">{{.T "Ajouter des personnes"}}</a>
+  <a class="btn btn-primary" href="{{.Base}}/reglages">{{.T "Ajouter des personnes"}}</a>
 </div>
 {{else}}
 {{if .Me}}<div class="board">
-  <a class="board-line" href="/p/{{.P.ID}}/soldes"><span>{{.MineWord}}</span><span class="board-fig {{.MineClass}}">{{signed .Mine}}</span></a>
+  <a class="board-line" href="{{.Base}}/soldes"><span>{{.MineWord}}</span><span class="board-fig {{.MineClass}}">{{signed .Mine}}</span></a>
 </div>{{end}}
-<form class="field" method="get" action="/p/{{.P.ID}}" role="search">
-  <label for="q">{{.T "Chercher une dépense"}}</label>
-  <div class="search"><input class="input" id="q" name="q" type="search" autocomplete="off" value="{{.Query}}"><button class="btn" type="submit">{{.T "Chercher"}}</button></div>
+<form class="stack" method="get" action="{{.Base}}" role="search">
+  <div class="field">
+    <label for="q">{{.T "Chercher une dépense"}}</label>
+    <div class="search"><input class="input" id="q" name="q" type="search" autocomplete="off" value="{{.Query}}"><button class="btn" type="submit">{{.T "Chercher"}}</button></div>
+  </div>
+  <details class="more"{{if .Picked}} open{{end}}>
+    <summary>{{.T "Filtres"}}</summary>
+    <div>
+      <div class="field"><label for="f-payer">{{.T "Payé par"}}</label><select class="select" id="f-payer" name="payer">
+        <option value="0">{{.T "Tout le monde"}}</option>
+        {{range .Members}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "payer")}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></div>
+      <div class="field"><label for="f-cat">{{.T "Catégorie"}}</label><select class="select" id="f-cat" name="cat">
+        <option value="0">{{.T "Toutes"}}</option>
+        {{range .Categories}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "cat")}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></div>
+      <div class="field"><label for="f-pm">{{.T "Moyen de paiement"}}</label><select class="select" id="f-pm" name="pm">
+        <option value="0">{{.T "Tous"}}</option>
+        {{range .PaymentModes}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "pm")}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></div>
+      <div class="inline"><button class="btn" type="submit">{{.T "Filtrer"}}</button><a class="btn btn-quiet" href="{{.Base}}">{{.T "Tout afficher"}}</a></div>
+    </div>
+  </details>
 </form>
 {{if .Days}}<div>
   {{range .Days}}<h2 class="day">{{.Label}}</h2>
   <ul class="rows">
-    {{range .Rows}}<li><a class="row" href="/p/{{$.P.ID}}/d/{{.ID}}">
+    {{range .Rows}}<li><a class="row" href="{{$.Base}}/d/{{.ID}}">
       <span class="row-icon" aria-hidden="true">{{.Icon}}</span>
       <span class="row-what">{{.What}}</span><span class="row-amount">{{money .Amount}}</span>
       <span class="row-meta">{{.Meta}}</span><span class="row-meta num">{{.Share}}</span>
     </a></li>{{end}}
   </ul>{{end}}
 </div>
-{{else if .Query}}
+{{else if or .Query .Picked}}
 <p>{{.T "Aucune dépense ne correspond à cette recherche."}}</p>
 {{else}}
 <div class="empty">
@@ -36,6 +56,6 @@
   {{if .Prev}}<a class="btn" href="{{.Prev}}">{{.T "Plus récentes"}}</a>{{else}}<span></span>{{end}}
   {{if .Next}}<a class="btn" href="{{.Next}}">{{.T "Plus anciennes"}}</a>{{end}}
 </nav>{{end}}
-{{if .Can 2}}<div class="addbar"><a class="btn btn-primary btn-wide" href="/p/{{.P.ID}}/ajouter">{{.T "Ajouter une dépense"}}</a></div>{{end}}
+{{if .Can 2}}<div class="addbar"><a class="btn btn-primary btn-wide" href="{{.Base}}/ajouter">{{.T "Ajouter une dépense"}}</a></div>{{end}}
 {{end}}
 {{template "foot" .}}

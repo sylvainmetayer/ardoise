@@ -26,13 +26,22 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-var tpl = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "signed": signed}).ParseFS(tplFS, "templates/*.html"))
+var tpl = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "signed": signed, "dict": dict}).ParseFS(tplFS, "templates/*.html"))
 
 const (
 	pageSize          = 50
 	categoryReimburse = -11 // identifiant fixe de Cospend pour « Remboursement »
 	cent              = 0.005
 )
+
+// dict passe plusieurs valeurs à un gabarit partiel.
+func dict(kv ...any) map[string]any {
+	m := map[string]any{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		m[kv[i].(string)] = kv[i+1]
+	}
+	return m
+}
 
 // money écrit un montant à la française, sans signe : 1 234,50 €.
 func money(f float64) string {
@@ -77,18 +86,30 @@ func parseAmount(s string) (float64, bool) {
 
 type page struct {
 	Title, Lang, Tab string
+	Base             string // « /p/<projet> » pour un compte, « /i/<jeton> » pour un invité
 	P                *Project
 	Level            int
 	Me               *Member
+	Guest            bool
 }
 
-// shortcut: français seul, T rend sa clé ; la table anglaise arrive avec le lot 6.
-func (page) T(s string) string { return s }
+// T traduit une phrase écrite en français ; sans traduction, le français reste.
+func (p page) T(s string) string {
+	if p.Lang == "en" {
+		if v, ok := en[s]; ok {
+			return v
+		}
+	}
+	return s
+}
+
+func (p page) Tf(format string, a ...any) string { return fmt.Sprintf(p.T(format), a...) }
 
 func (p page) Can(min int) bool { return p.Level >= min }
 
 type wctx struct {
 	uid     string
+	actor   string // qui agit, tel que le journal l'écrit
 	page    page
 	members []Member
 }
@@ -106,14 +127,25 @@ func (s *server) render(w http.ResponseWriter, status int, name string, data any
 	return err
 }
 
-func (s *server) errorPage(w http.ResponseWriter, status int, title, msg string) {
+func (s *server) errorPage(w http.ResponseWriter, pg page, status int, title, msg string) {
 	err := s.render(w, status, "erreur.html", struct {
 		page
 		Message string
-	}{page{Title: title, Lang: "fr"}, msg})
+	}{page{Title: pg.T(title), Lang: pg.Lang, Base: pg.Base, Guest: pg.Guest}, pg.T(msg)})
 	if err != nil {
 		log.Printf("page d'erreur : %v", err)
 	}
+}
+
+// langOf : le choix fait dans les réglages, sinon la langue du navigateur ; français par défaut.
+func langOf(r *http.Request) string {
+	if ck, err := r.Cookie("lang"); err == nil && (ck.Value == "fr" || ck.Value == "en") {
+		return ck.Value
+	}
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "en") {
+		return "en"
+	}
+	return "fr"
 }
 
 func (s *server) webUser(r *http.Request) string {
@@ -125,47 +157,77 @@ func (s *server) webUser(r *http.Request) string {
 	return s.devUser
 }
 
-// web identifie la personne, charge le projet de l'URL et vérifie le niveau d'accès.
-func (s *server) web(min int, h whandler) http.Handler {
+// web identifie la personne (compte derrière le proxy, ou invité par son lien), charge le projet
+// et vérifie le niveau d'accès.
+func (s *server) web(need int, h whandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-		w.Header().Set("Referrer-Policy", "same-origin")
-		uid := s.webUser(r)
-		if uid == "" {
-			s.errorPage(w, http.StatusUnauthorized, "Connexion requise", "Ardoise ne sait pas qui tu es : passe par l'adresse habituelle.")
-			return
-		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		c := wctx{uid: uid, page: page{Lang: "fr"}}
+		c := wctx{page: page{Lang: langOf(r)}}
+		pid, level := r.PathValue("pid"), 0
+		var linkMember *int64
 		var err error
-		if _, seen := s.seen.Load(uid); !seen {
-			if err = s.st.EnsureUser(uid); err == nil {
-				s.seen.Store(uid, true)
+		if tok := r.PathValue("token"); tok != "" {
+			// Le jeton est dans l'adresse : elle ne doit partir vers aucun autre site.
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			ip, now := s.clientIP(r), s.now()
+			if s.fails.blocked(ip, now) {
+				s.errorPage(w, c.page, http.StatusTooManyRequests, "Trop d’essais", "Trop de liens inconnus depuis cette adresse. Réessaie dans dix minutes.")
+				return
+			}
+			sh, lerr := s.st.LinkShare(tok)
+			if errors.Is(lerr, errNotFound) {
+				s.fails.fail(ip, now)
+				s.errorPage(w, c.page, http.StatusNotFound, "Lien inconnu", "Ce lien d’invité n’existe pas ou a été retiré.")
+				return
+			}
+			if err = lerr; err == nil {
+				// Un invité saisit et lit ; les personnes, les partages et les réglages restent aux comptes.
+				pid, level = sh.ProjectID, min(sh.AccessLevel, levelParticipant)
+				c.page.Guest, c.page.Base, c.actor = true, "/i/"+url.PathEscape(tok), c.page.T("invité")
+				linkMember, err = s.st.LinkMember(sh.ID)
+			}
+		} else {
+			w.Header().Set("Referrer-Policy", "same-origin")
+			if c.uid = s.webUser(r); c.uid == "" {
+				s.errorPage(w, c.page, http.StatusUnauthorized, "Connexion requise", "Ardoise ne sait pas qui tu es : passe par l’adresse habituelle.")
+				return
+			}
+			c.actor = c.uid
+			if _, seen := s.seen.Load(c.uid); !seen {
+				if err = s.st.EnsureUser(c.uid); err == nil {
+					s.seen.Store(c.uid, true)
+				}
+			}
+			if err == nil && pid != "" {
+				level, err = s.st.AccessLevel(c.uid, pid)
+				c.page.Base = "/p/" + url.PathEscape(pid)
 			}
 		}
-		if pid := r.PathValue("pid"); err == nil && pid != "" {
-			var level int
-			if level, err = s.st.AccessLevel(uid, pid); err == nil {
-				if level < levelViewer {
-					// Même page que le projet existe ou non.
-					s.errorPage(w, http.StatusNotFound, "Projet introuvable", "Ce projet n'existe pas, ou il n'est pas partagé avec toi.")
-					return
-				}
-				if level < min {
-					s.errorPage(w, http.StatusForbidden, "Action non permise", "Ton accès à ce projet ne permet pas cette action.")
-					return
-				}
-				var p Project
-				if p, err = s.st.Project(pid); err == nil {
-					c.page.P, c.page.Level = &p, level
-					if c.members, err = s.st.Members(pid, 0); err == nil {
-						for i, m := range c.members {
-							if m.UserID != nil && *m.UserID == uid {
-								c.page.Me = &c.members[i]
-								break
-							}
+		if err == nil && pid != "" {
+			if level < levelViewer {
+				c.page.Base = ""
+				// Même page que le projet existe ou non.
+				s.errorPage(w, c.page, http.StatusNotFound, "Projet introuvable", "Ce projet n’existe pas, ou il n’est pas partagé avec toi.")
+				return
+			}
+			if level < need {
+				s.errorPage(w, c.page, http.StatusForbidden, "Action non permise", "Ton accès à ce projet ne permet pas cette action.")
+				return
+			}
+			var p Project
+			if p, err = s.st.Project(pid); err == nil {
+				c.page.P, c.page.Level = &p, level
+				if c.members, err = s.st.Members(pid, 0); err == nil {
+					for i, m := range c.members {
+						if (linkMember != nil && m.ID == *linkMember) || (c.uid != "" && m.UserID != nil && *m.UserID == c.uid) {
+							c.page.Me = &c.members[i]
+							break
 						}
 					}
+				}
+				if c.page.Guest && c.page.Me != nil {
+					c.actor = c.page.Me.Name + " (" + c.page.T("invité") + ")"
 				}
 			}
 		}
@@ -174,7 +236,7 @@ func (s *server) web(min int, h whandler) http.Handler {
 		}
 		if err != nil {
 			log.Printf("erreur interne : %v", err)
-			s.errorPage(w, http.StatusInternalServerError, "Erreur", "Quelque chose a cassé de notre côté. Réessaie dans un instant.")
+			s.errorPage(w, c.page, http.StatusInternalServerError, "Erreur", "Quelque chose a cassé de notre côté. Réessaie dans un instant.")
 		}
 	})
 }
@@ -197,18 +259,39 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	get("/{$}", 0, s.webHome)
 	get("/projets", 0, s.webProjects)
 	post("/projets", 0, s.webNewProject)
-	get("/p/{pid}", levelViewer, s.webBills)
-	get("/p/{pid}/soldes", levelViewer, s.webBalances)
-	post("/p/{pid}/rembourser", levelParticipant, s.webReimburse)
-	get("/p/{pid}/ajouter", levelParticipant, s.webBillForm)
-	post("/p/{pid}/ajouter", levelParticipant, s.webSaveBill)
-	get("/p/{pid}/d/{bid}", levelViewer, s.webBillForm)
-	post("/p/{pid}/d/{bid}", levelParticipant, s.webSaveBill)
-	post("/p/{pid}/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
-	get("/p/{pid}/reglages", levelViewer, s.webSettings)
+	// Les pages d'un projet existent deux fois : pour un compte, et pour un invité par son lien.
+	both := func(reg func(string, int, whandler), path string, need int, h whandler) {
+		reg("/p/{pid}"+path, need, h)
+		reg("/i/{token}"+path, need, h)
+	}
+	both(get, "", levelViewer, s.webBills)
+	both(get, "/soldes", levelViewer, s.webBalances)
+	both(post, "/rembourser", levelParticipant, s.webReimburse)
+	both(get, "/ajouter", levelParticipant, s.webBillForm)
+	both(post, "/ajouter", levelParticipant, s.webSaveBill)
+	both(get, "/d/{bid}", levelViewer, s.webBillForm)
+	both(post, "/d/{bid}", levelParticipant, s.webSaveBill)
+	both(post, "/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
+	both(get, "/reglages", levelViewer, s.webSettings)
+	both(post, "/langue", levelViewer, s.webSetLang)
+	both(get, "/stats", levelViewer, s.webStats)
+	both(get, "/journal", levelViewer, s.webJournal)
+	both(get, "/export.csv", levelViewer, s.webExport)
+	both(get, "/corbeille", levelViewer, s.webTrash)
+	both(post, "/corbeille/{bid}/restaurer", levelParticipant, s.webRestoreBill)
+	both(post, "/corbeille/{bid}/supprimer", levelParticipant, s.webPurgeBill)
+	post("/p/{pid}/corbeille/vider", levelMaintainer, s.webEmptyTrash)
 	post("/p/{pid}/membres", levelMaintainer, s.webSaveMember)
 	post("/p/{pid}/moi", levelParticipant, s.webClaimMember)
 	post("/p/{pid}/nom", levelAdmin, s.webRenameProject)
+	post("/p/{pid}/partages", levelAdmin, s.webSetShare)
+	post("/p/{pid}/liens", levelAdmin, s.webNewLink)
+	post("/p/{pid}/liens/{sid}/supprimer", levelAdmin, s.webDeleteLink)
+	post("/p/{pid}/ntfy", levelAdmin, s.webSetNtfy)
+	get("/compte", 0, s.webAccount)
+	post("/langue", 0, s.webSetLang)
+	post("/compte/mots-de-passe", 0, s.webNewAppPassword)
+	post("/compte/mots-de-passe/{id}/supprimer", 0, s.webDeleteAppPassword)
 }
 
 func seeOther(w http.ResponseWriter, r *http.Request, to string) error {
@@ -216,13 +299,11 @@ func seeOther(w http.ResponseWriter, r *http.Request, to string) error {
 	return nil
 }
 
-func projectURL(pid string, rest string) string { return "/p/" + url.PathEscape(pid) + rest }
-
 func (s *server) webHome(w http.ResponseWriter, r *http.Request, c wctx) error {
 	if ck, err := r.Cookie("projet"); err == nil {
 		pid, _ := url.QueryUnescape(ck.Value)
 		if level, err := s.st.AccessLevel(c.uid, pid); err == nil && level >= levelViewer {
-			return seeOther(w, r, projectURL(pid, ""))
+			return seeOther(w, r, "/p/"+url.PathEscape(pid))
 		}
 	}
 	return seeOther(w, r, "/projets")
@@ -245,7 +326,7 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		Active, Archived []projectItem
 		Error            string
 	}{page: c.page, Error: errMsg}
-	data.Title = "Projets"
+	data.Title = c.page.T("Projets")
 	for _, id := range ids {
 		p, err := s.st.Project(id)
 		if err != nil {
@@ -272,7 +353,7 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 }
 
 func (s *server) webProjects(w http.ResponseWriter, r *http.Request, c wctx) error {
-	return s.projectsPage(w, c, http.StatusOK, "")
+	return s.projectsPage(w, c, http.StatusOK, c.page.T(""))
 }
 
 // slug fait d'un nom un identifiant de projet utilisable dans une URL.
@@ -321,7 +402,7 @@ func (s *server) newProject(uid, wantID, name string) (string, error) {
 func (s *server) webNewProject(w http.ResponseWriter, r *http.Request, c wctx) error {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	if name == "" || len(name) > 100 {
-		return s.projectsPage(w, c, http.StatusUnprocessableEntity, "Donne un nom au projet (100 caractères au plus).")
+		return s.projectsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Donne un nom au projet (100 caractères au plus)."))
 	}
 	pid, err := s.newProject(c.uid, slug(name), name)
 	if err != nil {
@@ -332,7 +413,7 @@ func (s *server) webNewProject(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.st.SaveMember(&me); err != nil {
 		return err
 	}
-	return seeOther(w, r, projectURL(pid, "/reglages"))
+	return seeOther(w, r, "/p/"+url.PathEscape(pid)+"/reglages")
 }
 
 var (
@@ -340,13 +421,19 @@ var (
 	months   = []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
 )
 
-func dayLabel(t, now time.Time) string {
+func dayLabel(pg page, t, now time.Time) string {
 	y, m, d := t.Date()
 	if ny, nm, nd := now.Date(); y == ny && m == nm && d == nd {
-		return "Aujourd’hui"
+		return pg.T("Aujourd’hui")
 	}
 	if yy, ym, yd := now.AddDate(0, 0, -1).Date(); y == yy && m == ym && d == yd {
-		return "Hier"
+		return pg.T("Hier")
+	}
+	if pg.Lang == "en" {
+		if y != now.Year() {
+			return t.Format("Monday 2 January 2006")
+		}
+		return t.Format("Monday 2 January")
 	}
 	label := fmt.Sprintf("%s %d %s", weekdays[t.Weekday()], d, months[m-1])
 	if d == 1 {
@@ -377,18 +464,18 @@ type billDay struct {
 	Rows  []billRow
 }
 
-func joinNames(names []string) string {
+func joinNames(names []string, and string) string {
 	if len(names) < 2 {
 		return strings.Join(names, "")
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " et " + names[len(names)-1]
+	return strings.Join(names[:len(names)-1], ", ") + " " + and + " " + names[len(names)-1]
 }
 
 // describe dit qui a payé et pour qui, et la part de la personne connectée.
-func describe(b Bill, idx map[int64]Member, active int, me *Member) (meta, share string) {
-	payer := idx[b.PayerID].Name + " a payé"
+func describe(pg page, b Bill, idx map[int64]Member, active int, me *Member) (meta, share string) {
+	payer := pg.Tf("%s a payé", idx[b.PayerID].Name)
 	if me != nil && b.PayerID == me.ID {
-		payer = "Tu as payé"
+		payer = pg.T("Tu as payé")
 	}
 	var names []string
 	var total, mine float64
@@ -404,22 +491,22 @@ func describe(b Bill, idx map[int64]Member, active int, me *Member) (meta, share
 		}
 		if me != nil && id == me.ID {
 			mine = weightOf(m)
-			names = append(names, "toi")
+			names = append(names, pg.T("toi"))
 		} else {
 			names = append(names, m.Name)
 		}
 	}
-	forWho := "pour " + joinNames(names)
+	forWho := pg.Tf("pour %s", joinNames(names, pg.T("et")))
 	switch {
 	case len(names) > 1 && activeOwers == active:
-		forWho = "pour tous"
+		forWho = pg.T("pour tous")
 	case len(names) > 3:
-		forWho = fmt.Sprintf("pour %d personnes", len(names))
+		forWho = pg.Tf("pour %d personnes", len(names))
 	}
 	if me != nil {
-		share = "pas pour toi"
+		share = pg.T("pas pour toi")
 		if mine > 0 {
-			share = "ta part " + money(b.Amount*mine/total)
+			share = pg.Tf("ta part %s", money(b.Amount*mine/total))
 		}
 	}
 	return payer + ", " + forWho, share
@@ -433,21 +520,43 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		pg = 0
 	}
 	zero := int64(0)
-	bills, err := s.st.Bills(pid, BillFilter{Deleted: &zero, Search: q, Reverse: true, Limit: pageSize + 1, Offset: pg * pageSize})
+	filter := BillFilter{Deleted: &zero, Search: q, Reverse: true, Limit: pageSize + 1, Offset: pg * pageSize}
+	picked := url.Values{}
+	for name, dst := range map[string]**int64{"payer": &filter.PayerID, "cat": &filter.CategoryID, "pm": &filter.PaymentModeID} {
+		if id, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64); err == nil && id != 0 {
+			*dst = &id
+			picked.Set(name, strconv.FormatInt(id, 10))
+		}
+	}
+	bills, err := s.st.Bills(pid, filter)
+	if err != nil {
+		return err
+	}
+	cats, err := s.st.Labels(pid, "categories", "a")
+	if err != nil {
+		return err
+	}
+	pms, err := s.st.Labels(pid, "payment_modes", "a")
 	if err != nil {
 		return err
 	}
 	data := struct {
 		page
-		HasMembers          bool
-		Mine                float64
-		MineWord, MineClass string
-		Query, Prev, Next   string
-		Days                []billDay
-	}{page: c.page, HasMembers: len(c.members) > 0, Query: q}
+		Members                  []Member
+		Categories, PaymentModes []Label
+		Picked                   url.Values
+		HasMembers               bool
+		Mine                     float64
+		MineWord, MineClass      string
+		Query, Prev, Next        string
+		Days                     []billDay
+	}{page: c.page, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
 	data.Title, data.Tab = c.page.P.Name, "depenses"
 	link := func(n int64) string {
 		v := url.Values{}
+		for k := range picked {
+			v.Set(k, picked.Get(k))
+		}
 		if q != "" {
 			v.Set("q", q)
 		}
@@ -455,9 +564,9 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 			v.Set("page", strconv.FormatInt(n, 10))
 		}
 		if len(v) == 0 {
-			return projectURL(pid, "")
+			return c.page.Base
 		}
-		return projectURL(pid, "?"+v.Encode())
+		return c.page.Base + "?" + v.Encode()
 	}
 	if len(bills) > pageSize {
 		bills, data.Next = bills[:pageSize], link(pg+1)
@@ -473,11 +582,7 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 	}
 	icons := map[[2]int64]string{{0, categoryReimburse}: "💰"}
-	for kind, table := range []string{"categories", "payment_modes"} {
-		labels, err := s.st.Labels(pid, table, "a")
-		if err != nil {
-			return err
-		}
+	for kind, labels := range [][]Label{cats, pms} {
 		for _, l := range labels {
 			if l.Icon != nil {
 				icons[[2]int64{int64(kind), l.ID}] = *l.Icon
@@ -486,15 +591,15 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	now := time.Unix(s.now(), 0)
 	for _, b := range bills {
-		label := dayLabel(time.Unix(b.Timestamp, 0), now)
+		label := dayLabel(c.page, time.Unix(b.Timestamp, 0), now)
 		if n := len(data.Days); n == 0 || data.Days[n-1].Label != label {
 			data.Days = append(data.Days, billDay{Label: label})
 		}
 		row := billRow{ID: b.ID, What: b.What, Amount: b.Amount}
 		if row.What == "" {
-			row.What = "(sans libellé)"
+			row.What = c.page.T("(sans libellé)")
 		}
-		row.Meta, row.Share = describe(b, idx, active, c.page.Me)
+		row.Meta, row.Share = describe(c.page, b, idx, active, c.page.Me)
 		row.Icon = icons[[2]int64{0, b.CategoryID}]
 		if row.Icon == "" {
 			row.Icon = icons[[2]int64{1, b.PaymentModeID}]
@@ -514,10 +619,12 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 			return err
 		}
 		data.Mine, data.MineClass = bal[c.page.Me.ID], balanceClass(bal[c.page.Me.ID])
-		data.MineWord = map[string]string{"pos": "On te doit", "neg": "Tu dois", "": "Tu es à jour"}[data.MineClass]
+		data.MineWord = c.page.T(map[string]string{"pos": "On te doit", "neg": "Tu dois", "": "Tu es à jour"}[data.MineClass])
 	}
 	// Échappé : un identifiant de projet peut porter des lettres accentuées, qu'un cookie n'accepte pas.
-	http.SetCookie(w, &http.Cookie{Name: "projet", Value: url.QueryEscape(pid), Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	if !c.page.Guest {
+		http.SetCookie(w, &http.Cookie{Name: "projet", Value: url.QueryEscape(pid), Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	}
 	return s.render(w, http.StatusOK, "depenses.html", data)
 }
 
@@ -554,9 +661,9 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 			continue
 		}
 		row := boardRow{Name: m.Name, Class: class, Balance: bal[m.ID]}
-		row.Word = map[string]string{"pos": "reçoit", "neg": "doit", "": "à jour"}[class]
+		row.Word = c.page.T(map[string]string{"pos": "reçoit", "neg": "doit", "": "à jour"}[class])
 		if c.page.Me != nil && m.ID == c.page.Me.ID {
-			row.Name += " (toi)"
+			row.Name += " (" + c.page.T("toi") + ")"
 		}
 		data.Rows = append(data.Rows, row)
 	}
@@ -587,7 +694,7 @@ func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) er
 	to, ok2 := memberByID(c.members, toID)
 	amount, ok3 := parseAmount(r.PostFormValue("amount"))
 	if !ok1 || !ok2 || !ok3 || amount <= 0 || fromID == toID {
-		s.errorPage(w, http.StatusBadRequest, "Remboursement refusé", "Ce remboursement n'est pas valide. Reviens aux soldes et réessaie.")
+		s.errorPage(w, c.page, http.StatusBadRequest, "Remboursement refusé", "Ce remboursement n’est pas valide. Reviens aux soldes et réessaie.")
 		return nil
 	}
 	now := s.now()
@@ -596,7 +703,8 @@ func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) er
 	if err := s.st.SaveBill(&b, []int64{to.ID}); err != nil {
 		return err
 	}
-	return seeOther(w, r, projectURL(c.page.P.ID, "/soldes"))
+	s.record(c.page.P, c.actor, "settle", billLine(b), true)
+	return seeOther(w, r, c.page.Base+"/soldes")
 }
 
 type option struct{ Value, Label string }
@@ -609,7 +717,7 @@ type billForm struct {
 	Bill                               *Bill // nil : création
 	Action                             string
 	Amount, What, Date, Comment        string
-	Split, Repeat                      string
+	Split, Repeat, Until               string
 	PayerID, CategoryID, PaymentModeID int64
 	Owers                              map[int64]bool
 	Parts                              map[int64]string
@@ -622,9 +730,12 @@ type billForm struct {
 // newBillForm prépare le formulaire : membres actifs (plus ceux de la dépense), catégories, moyens de paiement.
 func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	pid := c.page.P.ID
-	f := &billForm{page: c.page, Bill: b, Action: projectURL(pid, "/ajouter"), Split: "parts", Repeat: "n",
-		Owers: map[int64]bool{}, Parts: map[int64]string{}, Repeats: repeats, Errors: map[string]string{}}
-	f.Title, f.Tab = "Nouvelle dépense", "depenses"
+	f := &billForm{page: c.page, Bill: b, Action: c.page.Base + "/ajouter", Split: "parts", Repeat: "n",
+		Owers: map[int64]bool{}, Parts: map[int64]string{}, Repeats: make([]option, len(repeats)), Errors: map[string]string{}}
+	f.Title, f.Tab = f.T("Nouvelle dépense"), "depenses"
+	for i, o := range repeats {
+		f.Repeats[i] = option{o.Value, f.T(o.Label)}
+	}
 	var err error
 	if f.Categories, err = s.st.Labels(pid, "categories", c.page.P.CategorySort); err != nil {
 		return nil, err
@@ -632,7 +743,7 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	if f.PaymentModes, err = s.st.Labels(pid, "payment_modes", c.page.P.PaymentModeSort); err != nil {
 		return nil, err
 	}
-	f.Categories = append(f.Categories, Label{ID: categoryReimburse, Name: sp("Remboursement")})
+	f.Categories = append(f.Categories, Label{ID: categoryReimburse, Name: sp(f.T("Remboursement"))})
 	inBill := map[int64]bool{}
 	if b != nil {
 		keep := func(list []Label, id int64, name string) []Label {
@@ -643,8 +754,8 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 			}
 			return append(list, Label{ID: id, Name: sp(name)})
 		}
-		f.Categories = keep(f.Categories, b.CategoryID, "Catégorie d’origine")
-		f.PaymentModes = keep(f.PaymentModes, b.PaymentModeID, "Moyen d’origine")
+		f.Categories = keep(f.Categories, b.CategoryID, f.T("Catégorie d’origine"))
+		f.PaymentModes = keep(f.PaymentModes, b.PaymentModeID, f.T("Moyen d’origine"))
 		inBill[b.PayerID] = true
 		for _, id := range b.OwerIDs {
 			inBill[id] = true
@@ -667,7 +778,7 @@ func (s *server) loadBill(w http.ResponseWriter, r *http.Request, c wctx) (*Bill
 		err = errNotFound
 	}
 	if errors.Is(err, errNotFound) {
-		s.errorPage(w, http.StatusNotFound, "Dépense introuvable", "Cette dépense n'existe pas ou plus.")
+		s.errorPage(w, c.page, http.StatusNotFound, "Dépense introuvable", "Cette dépense n’existe pas ou plus.")
 		return nil, errNotFound
 	}
 	return &b, err
@@ -694,9 +805,12 @@ func (s *server) webBillForm(w http.ResponseWriter, r *http.Request, c wctx) err
 			f.Owers[m.ID] = true
 		}
 	} else {
-		f.Title, f.Action = "Modifier la dépense", projectURL(c.page.P.ID, "/d/"+strconv.FormatInt(b.ID, 10))
+		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10)
 		f.Amount = strings.Replace(strconv.FormatFloat(b.Amount, 'f', -1, 64), ".", ",", 1)
 		f.What, f.Comment, f.Repeat = b.What, b.Comment, b.Repeat
+		if b.RepeatUntil != nil {
+			f.Until = *b.RepeatUntil
+		}
 		f.Date = time.Unix(b.Timestamp, 0).Format("2006-01-02")
 		f.PayerID, f.CategoryID, f.PaymentModeID = b.PayerID, b.CategoryID, b.PaymentModeID
 		for _, id := range b.OwerIDs {
@@ -719,17 +833,20 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return err
 	}
 	if err := r.ParseForm(); err != nil {
-		s.errorPage(w, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
+		s.errorPage(w, c.page, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
 		return nil
 	}
 	pid, form, now := c.page.P.ID, r.PostForm, s.now()
 	f.Amount, f.What, f.Date = strings.TrimSpace(form.Get("amount")), strings.TrimSpace(form.Get("what")), form.Get("date")
-	f.Comment, f.Repeat = strings.TrimSpace(form.Get("comment")), form.Get("repeat")
+	f.Comment, f.Repeat, f.Until = strings.TrimSpace(form.Get("comment")), form.Get("repeat"), form.Get("until")
+	if _, err := time.Parse("2006-01-02", f.Until); err != nil {
+		f.Until = ""
+	}
 	f.PayerID, _ = strconv.ParseInt(form.Get("payer"), 10, 64)
 	f.CategoryID, _ = strconv.ParseInt(form.Get("cat"), 10, 64)
 	f.PaymentModeID, _ = strconv.ParseInt(form.Get("pm"), 10, 64)
 	if old != nil {
-		f.Title, f.Action = "Modifier la dépense", projectURL(pid, "/d/"+strconv.FormatInt(old.ID, 10))
+		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(old.ID, 10)
 	} else if v := form.Get("split"); v == "montants" || v == "perso" {
 		f.Split = v
 	}
@@ -748,25 +865,25 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	amount, okAmount := parseAmount(f.Amount)
 	amount = math.Round(amount*100) / 100
 	if !okAmount || amount <= 0 {
-		f.Errors["amount"] = "Écris un montant plus grand que zéro, par exemple 12,50."
+		f.Errors["amount"] = f.T("Écris un montant plus grand que zéro, par exemple 12,50.")
 	}
 	if f.What == "" {
-		f.Errors["what"] = "Écris ce que c’est : « courses », « essence »…"
+		f.Errors["what"] = f.T("Écris ce que c’est : « courses », « essence »…")
 	} else if len([]rune(f.What)) > 300 {
-		f.Errors["what"] = "Ce libellé est trop long (300 caractères au plus)."
+		f.Errors["what"] = f.T("Ce libellé est trop long (300 caractères au plus).")
 	}
 	if len([]rune(f.Comment)) > 1000 {
-		f.Errors["comment"] = "Ce commentaire est trop long (1 000 caractères au plus)."
+		f.Errors["comment"] = f.T("Ce commentaire est trop long (1 000 caractères au plus).")
 	}
 	if !allowed[f.PayerID] {
-		f.Errors["payer"] = "Choisis qui a payé."
+		f.Errors["payer"] = f.T("Choisis qui a payé.")
 	}
 	if len(f.Repeat) != 1 || !strings.Contains(frequencies, f.Repeat) {
 		f.Repeat = "n"
 	}
 	day, err := time.ParseInLocation("2006-01-02", f.Date, time.Local)
 	if err != nil {
-		f.Errors["date"] = "Cette date n’est pas lisible."
+		f.Errors["date"] = f.T("Cette date n’est pas lisible.")
 	}
 
 	// Parts saisies par personne, pour les répartitions « montants » et « perso ».
@@ -779,7 +896,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 		v, ok := parseAmount(raw)
 		if !ok || v < 0 {
-			f.Errors["parts"] = "Le montant de " + m.Name + " n’est pas lisible."
+			f.Errors["parts"] = f.Tf("Le montant de %s n’est pas lisible.", m.Name)
 			continue
 		}
 		parts[m.ID] = v
@@ -789,12 +906,12 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	switch {
 	case f.Errors["parts"] != "" || !okAmount:
 	case f.Split == "montants" && math.Abs(rest) >= cent:
-		f.Errors["parts"] = "Les montants par personne font " + money(sum) + ", pas " + money(amount) + "."
+		f.Errors["parts"] = f.Tf("Les montants par personne font %s, pas %s.", money(sum), money(amount))
 	case f.Split == "perso" && rest <= -cent:
-		f.Errors["parts"] = "Les parts perso font " + money(sum) + ", plus que le montant."
+		f.Errors["parts"] = f.Tf("Les parts perso font %s, plus que le montant.", money(sum))
 	}
 	if f.Split != "montants" && len(owers) == 0 && (f.Split == "parts" || rest >= cent) {
-		f.Errors["for"] = "Coche au moins une personne."
+		f.Errors["for"] = f.T("Coche au moins une personne.")
 	}
 	if len(f.Errors) > 0 {
 		return s.render(w, http.StatusUnprocessableEntity, "depense.html", f)
@@ -809,6 +926,10 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if old != nil {
 		b = *old
 		b.Repeat = f.Repeat
+	}
+	b.RepeatUntil = nil
+	if f.Until != "" && f.Repeat != "n" {
+		b.RepeatUntil = &f.Until
 		if time.Unix(old.Timestamp, 0).Format("2006-01-02") == f.Date {
 			ts = old.Timestamp
 		}
@@ -825,7 +946,15 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	save := func(amount float64, owers []int64, suffix string) error {
 		nb := b
 		nb.Amount, nb.What = amount, b.What+suffix
-		return s.st.SaveBill(&nb, owers)
+		if err := s.st.SaveBill(&nb, owers); err != nil {
+			return err
+		}
+		action := "add"
+		if old != nil {
+			action = "edit"
+		}
+		s.record(c.page.P, c.actor, action, billLine(nb), true)
+		return nil
 	}
 	// shortcut: les répartitions « montants » et « perso » créent plusieurs dépenses simples, comme le web de
 	// Cospend, sans transaction commune : une panne au milieu en laisse une partie. À regrouper si ça arrive.
@@ -846,12 +975,12 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if err != nil {
 		return err
 	}
-	return seeOther(w, r, projectURL(pid, ""))
+	return seeOther(w, r, c.page.Base)
 }
 
 func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) error {
 	if c.page.P.DeletionDisabled {
-		s.errorPage(w, http.StatusForbidden, "Suppression désactivée", "Ce projet n'autorise pas la suppression des dépenses.")
+		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
 		return nil
 	}
 	b, err := s.loadBill(w, r, c)
@@ -865,21 +994,80 @@ func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.st.SaveBill(b, nil); err != nil {
 		return err
 	}
-	return seeOther(w, r, projectURL(c.page.P.ID, ""))
+	s.record(c.page.P, c.actor, "trash", billLine(*b), true)
+	return seeOther(w, r, c.page.Base)
+}
+
+type linkRow struct {
+	Link
+	URL, Member string
 }
 
 func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg string) error {
 	data := struct {
 		page
-		Members []Member
-		Error   string
-	}{page: c.page, Members: c.members, Error: errMsg}
+		Members   []Member
+		Error     string
+		Owner     string
+		Shares    []Share
+		Users     []string
+		Links     []linkRow
+		Ntfy      bool
+		NtfyReady bool
+		Levels    []option
+	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != ""}
 	data.Title, data.Tab = c.page.P.Name, "reglages"
+	pid := c.page.P.ID
+	var err error
+	if data.Ntfy, err = s.st.ProjectNtfy(pid); err != nil {
+		return err
+	}
+	if c.page.Level >= levelAdmin {
+		for _, l := range []option{{"1", "Lecture"}, {"2", "Saisie"}, {"3", "Saisie et personnes"}, {"4", "Tout, partages compris"}} {
+			data.Levels = append(data.Levels, option{l.Value, c.page.T(l.Label)})
+		}
+		if c.page.P.UserID != nil {
+			data.Owner = *c.page.P.UserID
+		}
+		shares, err := s.st.Shares(pid)
+		if err != nil {
+			return err
+		}
+		shared := map[string]bool{data.Owner: true}
+		for _, sh := range shares {
+			if sh.Type == "u" {
+				data.Shares = append(data.Shares, sh)
+				shared[sh.UserID] = true
+			}
+		}
+		users, err := s.st.Users()
+		if err != nil {
+			return err
+		}
+		for _, u := range users {
+			if !shared[u] {
+				data.Users = append(data.Users, u)
+			}
+		}
+		links, err := s.st.Links(pid)
+		if err != nil {
+			return err
+		}
+		for _, l := range links {
+			row := linkRow{Link: l, URL: s.publicURL + "/i/" + url.PathEscape(l.Token)}
+			if l.MemberID != nil {
+				if m, ok := memberByID(c.members, *l.MemberID); ok {
+					row.Member = m.Name
+				}
+			}
+			data.Links = append(data.Links, row)
+		}
+	}
 	return s.render(w, status, "reglages.html", data)
 }
 
 func (s *server) webSettings(w http.ResponseWriter, r *http.Request, c wctx) error {
-	return s.settingsPage(w, c, http.StatusOK, "")
+	return s.settingsPage(w, c, http.StatusOK, c.page.T(""))
 }
 
 func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -888,27 +1076,28 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 	if id != 0 {
 		var ok bool
 		if m, ok = memberByID(c.members, id); !ok {
-			return s.settingsPage(w, c, http.StatusNotFound, "Cette personne n’est plus dans le projet.")
+			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette personne n’est plus dans le projet."))
 		}
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	weight, okWeight := parseAmount(r.PostFormValue("weight"))
 	for _, o := range c.members {
 		if o.Name == name && o.ID != id {
-			return s.settingsPage(w, c, http.StatusUnprocessableEntity, "Il y a déjà « "+name+" » dans ce projet.")
+			return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Il y a déjà « %s » dans ce projet.", name))
 		}
 	}
 	switch {
 	case name == "" || len(name) > 100 || strings.Contains(name, "/"):
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, "Le nom est vide, trop long ou contient une barre oblique.")
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Le nom est vide, trop long ou contient une barre oblique."))
 	case !okWeight || weight <= 0:
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, "Les parts de "+name+" doivent être un nombre plus grand que zéro.")
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Les parts de %s doivent être un nombre plus grand que zéro.", name))
 	}
 	m.Name, m.Weight, m.Activated, m.LastChanged = name, weight, r.PostFormValue("activated") == "1", s.now()
 	if err := s.st.SaveMember(&m); err != nil {
 		return err
 	}
-	return seeOther(w, r, projectURL(c.page.P.ID, "/reglages"))
+	s.record(c.page.P, c.actor, "member", name, false)
+	return seeOther(w, r, c.page.Base+"/reglages")
 }
 
 // webClaimMember relie une personne du projet au compte connecté, si ni l'un ni l'autre n'est déjà lié.
@@ -916,24 +1105,24 @@ func (s *server) webClaimMember(w http.ResponseWriter, r *http.Request, c wctx) 
 	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
 	m, ok := memberByID(c.members, id)
 	if !ok || m.UserID != nil || c.page.Me != nil {
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, "Cette personne est déjà liée à un compte, ou ton compte l’est déjà.")
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Cette personne est déjà liée à un compte, ou ton compte l’est déjà."))
 	}
 	m.UserID, m.LastChanged = &c.uid, s.now()
 	if err := s.st.SaveMember(&m); err != nil {
 		return err
 	}
-	return seeOther(w, r, projectURL(c.page.P.ID, "/reglages"))
+	return seeOther(w, r, c.page.Base+"/reglages")
 }
 
 func (s *server) webRenameProject(w http.ResponseWriter, r *http.Request, c wctx) error {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	if name == "" || len(name) > 100 {
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, "Donne un nom au projet (100 caractères au plus).")
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Donne un nom au projet (100 caractères au plus)."))
 	}
 	p := *c.page.P
 	p.Name, p.LastChanged = name, s.now()
 	if err := s.st.SaveProject(&p, false); err != nil {
 		return err
 	}
-	return seeOther(w, r, projectURL(p.ID, "/reglages"))
+	return seeOther(w, r, c.page.Base+"/reglages")
 }

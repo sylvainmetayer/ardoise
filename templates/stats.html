@@ -1,0 +1,50 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Statistiques"}}</h1></div>
+<form class="stack" method="get" action="{{.Base}}/stats">
+  <div class="inline">
+    <div class="field"><label for="periode">{{.T "Période"}}</label><select class="select" id="periode" name="periode">
+      {{range .Periods}}<option value="{{.Value}}"{{if eq .Value $.Period}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select></div>
+    <button class="btn" type="submit">{{.T "Afficher"}}</button>
+  </div>
+  <details class="more"{{if eq .Period "dates"}} open{{end}}>
+    <summary>{{.T "Entre deux dates"}}</summary>
+    <div class="inline">
+      <div class="field"><label for="du">{{.T "Du"}}</label><input class="input" id="du" name="du" type="date" value="{{.From}}"></div>
+      <div class="field"><label for="au">{{.T "Au"}}</label><input class="input" id="au" name="au" type="date" value="{{.To}}"></div>
+    </div>
+  </details>
+</form>
+{{if .Count}}
+<div class="board">
+  <div class="board-line"><span>{{.T "Dépensé sur la période"}}</span><span class="board-fig">{{money .Total}}</span></div>
+</div>
+<section class="stack">
+  <h2>{{.T "Par personne"}}</h2>
+  <table class="table">
+    <thead><tr><th scope="col">{{.T "Personne"}}</th><th scope="col" class="num">{{.T "A payé"}}</th><th scope="col" class="num">{{.T "Sa part"}}</th></tr></thead>
+    <tbody>{{range .Members}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Paid}}</td><td class="num">{{money .Share}}</td></tr>{{end}}</tbody>
+  </table>
+</section>
+{{template "bars" (dict "T" (.T "Par catégorie") "Rows" .ByCat)}}
+{{template "bars" (dict "T" (.T "Par mois") "Rows" .ByMonth)}}
+{{template "bars" (dict "T" (.T "Par moyen de paiement") "Rows" .ByPM)}}
+<p class="small muted">{{.T "Les remboursements ne comptent pas comme des dépenses."}}</p>
+{{else}}
+<div class="empty">
+  <h2>{{.T "Aucune dépense sur cette période"}}</h2>
+  <p>{{.T "Choisis une période plus large pour voir des chiffres."}}</p>
+</div>
+{{end}}
+{{template "foot" .}}
+{{define "bars"}}{{if .Rows}}
+<section class="stack">
+  <h2>{{.T}}</h2>
+  <table class="table">
+    <tbody>{{range .Rows}}<tr>
+      <th scope="row">{{.Label}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
+      <td class="num">{{money .Amount}}</td><td class="num muted">{{printf "%.0f" .Part}} %</td>
+    </tr>{{end}}</tbody>
+  </table>
+</section>
+{{end}}{{end}}
