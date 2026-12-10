@@ -27,10 +27,10 @@
     </div>
     <p class="help help-error" id="for-help">{{index .Errors "for"}}</p>
   </fieldset>
-  <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "date") (index .Errors "comment")}} open{{end}}>
+  <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p></div>
+  <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "comment")}} open{{end}}>
     <summary>{{.T "Plus de détails"}}</summary>
     <div>
-      <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p></div>
       <div class="field"><label for="cat">{{.T "Catégorie (facultatif)"}}</label><select class="select" id="cat" name="cat">
         <option value="0">{{.T "Aucune"}}</option>
         {{range .Categories}}<option value="{{.ID}}"{{if eq .ID $.CategoryID}} selected{{end}}>{{.Name}}</option>{{end}}

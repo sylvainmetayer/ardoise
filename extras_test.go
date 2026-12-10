@@ -78,6 +78,10 @@ func TestExtras(t *testing.T) {
 	}
 	both := []string{ids["alice"], ids["Zoé"]}
 	// Un loyer mensuel saisi il y a trois mois : trois occurrences à rattraper.
+	// La date se saisit sans déplier « Plus de détails ».
+	if form := alice.page(base + "/ajouter"); strings.Index(form, `id="date"`) > strings.Index(form, `<details class="more"`) {
+		t.Error("la date est dans le repli")
+	}
 	alice.post(base+"/ajouter", url.Values{"amount": {"900"}, "what": {"Loyer"}, "payer": {ids["alice"]}, "for": both, "date": {"2026-09-05"}, "repeat": {"m"}})
 	// Une répétition avec date de fin, à la création (plantait) : une seule occurrence avant la fin.
 	alice.post(base+"/ajouter", url.Values{"amount": {"5"}, "what": {"Abonnement"}, "payer": {ids["alice"]}, "for": both, "date": {"2026-10-20"}, "repeat": {"m"}, "until": {"2026-11-30"}})
