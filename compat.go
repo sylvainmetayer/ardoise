@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"math"
 	"mime"
 	"net"
 	"net/http"
@@ -86,7 +87,9 @@ func (l *limiter) fail(ip string, now int64) {
 
 func (s *server) clientIP(r *http.Request) string {
 	if s.ipHeader != "" {
-		if v := strings.TrimSpace(r.Header.Get(s.ipHeader)); v != "" {
+		// Un proxy qui ajoute à X-Forwarded-For met l'adresse qu'il a vue en dernier : le début est écrit par le client.
+		v := r.Header.Get(s.ipHeader)
+		if v = strings.TrimSpace(v[strings.LastIndex(v, ",")+1:]); v != "" {
 			return v
 		}
 	}
@@ -152,7 +155,8 @@ func (p params) int(keys ...string) *int64 {
 
 func (p params) float(keys ...string) *float64 {
 	if s := p.str(keys...); s != nil {
-		if f, err := strconv.ParseFloat(strings.TrimSpace(*s), 64); err == nil {
+		// NaN et Inf passent ParseFloat : stockés, ils rendent les soldes et le JSON du projet illisibles.
+		if f, err := strconv.ParseFloat(strings.TrimSpace(*s), 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 			return &f
 		}
 	}
@@ -174,9 +178,15 @@ func (p params) bool(keys ...string) *bool {
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	// Encoder avant d'écrire : une valeur que JSON refuse donne un 500, pas un 200 au corps vide.
+	body, err := json.Marshal(v)
+	if err != nil {
+		log.Printf("réponse non encodable : %v", err)
+		status, body = http.StatusInternalServerError, []byte(`{"ocs":{"meta":{"status":"failure","statuscode":500,"message":"Internal Server Error"},"data":[]}}`)
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	w.Write(append(body, '\n'))
 }
 
 // ocs enveloppe une réponse comme le fait Nextcloud pour /ocs/v2.php.
@@ -573,7 +583,8 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 		fail(w, 400, "message", "id and name are required")
 		return
 	}
-	if strings.ContainsAny(*id, "@/") {
+	// L'identifiant sert de segment d'URL : ce qui casse une route ou un chemin est refusé.
+	if strings.ContainsAny(*id, "@/?#%\\ \t\n") || *id == "." || *id == ".." {
 		fail(w, 400, "message", "Invalid project id")
 		return
 	}

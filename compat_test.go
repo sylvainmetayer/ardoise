@@ -252,3 +252,34 @@ func TestBillValidation(t *testing.T) {
 		t.Errorf("montant gardé : %v", b["amount"])
 	}
 }
+
+func TestRejectsNonFiniteAndBadIDs(t *testing.T) {
+	_, c := setup(t)
+	for _, id := range []string{"a b", "a?b", "a/b", "..", "a%b"} {
+		if code, _ := c.call("POST", ocsBase+"/projects", url.Values{"id": {id}, "name": {"X"}}); code != 400 {
+			t.Errorf("identifiant %q accepté : code %d", id, code)
+		}
+	}
+	c.ok("POST", ocsBase+"/projects", url.Values{"id": {"p"}, "name": {"P"}})
+	base := ocsBase + "/projects/p"
+	id := fmt.Sprint(c.ok("POST", base+"/members", url.Values{"name": {"Ana"}}).(map[string]any)["id"])
+	for _, amount := range []string{"Inf", "-Inf", "NaN"} {
+		form := url.Values{"date": {"2026-01-01"}, "payer": {id}, "payedFor": {id}, "amount": {amount}, "repeat": {"n"}}
+		if code, _ := c.call("POST", base+"/bills", form); code != 400 {
+			t.Errorf("montant %s accepté : code %d", amount, code)
+		}
+	}
+	if code, _ := c.call("POST", base+"/members", url.Values{"name": {"Bob"}, "weight": {"Inf"}}); code != 200 {
+		t.Errorf("un poids illisible doit être ignoré (poids 1), code %d", code)
+	}
+}
+
+func TestClientIPTakesLastForwardedHop(t *testing.T) {
+	srv, _ := setup(t)
+	srv.ipHeader = "X-Forwarded-For"
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("X-Forwarded-For", "1.2.3.4, 203.0.113.9")
+	if ip := srv.clientIP(req); ip != "203.0.113.9" {
+		t.Errorf("adresse retenue : %q", ip)
+	}
+}

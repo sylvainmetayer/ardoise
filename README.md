@@ -41,3 +41,7 @@ recalculés en SQL dans la base de Nextcloud. Un écart fait échouer la command
   à 10 échecs par adresse sur 10 minutes. Derrière un proxy, donner `-client-ip-header`.
 - Le journal ne contient que la route reconnue, jamais le chemin réel (jeton, mot de passe).
 - Code écrit de zéro d'après le comportement de l'API de Cospend, sans reprise de son code.
+
+## Licence
+
+AGPL-3.0, voir `LICENSE`.

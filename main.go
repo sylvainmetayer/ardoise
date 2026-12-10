@@ -68,7 +68,11 @@ func main() {
 			fmt.Printf("%-6s %-30s %2d membres, écart max %.2e\n", state, c.Project, c.Members, c.MaxDiff)
 		}
 		if bad > 0 {
-			log.Fatalf("%d projet(s) dont les soldes diffèrent de Cospend", bad)
+			// Ne pas laisser servir des soldes faux : la base repart vide, l'export est à corriger puis à rejouer.
+			if _, err := st.db.Exec(`DELETE FROM projects`); err != nil {
+				log.Printf("import non annulé : %v", err)
+			}
+			log.Fatalf("%d projet(s) dont les soldes diffèrent de Cospend : import annulé", bad)
 		}
 		fmt.Printf("soldes identiques à Cospend sur %d projets\n", len(checks))
 	case "app-password":

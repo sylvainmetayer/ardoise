@@ -223,7 +223,8 @@ func scanMember(sc interface{ Scan(...any) error }) (Member, error) {
 	return m, err
 }
 
-// Members rend les membres triés par nom ; since > 0 ne garde que ceux modifiés après.
+// Members rend les membres triés par nom ; since > 0 ne garde que ceux modifiés à cette
+// seconde ou après (recouvrement voulu : mieux vaut renvoyer un membre deux fois qu'en manquer un).
 func (s *Store) Members(projectID string, since int64) ([]Member, error) {
 	rows, err := s.db.Query(`SELECT `+memberCols+` FROM members WHERE project_id=? AND last_changed>=? ORDER BY lower(name), id`,
 		projectID, since)
