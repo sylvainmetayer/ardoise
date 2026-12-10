@@ -1,0 +1,37 @@
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
+  --container: 72rem; --gutter: clamp(20px, 5vw, 48px); --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: oklch(96.5% 0.006 240); --color-paper-2: oklch(93.5% 0.008 240); --color-paper-3: oklch(90% 0.01 240);
+  --color-ink: oklch(24% 0.025 240); --color-ink-2: oklch(36% 0.025 240); --color-muted: oklch(46% 0.02 240);
+  --color-rule: oklch(80% 0.012 240);
+  --color-accent: oklch(86% 0.14 95); --color-accent-ink: oklch(22% 0.03 240); --color-focus: oklch(24% 0.025 240);
+  /* L'ardoise reste sombre dans les deux modes : c'est l'objet, pas un fond. */
+  --color-board: oklch(27% 0.025 240); --color-board-ink: oklch(95% 0.008 240); --color-board-muted: oklch(78% 0.015 240); --color-board-rule: oklch(40% 0.02 240);
+  --color-board-pos: oklch(84% 0.13 155); --color-board-neg: oklch(80% 0.11 27);
+  --color-pos: oklch(40% 0.11 155); --color-neg: oklch(46% 0.17 27); --color-edge: var(--color-ink);
+  --font-display: "Rethink Sans", ui-sans-serif, sans-serif; --font-body: "Rethink Sans", ui-sans-serif, sans-serif; --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; --font-outlier: "Shantell Sans", "Rethink Sans", ui-sans-serif, sans-serif;
+  --radius-card: 10px; --radius-control: 8px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
+  --tracking-display: -0.02em;
+}
+
+
+:root { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  :root {
+  --color-paper: oklch(24% 0.022 240); --color-paper-2: oklch(28% 0.024 240); --color-paper-3: oklch(32% 0.026 240);
+  --color-ink: oklch(94% 0.008 240); --color-ink-2: oklch(85% 0.012 240); --color-muted: oklch(76% 0.015 240);
+  --color-rule: oklch(40% 0.022 240);
+  --color-accent: oklch(86% 0.12 95); --color-focus: oklch(86% 0.12 95);
+  --color-board: oklch(18% 0.02 240); --color-board-rule: oklch(32% 0.02 240);
+  --color-pos: oklch(84% 0.13 155); --color-neg: oklch(80% 0.11 27); --color-error: oklch(80% 0.11 27); --color-success: oklch(84% 0.13 155);
+  --color-edge: transparent;
+  }
+}
+@font-face { font-family: "Rethink Sans"; src: url("/fonts/rethinksans.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: "Shantell Sans"; src: url("/fonts/shantellsans.woff2") format("woff2"); font-weight: 300 800; font-display: swap; }

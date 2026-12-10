@@ -1,0 +1,10 @@
+# Cloudflare Pages reads this file from the project's root directory (site/).
+# With a wrangler.toml, Pages ignores the dashboard variables and does not read
+# mise.toml: the Node version of the build comes from [vars] below, and must
+# equal mise.toml and .node-version (test/site.test.mjs).
+name = "ardoise"
+pages_build_output_dir = "_site"
+compatibility_date = "2026-10-01"
+
+[vars]
+NODE_VERSION = "26.13.1"

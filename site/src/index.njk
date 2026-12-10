@@ -1,0 +1,128 @@
+---
+layout: base.njk
+pagination:
+  data: pages
+  size: 1
+  alias: p
+permalink: "{{ p.url }}"
+eleventyComputed:
+  title: "{{ p.title }}"
+---
+<header class="bar">
+  <div class="container bar__in">
+    <a class="wordmark" href="{{ p.url }}">Ardoise</a>
+    <nav class="bar__nav" aria-label="{{ p.langLabel }}">
+      <a href="{{ p.altUrl }}" hreflang="{{ p.altLang }}" lang="{{ p.altLang }}">{{ p.altName }}</a>
+      <a class="btn" href="{{ p.repo }}">{{ p.repoLabel }}</a>
+    </nav>
+  </div>
+</header>
+
+<main id="contenu">
+<section class="hero" aria-labelledby="h-hero">
+  <div class="container hero__in">
+    <div class="hero__text">
+      <h1 id="h-hero">{{ p.hero.h1 }}</h1>
+      <p class="lead">{{ p.hero.lead }}</p>
+      <p class="acts">
+        <a class="btn btn-primary" href="{{ p.repo }}">{{ p.hero.primary }}</a>
+        <a class="btn btn-quiet" href="#reprise">{{ p.hero.secondary }}</a>
+      </p>
+    </div>
+    <picture class="shot">
+      <source srcset="/images/depenses-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
+      <img src="/images/depenses-{{ p.lang }}-clair.webp" width="390" height="844" alt="{{ p.hero.alt }}" fetchpriority="high">
+    </picture>
+  </div>
+</section>
+
+<section class="board band" aria-labelledby="h-soldes">
+  <div class="container split">
+    <div class="split__text">
+      <h2 id="h-soldes">{{ p.soldes.h2 }}</h2>
+      <p>{{ p.soldes.p }}</p>
+    </div>
+    <picture class="shot">
+      <source srcset="/images/soldes-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
+      <img src="/images/soldes-{{ p.lang }}-clair.webp" width="390" height="720" alt="{{ p.soldes.alt }}" loading="lazy">
+    </picture>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-cospend">
+  <div class="container narrow">
+    <h2 id="h-cospend">{{ p.cospend.h2 }}</h2>
+    <p>{{ p.cospend.p1 }}</p>
+    <p>{{ p.cospend.p2 }}</p>
+    <p>{{ p.cospend.p3 }}</p>
+    <ul class="links">
+      {%- for l in p.cospend.links %}
+      <li><a href="{{ l.href }}">{{ l.label }}</a></li>
+      {%- endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="band band--rule" id="reprise" aria-labelledby="h-reprise">
+  <div class="container narrow">
+    <h2 id="h-reprise">{{ p.reprise.h2 }}</h2>
+    <p>{{ p.reprise.p }}</p>
+    <figure class="cmd board">
+      <figcaption>{{ p.reprise.codeLabel }}</figcaption>
+      <pre><code>{{ p.reprise.code }}</code></pre>
+    </figure>
+    <p><a class="btn" href="{{ p.readme }}">{{ p.reprise.link }}</a></p>
+  </div>
+</section>
+
+<section class="band band--rule" aria-labelledby="h-quotidien">
+  <div class="container split split--wide">
+    <div class="split__text">
+      <h2 id="h-quotidien">{{ p.quotidien.h2 }}</h2>
+      <ul class="plain">
+        {%- for i in p.quotidien.items %}
+        <li>{{ i }}</li>
+        {%- endfor %}
+      </ul>
+    </div>
+    <div class="duo">
+      <picture class="shot">
+        <source srcset="/images/ajouter-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
+        <img src="/images/ajouter-{{ p.lang }}-clair.webp" width="390" height="800" alt="{{ p.quotidien.altForm }}" loading="lazy">
+      </picture>
+      <picture class="shot">
+        <source srcset="/images/stats-{{ p.lang }}-sombre.webp" media="(prefers-color-scheme: dark)">
+        <img src="/images/stats-{{ p.lang }}-clair.webp" width="390" height="944" alt="{{ p.quotidien.altStats }}" loading="lazy">
+      </picture>
+    </div>
+  </div>
+</section>
+
+<section class="band board" aria-labelledby="h-partage">
+  <div class="container narrow">
+    <h2 id="h-partage">{{ p.partage.h2 }}</h2>
+    <p>{{ p.partage.p }}</p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-limites">
+  <div class="container narrow">
+    <h2 id="h-limites">{{ p.limites.h2 }}</h2>
+    <ul class="plain">
+      {%- for i in p.limites.items %}
+      <li>{{ i }}</li>
+      {%- endfor %}
+    </ul>
+    <p>{{ p.limites.tech }}</p>
+    <p><a class="btn btn-primary" href="{{ p.repo }}">{{ p.limites.cta }}</a></p>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="container foot__in">
+    <p class="wordmark">Ardoise</p>
+    <p>{{ p.footer }}</p>
+    <p><a href="{{ p.repo }}">{{ p.repoLabel }}</a></p>
+  </div>
+</footer>

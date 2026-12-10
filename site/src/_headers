@@ -1,0 +1,17 @@
+# Headers served by Cloudflare Pages (ignored elsewhere).
+# CSP: no inline script or style, no script of its own; the fonts and images are
+# self-hosted. Only the Cloudflare Web Analytics beacon comes from elsewhere
+# (production, once beaconToken is set) and reports to cloudflareinsights.com.
+/*
+  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Captures: no hash in their names, so a replaced one can stay stale for a day.
+/images/*
+  Cache-Control: public, max-age=86400
+/fonts/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400

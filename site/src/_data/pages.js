@@ -1,0 +1,151 @@
+// One object per language; index.njk renders each one, so both pages have the same sections.
+const repo = 'https://github.com/sylvainmetayer/ardoise';
+const links = {
+  cospend: 'https://github.com/julien-nc/cospend-nc',
+  moneybuster: 'https://f-droid.org/packages/net.eneiluj.moneybuster/',
+};
+
+export default [
+  {
+    lang: 'fr',
+    url: '/',
+    altLang: 'en',
+    altUrl: '/en/',
+    altName: 'English',
+    title: 'Ardoise, un partage de dépenses compatible Cospend',
+    description: "Ardoise partage les dépenses d'un foyer, d'un voyage ou d'un événement. Petit serveur auto-hébergé, il répond à l'API de Cospend : MoneyBuster continue de marcher.",
+    skip: 'Aller au contenu',
+    repoLabel: 'Dépôt GitHub',
+    langLabel: 'Langue',
+    repo,
+    readme: `${repo}#reprendre-les-données-de-cospend`,
+    hero: {
+      h1: 'Les comptes du groupe, écrits à la craie',
+      lead: 'Un partage de dépenses auto-hébergé, compatible avec Cospend et MoneyBuster.',
+      primary: 'Voir le dépôt sur GitHub',
+      secondary: 'Reprendre mes données Cospend',
+      alt: "Capture d'Ardoise sur téléphone : le projet Bretagne, un bandeau sombre « On te doit + 408,72 € », puis la liste des dépenses du samedi 1er août au 24 juillet, avec le bouton « Ajouter une dépense ».",
+    },
+    soldes: {
+      h2: "Qui doit combien à qui, d'un coup d'œil",
+      p: "Chaque personne a sa ligne sur l'ardoise : ce qu'elle doit, ce qu'on lui doit. Dessous, le plan de remboursement, et un bouton « C'est fait » qui note le virement.",
+      alt: "Capture de la page Soldes : sur fond d'ardoise sombre, Ana (toi) reçoit 408,72 €, Inès doit 258,38 € et Léo doit 150,33 €. Dessous, « Inès donne 258,38 € à Ana » et « Léo donne 150,33 € à Ana », chacun avec un bouton « C'est fait ».",
+    },
+    cospend: {
+      h2: 'Cospend était très bien. Il lui fallait Nextcloud.',
+      p1: "Cospend, l'application de dépenses partagées de Nextcloud, ne vit pas sans lui. Ardoise est un petit serveur indépendant qui répond à son API, dans sa version 4.3.0.",
+      p2: "MoneyBuster, le client Android de Cospend, continue de marcher : on change seulement l'adresse du serveur.",
+      p3: "Cospend et MoneyBuster sont de Julien Veyssier. Sans eux, Ardoise n'existerait pas.",
+      links: [
+        { href: links.cospend, label: 'Cospend sur GitHub' },
+        { href: links.moneybuster, label: 'MoneyBuster sur F-Droid' },
+      ],
+    },
+    reprise: {
+      h2: 'Reprendre ses projets, soldes à l’appui',
+      p: "On exporte la base de Nextcloud, puis on l'importe. Ardoise compare les soldes de chaque projet à ceux de Cospend. Si un écart apparaît, l'import est annulé.",
+      link: 'Lire la procédure dans le README',
+      codeLabel: "L'import, tel qu'il se lance",
+      code: './ardoise import-cospend -db ardoise.db data',
+    },
+    quotidien: {
+      h2: 'Une saisie rapide, des chiffres lisibles',
+      items: [
+        'Détails repliés, répartitions à la main si besoin.',
+        'Statistiques par personne, catégorie, mois et moyen de paiement.',
+        'Filtres, corbeille, journal des actions, export CSV.',
+        'Dépenses répétées.',
+        'Clair ou sombre, français ou anglais.',
+        "Sans JavaScript, et installable sur l'écran d'accueil.",
+      ],
+      altStats: "Capture de la page Statistiques : 1 201,75 € dépensés sur la période, le détail par personne, puis par catégorie avec des barres : Logement 51 %, Restaurant 16 %, Courses 15 %.",
+      altForm: "Capture du formulaire « Nouvelle dépense » : montant, libellé, payé par Ana, pour Ana, Inès et Léo, et une section « Plus de détails » repliée.",
+    },
+    partage: {
+      h2: 'Un lien par personne, sans compte',
+      p: "Un invité reçoit un lien en lecture ou en saisie, sans créer de compte. Les comptes ont chacun un niveau d'accès. MoneyBuster se connecte avec un mot de passe d'appli. Les notifications ntfy, activées par projet, ne disent ni montant ni libellé.",
+    },
+    limites: {
+      h2: 'Un projet jeune, écrit pour un foyer',
+      items: [
+        "Pas de comptes locaux : un proxy d'authentification doit se tenir devant Ardoise (en-tête Remote-User).",
+        "L'interface web ne connaît que l'euro.",
+        'Pas de fédération Nextcloud.',
+      ],
+      tech: 'Un binaire Go, une base SQLite, une seule dépendance directe. Image Docker ghcr.io/sylvainmetayer/ardoise:main, licence AGPL-3.0.',
+      cta: 'Voir le dépôt sur GitHub',
+    },
+    footer: "Ardoise est un logiciel libre, sous licence AGPL-3.0.",
+  },
+  {
+    lang: 'en',
+    url: '/en/',
+    altLang: 'fr',
+    altUrl: '/',
+    altName: 'Français',
+    title: 'Ardoise, shared expenses that speak Cospend',
+    description: 'Ardoise splits the expenses of a household, a trip or an event. A small self-hosted server that answers the Cospend API, so MoneyBuster keeps working.',
+    skip: 'Skip to content',
+    repoLabel: 'GitHub repository',
+    langLabel: 'Language',
+    repo,
+    readme: `${repo}#reprendre-les-données-de-cospend`,
+    hero: {
+      h1: 'The group’s accounts, written in chalk',
+      lead: 'A self-hosted expense splitter, compatible with Cospend and MoneyBuster.',
+      primary: 'See the repository on GitHub',
+      secondary: 'Move my Cospend data',
+      alt: 'Screenshot of Ardoise on a phone: the Brittany project, a dark banner reading “You are owed 408,72 €”, then the list of expenses from Saturday 1 August back to 24 July, with the “Add an expense” button.',
+    },
+    soldes: {
+      h2: 'Who owes whom, at a glance',
+      p: 'Everyone gets a line on the slate: what they owe, what they are owed. Below it, the repayment plan, and a “Done” button that records the transfer.',
+      alt: 'Screenshot of the Balances page: on a dark slate, Ana (you) is owed 408,72 €, Inès owes 258,38 € and Léo owes 150,33 €. Below, “Inès gives 258,38 € to Ana” and “Léo gives 150,33 € to Ana”, each with a “Done” button.',
+    },
+    cospend: {
+      h2: 'Cospend was great. It needed Nextcloud.',
+      p1: 'Cospend, the shared-expenses app of Nextcloud, cannot live without it. Ardoise is a small independent server that answers its API, version 4.3.0.',
+      p2: 'MoneyBuster, the Android client of Cospend, keeps working: you only change the server address.',
+      p3: 'Cospend and MoneyBuster are by Julien Veyssier. Without them, Ardoise would not exist.',
+      links: [
+        { href: links.cospend, label: 'Cospend on GitHub' },
+        { href: links.moneybuster, label: 'MoneyBuster on F-Droid' },
+      ],
+    },
+    reprise: {
+      h2: 'Bring your projects over, balances checked',
+      p: 'You export the Nextcloud database, then import it. Ardoise compares the balance of every project with Cospend’s. If any gap shows up, the import is cancelled.',
+      link: 'Read the procedure in the README (in French)',
+      codeLabel: 'The import, as you run it',
+      code: './ardoise import-cospend -db ardoise.db data',
+    },
+    quotidien: {
+      h2: 'Quick to enter, easy to read',
+      items: [
+        'Details folded away, manual splits when needed.',
+        'Statistics by person, category, month and payment method.',
+        'Filters, trash, action log, CSV export.',
+        'Repeating expenses.',
+        'Light or dark, French or English.',
+        'Works without JavaScript, installs to the home screen.',
+      ],
+      altStats: 'Screenshot of the Statistics page: 1 201,75 € spent over the period, the breakdown by person, then by category with bars: Logement 51%, Restaurant 16%, Courses 15%.',
+      altForm: 'Screenshot of the “New expense” form: amount, label, paid by Ana, for Ana, Inès and Léo, and a folded “More details” section.',
+    },
+    partage: {
+      h2: 'One link per person, no account',
+      p: 'A guest gets a read-only or entry link, with no account to create. Accounts each have an access level. MoneyBuster signs in with an app password. ntfy notifications, switched on per project, carry no amount and no label.',
+    },
+    limites: {
+      h2: 'A young project, written for one household',
+      items: [
+        'No local accounts: an authentication proxy must sit in front of Ardoise (Remote-User header).',
+        'The web interface only knows the euro.',
+        'No Nextcloud federation.',
+      ],
+      tech: 'One Go binary, one SQLite database, a single direct dependency. Docker image ghcr.io/sylvainmetayer/ardoise:main, AGPL-3.0 licence.',
+      cta: 'See the repository on GitHub',
+    },
+    footer: 'Ardoise is free software, licensed under AGPL-3.0.',
+  },
+];

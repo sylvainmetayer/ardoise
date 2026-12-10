@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{ p.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ p.title }}</title>
+<meta name="description" content="{{ p.description }}">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="{{ site.url }}{{ p.url }}">
+<link rel="alternate" hreflang="{{ p.lang }}" href="{{ site.url }}{{ p.url }}">
+<link rel="alternate" hreflang="{{ p.altLang }}" href="{{ site.url }}{{ p.altUrl }}">
+<link rel="alternate" hreflang="x-default" href="{{ site.url }}/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ p.title }}">
+<meta property="og:description" content="{{ p.description }}">
+<meta property="og:url" content="{{ site.url }}{{ p.url }}">
+<meta property="og:locale" content="{{ 'fr_FR' if p.lang == 'fr' else 'en_GB' }}">
+<link rel="preload" href="/fonts/rethinksans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<a class="skip" href="#contenu">{{ p.skip }}</a>
+{{ content | safe }}
+{% if build.analytics and site.beaconToken %}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ site.beaconToken }}"}'></script>{% endif %}
+</body>
+</html>
