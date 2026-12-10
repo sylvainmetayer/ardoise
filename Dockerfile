@@ -1,6 +1,6 @@
 # Un binaire statique (SQLite en Go pur, pas de cgo) dans une image sans shell.
 # Renovate épingle et met à jour les digests.
-FROM golang:1.27.4 AS build
+FROM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
