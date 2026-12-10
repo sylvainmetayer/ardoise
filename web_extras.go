@@ -50,14 +50,23 @@ func (s *server) record(p *Project, actor, action, what string, notify bool) {
 }
 
 func (s *server) notify(p *Project, actor, action string) {
-	if s.ntfyURL == "" || actions[action][1] == "" {
-		return
+	if actions[action][1] != "" {
+		s.push(p, fmt.Sprintf(actions[action][1], actor, p.Name))
 	}
-	if on, err := s.st.ProjectNtfy(p.ID); err != nil || !on {
+}
+
+// ntfyOn : le serveur a un sujet ntfy et le projet a demandé les notifications.
+func (s *server) ntfyOn(p *Project) bool {
+	on, err := s.st.ProjectNtfy(p.ID)
+	return s.ntfyURL != "" && err == nil && on
+}
+
+func (s *server) push(p *Project, text string) {
+	if !s.ntfyOn(p) {
 		return
 	}
 	// shortcut: notifications en français seulement, le sujet ntfy est commun à tout le foyer.
-	text, click := fmt.Sprintf(actions[action][1], actor, p.Name), s.publicURL+"/p/"+url.PathEscape(p.ID)
+	click := s.publicURL + "/p/" + url.PathEscape(p.ID)
 	go func() {
 		req, err := http.NewRequest("POST", s.ntfyURL, strings.NewReader(text))
 		if err != nil {
@@ -83,6 +92,49 @@ func (s *server) notify(p *Project, actor, action string) {
 	}()
 }
 
+// checkBudget prévient, une fois par seuil (80 et 100 %) et par mois, quand la dépense b fait franchir
+// le plafond mensuel de sa catégorie. Une panne ici ne fait pas échouer l'action déjà enregistrée.
+func (s *server) checkBudget(p *Project, b Bill) {
+	now := time.Unix(s.now(), 0)
+	if t := time.Unix(b.Timestamp, 0); b.Deleted != 0 || t.Year() != now.Year() || t.Month() != now.Month() || !s.ntfyOn(p) {
+		return
+	}
+	caps, err := s.st.Budgets(p.ID)
+	limit, ok := caps[b.CategoryID]
+	if err != nil || !ok {
+		return
+	}
+	zero := int64(0)
+	bills, err := s.st.Bills(p.ID, BillFilter{Deleted: &zero, CategoryID: &b.CategoryID})
+	if err != nil {
+		log.Printf("budget : %v", err)
+		return
+	}
+	spent, level := evolution(bills, now)[11].byCat[b.CategoryID], 0
+	switch {
+	case spent < cent:
+	case spent+cent >= limit:
+		level = 100
+	case spent+cent >= limit*0.8:
+		level = 80
+	}
+	if level == 0 {
+		return
+	}
+	if fresh, err := s.st.MarkBudget(p.ID, b.CategoryID, now.Format("2006-01"), level); err != nil || !fresh {
+		return
+	}
+	cats, err := s.st.Labels(p.ID, "categories", "a")
+	if err != nil {
+		return
+	}
+	for _, l := range cats {
+		if l.ID == b.CategoryID && l.Name != nil {
+			s.push(p, fmt.Sprintf("Catégorie « %s » : %d %% du plafond du mois atteint (%s sur %s) dans %s", *l.Name, level, money(spent), money(limit), p.Name))
+		}
+	}
+}
+
 // recordAPI journalise une action venue de l'API Cospend (MoneyBuster).
 func (s *server) recordAPI(c pctx, action string, b Bill) {
 	p, err := s.st.Project(c.pid)
@@ -94,6 +146,9 @@ func (s *server) recordAPI(c pctx, action string, b Bill) {
 		actor = "invité"
 	}
 	s.record(&p, actor, action, billLine(b), true)
+	if action == "add" || action == "edit" {
+		s.checkBudget(&p, b)
+	}
 }
 
 func (s *server) webSetLang(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -292,6 +347,110 @@ func statRows(totals map[string]float64, order []string) []statRow {
 	return rows
 }
 
+// monthRow : les dépenses d'un mois civil. byCat est indexé par identifiant de catégorie.
+type monthRow struct {
+	Label string
+	Total float64
+	Pct   int // largeur de la barre sur 100, par rapport au mois le plus dépensé
+	Cats  []statRow
+	byCat map[int64]float64
+}
+
+// evolution range les dépenses des 12 derniers mois civils (le mois de now compris, le dernier de la liste),
+// en laissant de côté les remboursements comme le reste de la page. Un mois sans dépense a un total nul.
+func evolution(bills []Bill, now time.Time) []monthRow {
+	first := time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, time.Local)
+	rows := make([]monthRow, 12)
+	for i := range rows {
+		rows[i] = monthRow{Label: first.AddDate(0, i, 0).Format("01/2006"), byCat: map[int64]float64{}}
+	}
+	for _, b := range bills {
+		t := time.Unix(b.Timestamp, 0)
+		i := (t.Year()-first.Year())*12 + int(t.Month()-first.Month())
+		if i < 0 || i > 11 || b.CategoryID == categoryReimburse {
+			continue
+		}
+		rows[i].Total += b.Amount
+		rows[i].byCat[b.CategoryID] += b.Amount
+	}
+	var top float64
+	for _, r := range rows {
+		top = max(top, r.Total)
+	}
+	for i := range rows {
+		if top > 0 && rows[i].Total > 0 {
+			rows[i].Pct = int(rows[i].Total/top*100 + 0.5)
+		}
+	}
+	return rows
+}
+
+// budgetStat : le plafond d'une catégorie et ce qui en est dépensé ce mois-ci.
+type budgetStat struct {
+	Label      string
+	Spent, Cap float64
+	Pct        int // borné à 100
+	Over       bool
+	Note       string
+}
+
+type budgetRow struct {
+	ID                 int64
+	Name, Value, Error string
+}
+
+func (s *server) budgetRows(pid string) ([]budgetRow, error) {
+	cats, err := s.st.Labels(pid, "categories", "a")
+	if err != nil {
+		return nil, err
+	}
+	caps, err := s.st.Budgets(pid)
+	if err != nil {
+		return nil, err
+	}
+	var rows []budgetRow
+	for _, l := range cats {
+		if l.Name == nil {
+			continue
+		}
+		r := budgetRow{ID: l.ID, Name: *l.Name}
+		if a, ok := caps[l.ID]; ok {
+			r.Value = strconv.FormatFloat(a, 'f', -1, 64)
+		}
+		rows = append(rows, r)
+	}
+	return rows, nil
+}
+
+func (s *server) webSetBudgets(w http.ResponseWriter, r *http.Request, c wctx) error {
+	rows, err := s.budgetRows(c.page.P.ID)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	caps, bad := map[int64]float64{}, false
+	for i := range rows {
+		ids = append(ids, rows[i].ID)
+		rows[i].Value = strings.TrimSpace(r.PostFormValue("budget-" + strconv.FormatInt(rows[i].ID, 10)))
+		if rows[i].Value == "" {
+			continue
+		}
+		if a, ok := parseAmount(rows[i].Value); ok && a >= 0 {
+			caps[rows[i].ID] = a
+		} else {
+			rows[i].Error, bad = c.page.T("Écris un montant en euros, zéro ou plus, ou laisse vide."), true
+		}
+	}
+	if bad {
+		c.budgets = rows
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Les plafonds ne sont pas enregistrés : corrige les champs signalés."))
+	}
+	if err := s.st.SetBudgets(c.page.P.ID, ids, caps); err != nil {
+		return err
+	}
+	return done(w, r, c.page.Base+"/reglages", "budgets")
+}
+
 func byAmount(totals map[string]float64) []string {
 	keys := make([]string, 0, len(totals))
 	for k := range totals {
@@ -405,9 +564,64 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Total                float64
 		Members              []memberStat
 		ByCat, ByPM, ByMonth []statRow
+		Evolution            []monthRow
+		Budgets              []budgetStat
 	}{page: c.page, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
 		ByPM: statRows(byPM, byAmount(byPM)), ByMonth: statRows(byMonth, months)}
 	data.Title, data.Tab = c.page.T("Statistiques"), "stats"
+	// Les 12 derniers mois ne dépendent pas de la période choisie plus haut. Le tableau reste caché tant qu'il n'y a rien.
+	evol := evolution(bills, now)
+	for i := range evol {
+		if evol[i].Total != 0 {
+			data.Evolution = evol
+		}
+		var names []string
+		byName := map[string]float64{}
+		for id, v := range evol[i].byCat {
+			n := labels["categories"][id]
+			if n == "" {
+				n = none
+			}
+			byName[n] += v
+		}
+		for n := range byName {
+			names = append(names, n)
+		}
+		sort.Slice(names, func(a, b int) bool {
+			return byName[names[a]] > byName[names[b]] || (byName[names[a]] == byName[names[b]] && names[a] < names[b])
+		})
+		for _, n := range names {
+			evol[i].Cats = append(evol[i].Cats, statRow{Label: n, Amount: byName[n]})
+		}
+	}
+	caps, err := s.st.Budgets(pid)
+	if err != nil {
+		return err
+	}
+	cats, err := s.st.Labels(pid, "categories", "a")
+	if err != nil {
+		return err
+	}
+	for _, l := range cats {
+		limit, ok := caps[l.ID]
+		if !ok || l.Name == nil {
+			continue
+		}
+		spent := evol[11].byCat[l.ID]
+		bs := budgetStat{Label: *l.Name, Spent: spent, Cap: limit}
+		switch {
+		case spent >= cent && limit < cent: // plafond à zéro : la moindre dépense le dépasse
+			bs.Pct = 100
+		case limit >= cent:
+			bs.Pct = int(min(spent/limit*100, 100))
+		}
+		if bs.Over = spent-limit >= cent; bs.Over {
+			bs.Note = c.page.Tf("Plafond dépassé de %s", money(spent-limit))
+		} else {
+			bs.Note = c.page.Tf("%d %% du plafond", bs.Pct)
+		}
+		data.Budgets = append(data.Budgets, bs)
+	}
 	if period == "dates" {
 		data.From, data.To = q.Get("du"), q.Get("au")
 	}

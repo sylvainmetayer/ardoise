@@ -130,7 +130,7 @@ var notices = map[string]string{
 	"created": "Projet créé.", "added": "Dépense enregistrée.", "edited": "Dépense modifiée.", "trashed": "Dépense mise à la corbeille.",
 	"settled": "Remboursement noté.", "member-added": "Personne ajoutée.", "member-saved": "Personne enregistrée.",
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
-	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.",
+	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
 	"restored": "Dépense restaurée.", "purged": "Dépense supprimée pour de bon.", "emptied": "Corbeille vidée.",
 	"password-removed": "Mot de passe d’appli retiré.",
 }
@@ -145,6 +145,7 @@ type wctx struct {
 	actor   string // qui agit, tel que le journal l'écrit
 	page    page
 	members []Member
+	budgets []budgetRow // formulaire des plafonds renvoyé avec ses erreurs ; nil : relu de la base
 }
 
 type whandler func(w http.ResponseWriter, r *http.Request, c wctx) error
@@ -373,6 +374,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	post("/p/{pid}/liens", levelAdmin, s.webNewLink)
 	post("/p/{pid}/liens/{sid}/supprimer", levelAdmin, s.webDeleteLink)
 	post("/p/{pid}/ntfy", levelAdmin, s.webSetNtfy)
+	post("/p/{pid}/budgets", levelAdmin, s.webSetBudgets)
 	get("/p/{pid}/liens/{sid}/qr.png", levelAdmin, s.webLinkQR)
 	get("/index.php/login/flow", 0, s.webLoginFlow)
 	post("/index.php/login/flow", 0, s.webLoginFlowDone)
@@ -1083,6 +1085,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			action = "edit"
 		}
 		s.record(c.page.P, c.actor, action, billLine(nb), true)
+		s.checkBudget(c.page.P, nb)
 		return nil
 	}
 	// shortcut: les répartitions « montants » et « perso » créent plusieurs dépenses simples, comme le web de
@@ -1148,6 +1151,7 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		Ntfy      bool
 		NtfyReady bool
 		Levels    []option
+		Budgets   []budgetRow
 	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != ""}
 	data.Title, data.Tab = c.page.T("Réglages")+", "+c.page.P.Name, "reglages"
 	pid := c.page.P.ID
@@ -1180,6 +1184,11 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		for _, u := range users {
 			if !shared[u] {
 				data.Users = append(data.Users, u)
+			}
+		}
+		if data.Budgets = c.budgets; data.Budgets == nil {
+			if data.Budgets, err = s.budgetRows(pid); err != nil {
+				return err
 			}
 		}
 		links, err := s.st.Links(pid)
