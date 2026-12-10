@@ -15,6 +15,7 @@ const STATIC = "ardoise-static-" + VERSION;
 const PAGES = "ardoise-pages";
 const USER_KEY = "/_ardoise/user"; // fausse adresse : la personne dont les pages sont gardées
 const SHELL = "/hors-ligne";
+const KEPT = ["Content-Security-Policy", "Referrer-Policy", "X-Content-Type-Options"];
 
 // Fonctions pures, sans accès au réseau ni au cache.
 
@@ -88,7 +89,7 @@ async function pageNetworkFirst(event, req, url, key) {
   try {
     res = await fetch(req);
   } catch (err) {
-    return fromCache(key) || Response.error();
+    return (await fromCache(key)) || Response.error();
   }
   // Une redirection (opaqueredirect pour une navigation) repart telle quelle : c'est le chemin vers la connexion.
   if (url.pathname !== "/" && res.status === 200 && res.type === "basic" && !res.redirected) {
@@ -117,7 +118,10 @@ async function fromCache(key) {
   const html = await hit.text();
   const savedAt = hit.headers.get("X-Ardoise-Saved");
   const page = shell || key === SHELL ? html : markCached(html, savedAt);
-  return new Response(page, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  // La copie garde les en-têtes de sécurité de la page d'origine (CSP, interdiction d'encadrement).
+  const headers = { "Content-Type": "text/html; charset=utf-8" };
+  KEPT.forEach((h) => { if (hit.headers.get(h)) headers[h] = hit.headers.get(h); });
+  return new Response(page, { headers });
 }
 
 // remember garde la page, après avoir jeté toutes les copies si la personne a changé.
@@ -131,7 +135,9 @@ async function remember(key, res) {
     for (const k of await cache.keys()) await cache.delete(k);
   }
   await cache.put(USER_KEY, new Response(user));
-  await cache.put(key, new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "X-Ardoise-Saved": String(Date.now()) } }));
+  const headers = { "Content-Type": "text/html; charset=utf-8", "X-Ardoise-Saved": String(Date.now()) };
+  KEPT.forEach((h) => { if (res.headers.get(h)) headers[h] = res.headers.get(h); });
+  await cache.put(key, new Response(html, { headers }));
   return true;
 }
 

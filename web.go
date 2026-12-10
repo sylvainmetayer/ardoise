@@ -1008,10 +1008,15 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return nil
 	}
 	pid, form, now := c.page.P.ID, r.PostForm, s.now()
+	// La file d'un appareil dit qui a saisi la dépense : elle ne part jamais sous la session d'une autre personne.
+	if as := form.Get("as"); as != "" && as != c.uid {
+		s.errorPage(w, c.page, http.StatusConflict, "Autre personne", "Cette dépense a été saisie par une autre personne sur cet appareil : elle n’a pas été enregistrée.")
+		return nil
+	}
 	idem := ""
 	if old == nil && validIdem(form.Get("idem")) {
-		idem = form.Get("idem")
-		f.Idem, f.Posted = idem, true
+		f.Idem, f.Posted = form.Get("idem"), true
+		idem = idemKey(pid, c.uid, form)
 		// Réponse perdue en route : la dépense existe déjà, on répond comme à la première fois.
 		if seen, err := s.st.IdemSeen(idem); err != nil {
 			return err
@@ -1156,12 +1161,14 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			b.PaymentMode = *m.OldID
 		}
 	}
+	wrote := false
 	save := func(amount float64, owers []int64, suffix string) error {
 		nb := b
 		nb.Amount, nb.What = amount, b.What+suffix
 		if err := s.st.SaveBill(&nb, owers); err != nil {
 			return err
 		}
+		wrote = true
 		action := "add"
 		if old != nil {
 			action = "edit"
@@ -1186,8 +1193,10 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		err = save(rest, owers, "")
 	}
 	if err != nil {
-		if idem != "" {
-			s.st.IdemRelease(idem) // la personne (ou la file) pourra réessayer
+		if idem != "" && !wrote {
+			// Rien d'écrit : la personne (ou la file) pourra réessayer. Une répartition en plusieurs dépenses
+			// interrompue au milieu garde sa clé : la rejouer doublerait les premières.
+			s.st.IdemRelease(idem)
 		}
 		return err
 	}

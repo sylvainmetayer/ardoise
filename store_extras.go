@@ -173,8 +173,13 @@ func (s *Store) MoveBill(fromProject string, id int64, nb *Bill, owers []int64) 
 	if err := saveBill(tx, nb, owers); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM bills WHERE project_id=? AND id=?`, fromProject, id); err != nil {
+	// Deux demandes en même temps (double appui) : la seconde ne trouve plus la dépense et tout est annulé.
+	res, err := tx.Exec(`DELETE FROM bills WHERE project_id=? AND id=? AND deleted=0`, fromProject, id)
+	if err != nil {
 		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return errNotFound
 	}
 	if _, err := tx.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, nb.LastChanged, fromProject); err != nil {
 		return err

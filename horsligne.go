@@ -10,8 +10,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"net/http"
+	"net/url"
+	"slices"
 	"sort"
+	"strings"
+	"sync"
 )
 
 //go:embed sw.js
@@ -37,9 +42,25 @@ func validIdem(s string) bool {
 	return true
 }
 
+// idemKey : la clé réellement réservée. Elle lie l'identifiant du formulaire au projet, à la personne et au contenu
+// saisi : un formulaire restauré par le navigateur (retour arrière, onglet dupliqué) puis modifié est une autre
+// dépense, pas un rejeu. « as » n'entre pas dans le calcul : seul l'envoi par la file le porte.
+func idemKey(pid, uid string, form url.Values) string {
+	h := sha256.New()
+	h.Write([]byte(pid + "\x00" + uid + "\x00"))
+	for _, k := range slices.Sorted(maps.Keys(form)) {
+		if k != "as" {
+			h.Write([]byte(k + "\x00" + strings.Join(form[k], "\x00") + "\x00"))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:40]
+}
+
 // swScript : le service worker, précédé de la version de l'appli (une empreinte de static/ et de sw.js) et de la
 // liste des fichiers statiques à garder. Un changement de l'un ou l'autre change le nom du cache : l'ancien est jeté.
-func swScript() ([]byte, error) {
+var swScript = sync.OnceValues(buildSW) // static/ est embarqué : le résultat ne change pas
+
+func buildSW() ([]byte, error) {
 	var files []string
 	err := fs.WalkDir(staticFS, "static", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {

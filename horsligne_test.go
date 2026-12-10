@@ -30,7 +30,7 @@ func TestServiceWorkerServed(t *testing.T) {
 	old := swSource
 	defer func() { swSource = old }()
 	swSource += "\n// autre version\n"
-	other, err := swScript()
+	other, err := buildSW()
 	if err != nil || strings.SplitN(string(other), "\n", 2)[0] == strings.SplitN(body, "\n", 2)[0] {
 		t.Errorf("la version ne suit pas le contenu : %v", err)
 	}
@@ -136,9 +136,16 @@ func TestIdempotentSave(t *testing.T) {
 			t.Fatalf("saisie rejouée : %q, %d dépenses", loc, count())
 		}
 	}
-	// Même rejouée avec des champs devenus invalides, la dépense déjà créée l'emporte.
-	if loc := alice.post(base+"/ajouter", bad); loc != base+"?ok=added" || count() != 1 {
-		t.Errorf("rejeu d'un identifiant connu : %q", loc)
+	// La file ajoute « as » : la même saisie reste un rejeu, mais elle est refusée sous la session d'une autre personne.
+	as := form(key)
+	as.Set("as", "alice")
+	if loc := alice.post(base+"/ajouter", as); loc != base+"?ok=added" || count() != 1 {
+		t.Errorf("rejeu par la file : %q, %d dépenses", loc, count())
+	}
+	as.Set("as", "bob")
+	as.Set("what", "Autre")
+	if rec := alice.do("POST", base+"/ajouter", as); rec.Code != 409 || count() != 1 {
+		t.Errorf("saisie d'une autre personne : code %d, %d dépenses", rec.Code, count())
 	}
 	// Un autre identifiant crée une autre dépense ; un identifiant illisible n'empêche rien (ni ne protège).
 	alice.post(base+"/ajouter", form("fedcba9876543210-9999"))
@@ -146,6 +153,12 @@ func TestIdempotentSave(t *testing.T) {
 	alice.post(base+"/ajouter", form("pas un identifiant!"))
 	if count() != 4 {
 		t.Errorf("%d dépenses, attendu 4", count())
+	}
+	// Formulaire restauré par le navigateur (même identifiant) puis modifié : c'est une autre dépense, elle est créée.
+	restored := form(key)
+	restored.Set("what", "Pain")
+	if loc := alice.post(base+"/ajouter", restored); loc != base+"?ok=added" || count() != 5 {
+		t.Errorf("formulaire restauré et modifié : %q, %d dépenses, attendu 5", loc, count())
 	}
 	// Une réservation ne survit pas à une panne d'enregistrement : la personne peut réessayer.
 	if _, err := srv.st.IdemClaim("aaaaaaaaaaaaaaaa", "maison", 5000); err != nil {

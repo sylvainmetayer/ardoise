@@ -21,6 +21,8 @@
     if (r.type !== "basic") return "expired";
     if (r.redirected) return r.path === basePath ? "sent" : "expired";
     if (r.status === 401) return "expired";
+    if (r.status === 409) return "foreign"; // saisie par une autre personne que la session : on s'arrête, elle reste
+    if (r.status === 408 || r.status === 425 || r.status === 429) return "server"; // refus passager du proxy
     if (r.status >= 500) return "server";
     if (r.status >= 400) return "invalid";
     return "expired"; // 2xx sans redirection : le formulaire répond toujours par une redirection, c'est une autre page
@@ -125,7 +127,9 @@
   // send rejoue une dépense vers le POST du formulaire, avec la session du navigateur. Rend { outcome, url }.
   function send(item) {
     var base = new URL(item.base, location.origin).pathname;
-    return fetch(item.action, { method: "POST", body: new URLSearchParams(item.fields), credentials: "same-origin" }).then(function (res) {
+    var body = new URLSearchParams(item.fields);
+    body.append("as", item.user); // le serveur refuse l'envoi si la session est celle de quelqu'un d'autre
+    return fetch(item.action, { method: "POST", body: body, credentials: "same-origin" }).then(function (res) {
       var r = { type: res.type, redirected: res.redirected, status: res.status, path: res.type === "basic" && res.redirected ? new URL(res.url).pathname : "" };
       return { outcome: classify(r, base, ""), url: res.url };
     }, function () {
@@ -278,12 +282,17 @@
         id: idem.value, user: me, action: action, base: action.replace(/\/ajouter$/, ""), savedAt: Date.now(), status: "pending",
         fields: Array.from(new FormData(form), function (f) { return [f[0], String(f[1])]; }),
       };
-      (navigator.onLine ? send(item) : Promise.resolve({ outcome: "network" })).then(function (o) {
-        if (o.outcome === "sent") { queue.del(item.id).catch(function () {}); location.assign(o.url); return; }
+      // D'abord dans la file, ensuite l'envoi : une page fermée ou gelée en plein envoi ne perd rien, et le
+      // serveur ignore une dépense reçue deux fois.
+      queue.put(item).then(function () {
+        return navigator.onLine ? send(item) : { outcome: "network" };
+      }, function () { form.submit(); return null; }).then(function (o) {
+        if (!o) return;
+        if (o.outcome === "sent") return queue.del(item.id).catch(function () {}).then(function () { location.assign(o.url); });
         // Refus ou panne du serveur : on renvoie le formulaire tel quel, le serveur montre lui-même ce qui ne va pas.
-        if (o.outcome === "invalid" || o.outcome === "server") { form.submit(); return; }
-        // Pas de réseau, ou session expirée : la dépense reste sur l'appareil.
-        return queue.put(item).then(function () {
+        if (o.outcome === "invalid" || o.outcome === "server") return queue.del(item.id).catch(function () {}).then(function () { form.submit(); });
+        // Pas de réseau, session expirée ou session d'une autre personne : la dépense reste sur l'appareil.
+        return Promise.resolve().then(function () {
           form.reset();
           idem.value = uuid();
           if (date) date.value = date.defaultValue = today();
@@ -291,13 +300,23 @@
           say("hl-saved", t("saved"));
           document.getElementById("hl-saved").scrollIntoView({ block: "center" });
           return render();
-        }, function () { form.submit(); }).then(function () { busy = false; });
+        }).then(function () { busy = false; });
       }).catch(function () { busy = false; form.submit(); });
     });
+    // Retour arrière : le navigateur ressort la page telle qu'elle était, avec un identifiant déjà servi.
+    window.addEventListener("pageshow", function (ev) { if (ev.persisted) { idem.value = uuid(); busy = false; } });
   }
 
   // ---- Démarrage --------------------------------------------------------------------------------------------------
 
+  // Une autre personne sur cet appareil : ses pages gardées sont jetées avant qu'on puisse les lui servir hors ligne.
+  // Seule une page venue du réseau fait foi (une copie porte l'identité de celle qui l'a lue).
+  try {
+    if (!document.querySelector('meta[name="ardoise-cached"]') && localStorage.getItem("ardoise-user") !== me) {
+      if (window.caches) caches.delete("ardoise-pages");
+      localStorage.setItem("ardoise-user", me);
+    }
+  } catch (err) { /* stockage refusé : le worker fait le même contrôle sur les pages qu'il garde */ }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
   if (!window.indexedDB) return;
   var form = document.querySelector("form[data-queue]");
