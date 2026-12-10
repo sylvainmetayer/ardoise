@@ -218,7 +218,7 @@ func validateProject(f *projectFile) *importErr {
 	for i, b := range f.Budgets {
 		if !labelIDs["categories"][b.CategoryID] || b.CategoryID <= 0 || b.CategoryID == categoryReimburse || capped[b.CategoryID] ||
 			math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) || b.Amount < 0 || b.Amount >= 1e9 {
-			return nil, bad(inv, fmt.Sprintf("budgets[%d]", i))
+			return bad(inv, fmt.Sprintf("budgets[%d]", i))
 		}
 		capped[b.CategoryID] = true
 	}
