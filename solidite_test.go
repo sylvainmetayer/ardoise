@@ -219,26 +219,27 @@ func TestProjectImportRefusals(t *testing.T) {
 	good := `{"format":"ardoise-project","version":1,"project":{"name":"X"},"members":[{"id":1,"name":"A","weight":1,"activated":true}],` +
 		`"categories":[],"payment_modes":[],"bills":[{"id":1,"what":"w","amount":1,"timestamp":1,"payer_id":1,"owers":[1],"category_id":0,"payment_mode_id":0}]}`
 	cases := map[string]string{
-		"pas du json":       `nope`,
-		"autre format":      strings.Replace(good, "ardoise-project", "autre", 1),
-		"autre version":     strings.Replace(good, `"version":1`, `"version":2`, 1),
-		"payeur inconnu":    strings.Replace(good, `"payer_id":1`, `"payer_id":9`, 1),
-		"bénéficiaire":      strings.Replace(good, `"owers":[1]`, `"owers":[1,9]`, 1),
-		"catégorie":         strings.Replace(good, `"category_id":0`, `"category_id":5`, 1),
-		"montant infini":    strings.Replace(good, `"amount":1`, `"amount":1e999`, 1),
-		"montant énorme":    strings.Replace(good, `"amount":1`, `"amount":1e12`, 1),
-		"champ inconnu":     strings.Replace(good, `"bills"`, `"shares":[],"bills"`, 1),
-		"données en trop":   good + good,
-		"nom vide":          strings.Replace(good, `"name":"X"`, `"name":" "`, 1),
-		"libellé trop long": strings.Replace(good, `"what":"w"`, `"what":"`+strings.Repeat("a", 300)+`"`, 1),
-		"répétition":        strings.Replace(good, `"category_id":0`, `"category_id":0,"repeat":"zz"`, 1),
+		"pas du json":            `nope`,
+		"autre format":           strings.Replace(good, "ardoise-project", "autre", 1),
+		"autre version":          strings.Replace(good, `"version":1`, `"version":2`, 1),
+		"payeur inconnu":         strings.Replace(good, `"payer_id":1`, `"payer_id":9`, 1),
+		"bénéficiaire":           strings.Replace(good, `"owers":[1]`, `"owers":[1,9]`, 1),
+		"bénéficiaire en double": strings.Replace(good, `"owers":[1]`, `"owers":[1,1]`, 1),
+		"montant infini":         strings.Replace(good, `"amount":1`, `"amount":1e999`, 1),
+		"montant énorme":         strings.Replace(good, `"amount":1`, `"amount":1e12`, 1),
+		"champ inconnu":          strings.Replace(good, `"bills"`, `"shares":[],"bills"`, 1),
+		"données en trop":        good + good,
+		"nom vide":               strings.Replace(good, `"name":"X"`, `"name":" "`, 1),
+		"libellé trop long":      strings.Replace(good, `"what":"w"`, `"what":"`+strings.Repeat("a", 300)+`"`, 1),
+		"répétition":             strings.Replace(good, `"category_id":0`, `"category_id":0,"repeat":"zz"`, 1),
 	}
 	for name, body := range cases {
 		if rec := alice.upload([]byte(body)); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s : code %d", name, rec.Code)
 		}
 	}
-	if rec := alice.upload([]byte(good)); rec.Code != http.StatusSeeOther {
+	// Une catégorie inconnue (MoneyBuster en enregistre sans vérifier) n'empêche pas de réimporter son propre export.
+	if rec := alice.upload([]byte(strings.Replace(good, `"category_id":0`, `"category_id":5`, 1))); rec.Code != http.StatusSeeOther {
 		t.Fatalf("fichier valide : %d %s", rec.Code, rec.Body)
 	}
 	// Trop gros : refusé, rien de créé en plus.

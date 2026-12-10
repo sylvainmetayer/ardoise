@@ -61,12 +61,12 @@
   {{if .Can 2}}<div class="actions"><button class="btn btn-primary btn-wide" type="submit">{{.T "Enregistrer"}}</button></div>{{end}}
   </fieldset>
 </form>
-{{if and .Bill (.Can 2) (not .P.DeletionDisabled)}}
+{{if and .Bill (.Can 2)}}
 <div class="inline">
   <a class="btn" href="{{.Base}}/ajouter?de={{.Bill.ID}}">{{.T "Dupliquer"}}</a>
-  <form method="post" action="{{.Base}}/d/{{.Bill.ID}}/supprimer">
+  {{if not .P.DeletionDisabled}}<form method="post" action="{{.Base}}/d/{{.Bill.ID}}/supprimer">
     <button class="btn" type="submit">{{.T "Mettre à la corbeille"}}</button>
-  </form>
+  </form>{{end}}
 </div>
 {{end}}
 {{template "foot" .}}

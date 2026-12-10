@@ -105,13 +105,13 @@ func (s *server) checkBudget(p *Project, b Bill) {
 	if err != nil || !ok {
 		return
 	}
-	zero := int64(0)
-	bills, err := s.st.Bills(p.ID, BillFilter{Deleted: &zero, CategoryID: &b.CategoryID})
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	spent, err := s.st.Spent(p.ID, b.CategoryID, start.Unix(), start.AddDate(0, 1, 0).Unix())
 	if err != nil {
 		log.Printf("budget : %v", err)
 		return
 	}
-	spent, level := evolution(bills, now)[11].byCat[b.CategoryID], 0
+	level := 0
 	switch {
 	case spent < cent:
 	case spent+cent >= limit:
@@ -255,6 +255,7 @@ func (s *server) webRestoreBill(w http.ResponseWriter, r *http.Request, c wctx) 
 		return err
 	}
 	s.record(c.page.P, c.actor, "restore", billLine(*b), true)
+	s.checkBudget(c.page.P, *b) // une dépense restaurée recompte dans le mois
 	return done(w, r, c.page.Base+"/corbeille", "restored")
 }
 

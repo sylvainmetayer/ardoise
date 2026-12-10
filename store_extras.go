@@ -79,6 +79,14 @@ func (s *Store) SetProjectNtfy(projectID string, on bool) error {
 	return err
 }
 
+// Spent rend le total des dépenses d'une catégorie entre deux instants, corbeille exclue.
+func (s *Store) Spent(projectID string, categoryID, from, to int64) (float64, error) {
+	var v float64
+	err := s.db.QueryRow(`SELECT COALESCE(SUM(amount),0) FROM bills WHERE project_id=? AND category_id=? AND deleted=0 AND timestamp>=? AND timestamp<?`,
+		projectID, categoryID, from, to).Scan(&v)
+	return v, err
+}
+
 // Budgets rend le plafond mensuel de chaque catégorie qui en a un.
 func (s *Store) Budgets(projectID string) (map[int64]float64, error) {
 	rows, err := s.db.Query(`SELECT category_id, amount FROM budgets WHERE project_id=?`, projectID)

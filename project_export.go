@@ -28,6 +28,7 @@ const (
 	maxImportMembers = 200
 	maxImportLabels  = 200
 	maxImportBills   = 20000
+	maxImportOwers   = 200000
 	maxText          = 200  // noms, libellés, devise
 	maxComment       = 5000 // commentaire de dépense
 )
@@ -189,6 +190,7 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 			labelIDs[table][l.ID] = true
 		}
 	}
+	owers := 0
 	for i, b := range f.Bills {
 		where := fmt.Sprintf("bills[%d]", i)
 		okRepeat := b.Repeat == "" || (len(b.Repeat) == 1 && strings.Contains(frequencies, b.Repeat))
@@ -206,16 +208,24 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 		if !members[b.PayerID] {
 			return nil, bad(inv, where+".payer_id")
 		}
+		seen := map[int64]bool{}
 		for _, o := range b.OwerIDs {
-			if !members[o] {
+			if !members[o] || seen[o] {
 				return nil, bad(inv, where+".owers")
 			}
+			seen[o] = true
 		}
+		// Borne le travail de l'import, qui tient le verrou d'écriture de la base.
+		if owers += len(b.OwerIDs); owers > maxImportOwers {
+			return nil, bad(inv, where+".owers")
+		}
+		// L'API de MoneyBuster enregistre une catégorie ou un moyen de paiement sans vérifier qu'il existe :
+		// un export doit rester réimportable, on les ramène à « aucun ».
 		if !labelIDs["categories"][b.CategoryID] {
-			return nil, bad(inv, where+".category_id")
+			f.Bills[i].CategoryID = 0
 		}
 		if !labelIDs["payment_modes"][b.PaymentModeID] {
-			return nil, bad(inv, where+".payment_mode_id")
+			f.Bills[i].PaymentModeID = 0
 		}
 	}
 	return &f, nil
