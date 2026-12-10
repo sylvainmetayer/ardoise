@@ -334,3 +334,14 @@ func TestReviewNotFoundAndBars(t *testing.T) {
 		}
 	}
 }
+
+// La page de connexion nomme l'appli qui l'ouvre : Cowspent se signale dans son User-Agent.
+func TestLoginFlowNamesTheApp(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader, srv.publicURL = "Remote-User", "https://ardoise.example"
+	alice := browser{t, srv.routes(), "alice"}
+	wants(t, alice.page("/index.php/login/flow"), "Connecter MoneyBuster au compte alice ?")
+	ua := "Mozilla/5.0 (Linux; Android 14) Google Pixel 7 (Cowspent/Android)"
+	wants(t, alice.do("GET", "/index.php/login/flow", nil, "User-Agent", ua).Body.String(), "<h1>Connecter Cowspent</h1>", "Connecter Cowspent au compte alice ?")
+	wants(t, alice.do("POST", "/index.php/login/flow", url.Values{}, "User-Agent", ua).Body.String(), "Ouvrir Cowspent", "« Cowspent, ")
+}

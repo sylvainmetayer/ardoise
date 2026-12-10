@@ -594,20 +594,21 @@ func (s *server) webLinkQR(w http.ResponseWriter, r *http.Request, c wctx) error
 
 type flowPage struct {
 	page
-	User, Label string
-	Ready       bool
-	Link        template.URL
+	App, User, Label string
+	Ready            bool
+	Link             template.URL
 }
 
 // webLoginFlow est la page où la WebView de MoneyBuster atterrit (AccountActivity.java:353) : la personne est
 // déjà identifiée par le proxy, il reste à lui demander si elle veut connecter l'appli.
 func (s *server) webLoginFlow(w http.ResponseWriter, r *http.Request, c wctx) error {
-	c.page.Title, c.page.Bare = c.page.T("Connecter MoneyBuster"), true
+	app := flowApp(r)
+	c.page.Title, c.page.Bare = c.page.Tf("Connecter %s", app), true
 	status := http.StatusOK
 	if !s.publicOK() {
 		status = http.StatusUnprocessableEntity
 	}
-	return s.render(w, status, "moneybuster.html", flowPage{page: c.page, User: c.uid, Ready: status == http.StatusOK})
+	return s.render(w, status, "moneybuster.html", flowPage{page: c.page, App: app, User: c.uid, Ready: status == http.StatusOK})
 }
 
 // webLoginFlowDone crée le mot de passe d'appli et rend la page qui ouvre nc://login/… : la WebView ne suit
@@ -618,16 +619,25 @@ func (s *server) webLoginFlowDone(w http.ResponseWriter, r *http.Request, c wctx
 	if !s.publicOK() {
 		return s.webLoginFlow(w, r, c)
 	}
-	label := "MoneyBuster, " + time.Unix(s.now(), 0).Format("02/01/2006")
+	app := flowApp(r)
+	label := app + ", " + time.Unix(s.now(), 0).Format("02/01/2006")
 	pw, err := s.st.NewAppPassword(c.uid, label, s.now())
 	if err != nil {
 		return err
 	}
 	link := "nc://login/server:" + url.QueryEscape(s.publicURL) + "&user:" + url.QueryEscape(c.uid) + "&password:" + url.QueryEscape(pw)
 	// html/template ne laisse passer aucune adresse dans content : l'attribut est écrit ici, échappé.
-	c.page.Title, c.page.Bare, c.page.Refresh = c.page.T("Connecter MoneyBuster"), true, template.HTMLAttr(`content="0;url=`+html.EscapeString(link)+`"`)
+	c.page.Title, c.page.Bare, c.page.Refresh = c.page.Tf("Connecter %s", app), true, template.HTMLAttr(`content="0;url=`+html.EscapeString(link)+`"`)
 	w.Header().Set("Cache-Control", "no-store")
-	return s.render(w, http.StatusOK, "moneybuster.html", flowPage{page: c.page, User: c.uid, Label: label, Ready: true, Link: template.URL(link)})
+	return s.render(w, http.StatusOK, "moneybuster.html", flowPage{page: c.page, App: app, User: c.uid, Label: label, Ready: true, Link: template.URL(link)})
+}
+
+// flowApp nomme l'appli qui ouvre la page : Cowspent se signale dans le User-Agent de sa WebView, MoneyBuster non.
+func flowApp(r *http.Request) string {
+	if strings.Contains(r.UserAgent(), "Cowspent") {
+		return "Cowspent"
+	}
+	return "MoneyBuster"
 }
 
 func (s *server) publicOK() bool { return s.mbLink("x") != "" }

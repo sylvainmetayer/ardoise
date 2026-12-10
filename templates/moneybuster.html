@@ -1,17 +1,17 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.T "Connecter MoneyBuster"}}</h1></div>
+<div class="page-head"><h1>{{.Tf "Connecter %s" .App}}</h1></div>
 {{if not .Ready}}
 <p class="notice" role="alert">{{.T "Ardoise ne connaît pas sa propre adresse publique (option -public-url) : la connexion ne peut pas être préparée. Demande à la personne qui gère le serveur de la renseigner."}}</p>
 {{else if .Link}}
 <div class="notice notice-ok" role="status">
-  <p>{{.T "MoneyBuster va s’ouvrir. Si rien ne se passe, touche « Ouvrir MoneyBuster »."}}</p>
-  <p><a class="btn btn-primary" href="{{.Link}}">{{.T "Ouvrir MoneyBuster"}}</a></p>
+  <p>{{.Tf "%s va s’ouvrir. Si rien ne se passe, touche « Ouvrir %s »." .App .App}}</p>
+  <p><a class="btn btn-primary" href="{{.Link}}">{{.Tf "Ouvrir %s" .App}}</a></p>
   <p class="small muted">{{.Tf "Un mot de passe d’appli « %s » a été créé : tu peux le retirer depuis Mon compte." .Label}}</p>
 </div>
 {{else}}
 <form class="stack" method="post" action="/index.php/login/flow">
-  <p>{{.Tf "Connecter MoneyBuster au compte %s ?" .User}}</p>
-  <p class="small muted">{{.T "MoneyBuster reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte."}}</p>
+  <p>{{.Tf "Connecter %s au compte %s ?" .App .User}}</p>
+  <p class="small muted">{{.Tf "%s reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte." .App}}</p>
   <button class="btn btn-primary" type="submit">{{.T "Connecter"}}</button>
 </form>
 {{end}}
