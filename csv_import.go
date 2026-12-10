@@ -184,9 +184,14 @@ func fromIHateMoney(head []string, rows [][]string, lines []int) (*projectFile, 
 	}
 	f := newImported()
 	ids := map[string]int64{}
+	tooMany := false
 	member := func(name string, w float64) int64 {
 		if id, ok := ids[name]; ok {
 			return id
+		}
+		if len(f.Members) >= maxImportMembers {
+			tooMany = true // borne dès la conversion : une cellule peut porter des centaines de milliers de noms
+			return 0
 		}
 		id := int64(len(f.Members) + 1)
 		ids[name] = id
@@ -249,6 +254,9 @@ func fromIHateMoney(head []string, rows [][]string, lines []int) (*projectFile, 
 				return nil, bad("Bénéficiaire en double, à corriger près de : %s", ligne(line))
 			}
 			b.OwerIDs = append(b.OwerIDs, id)
+		}
+		if tooMany {
+			return nil, bad("Export trop volumineux (limites : 200 personnes, 200 catégories, 200 moyens de paiement, 20 000 dépenses).")
 		}
 		f.Bills = append(f.Bills, b)
 		total += cents
@@ -383,7 +391,9 @@ func fromSplitwise(head []string, rows [][]string, lines []int) (*projectFile, *
 			for _, t := range to {
 				b.OwerIDs = append(b.OwerIDs, int64(t+1))
 			}
-			f.Bills = append(f.Bills, b)
+			if len(f.Bills) <= maxImportBills { // au-delà on ne garde rien : le refus tombe après la boucle
+				f.Bills = append(f.Bills, b)
+			}
 		}
 		for _, p := range payers {
 			ds := owed[p]

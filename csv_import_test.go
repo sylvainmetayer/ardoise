@@ -138,3 +138,21 @@ func TestProjectNameFromFile(t *testing.T) {
 		}
 	}
 }
+
+// Un fichier forgé ne fait pas travailler le serveur au-delà des bornes : trop de personnes dans une cellule.
+func TestCSVImportBoundsPeopleEarly(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	names := make([]string, 5000)
+	for i := range names {
+		names[i] = "p" + itoa(int64(i))
+	}
+	body := "what,amount,date,payer_name,owers\r\nx,1.00,2026-01-01,p0,\"" + strings.Join(names, ", ") + "\"\r\n"
+	if rec := alice.uploadFile("gros.csv", body); rec.Code != 422 {
+		t.Errorf("trop de personnes : code %d", rec.Code)
+	}
+	if ids, _ := srv.st.ProjectIDsOf("alice"); len(ids) != 0 {
+		t.Errorf("%d projets créés", len(ids))
+	}
+}

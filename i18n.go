@@ -202,6 +202,7 @@ var en = map[string]string{
 	"Déplacement impossible": "Cannot move", "Choisis un autre projet, en cours, dans la liste.": "Pick another, active project from the list.",
 	"Ces personnes manquent dans « %s » (ou y sont en double) : %s. Ajoute-les d’abord : la dépense n’a pas été déplacée.": "These people are missing from “%s” (or appear twice): %s. Add them first: the expense was not moved.",
 	"a déplacé vers un autre projet": "moved to another project", "a reçu d’un autre projet": "received from another project",
+	"Ce projet a atteint la place permise pour ses pièces jointes (500 Mo) : retire d’abord des pièces.": "This project has reached the space allowed for its attachments (500 MB): remove some first.",
 	// Saisie hors ligne.
 	"Autre personne": "Someone else",
 	"Cette dépense a été saisie par une autre personne sur cet appareil : elle n’a pas été enregistrée.": "This expense was entered by someone else on this device: it was not saved.",

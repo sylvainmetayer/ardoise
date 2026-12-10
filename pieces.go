@@ -16,6 +16,7 @@ import (
 	"io"
 	"log"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,8 +27,9 @@ import (
 )
 
 const (
-	pieceMax    = 10 << 20 // taille d'un fichier
-	pieceSlack  = 1 << 20  // marge du corps multipart autour du fichier
+	pieceMax    = 10 << 20  // taille d'un fichier
+	pieceSlack  = 1 << 20   // marge du corps multipart autour du fichier
+	pieceQuota  = 500 << 20 // total des pièces d'un projet : un lien d'invité ne remplit pas le disque de la base
 	pieceSuffix = "/d/{bid}/piece"
 	pieceAccept = "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
 )
@@ -70,6 +72,13 @@ func (s *Store) AttachedBills(projectID string) (map[int64]bool, error) {
 		out[id] = true
 	}
 	return out, rows.Err()
+}
+
+// PiecesSize : la place prise par les pièces du projet, sans compter celle de la dépense (elle va être remplacée).
+func (s *Store) PiecesSize(projectID string, exceptBill int64) (int64, error) {
+	var n int64
+	err := s.db.QueryRow(`SELECT COALESCE(SUM(size),0) FROM attachments WHERE project_id=? AND bill_id<>?`, projectID, exceptBill).Scan(&n)
+	return n, err
 }
 
 // SetAttachment enregistre la pièce (le fichier est déjà écrit) et rend le fichier remplacé, à supprimer ensuite.
@@ -250,6 +259,9 @@ func (s *server) webPiece(w http.ResponseWriter, r *http.Request, c wctx) error 
 	if a != nil && s.st.piecesDir != "" && a.File == filepath.Base(a.File) {
 		f, err = os.Open(filepath.Join(s.st.piecesDir, a.File))
 	}
+	if err != nil {
+		log.Printf("pièce de la dépense %d de %s : %v", b.ID, c.page.P.ID, err) // ligne sans fichier : dossier non restauré ?
+	}
 	if a == nil || f == nil || err != nil {
 		s.errorPage(w, c.page, http.StatusNotFound, "Pièce introuvable", "Cette dépense n’a pas de pièce jointe.")
 		return nil
@@ -286,40 +298,81 @@ func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error
 	refuse := func(status int, msg string) error {
 		return s.billFormPage(w, r, c, b, status, c.page.T(msg))
 	}
-	// Un envoi tient deux fois en mémoire (le formulaire, puis sa copie) : deux à la fois au plus, pour qu'une
-	// rafale d'envois ne dépasse pas la mémoire accordée au conteneur.
-	uploadSlots <- struct{}{}
-	defer func() { <-uploadSlots }()
-	if err := r.ParseMultipartForm(pieceMax + pieceSlack); err != nil { // tout en mémoire, pas de fichier temporaire
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			return refuse(http.StatusRequestEntityTooLarge, "Ce fichier dépasse la taille permise (10 Mo).")
+	if c.page.P.DeletionDisabled {
+		// Remplacer détruit l'ancienne pièce : interdit comme la suppression d'une dépense.
+		if cur, err := s.st.Attachment(c.page.P.ID, b.ID); err != nil {
+			return err
+		} else if cur != nil {
+			s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
+			return nil
+		}
+	}
+	// Un envoi tient une fois en mémoire : deux à la fois au plus, pour rester sous la mémoire du conteneur. Le corps
+	// doit arriver en deux minutes, sinon un envoi au goutte-à-goutte garderait sa place indéfiniment.
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(2 * time.Minute)) // sans effet (erreur ignorée) si la connexion ne le permet pas
+	defer rc.SetReadDeadline(time.Time{})
+	select {
+	case uploadSlots <- struct{}{}:
+		defer func() { <-uploadSlots }()
+	case <-r.Context().Done():
+		return nil
+	}
+	tooBig := func() error {
+		return refuse(http.StatusRequestEntityTooLarge, "Ce fichier dépasse la taille permise (10 Mo).")
+	}
+	if r.ContentLength > pieceMax+pieceSlack {
+		return tooBig()
+	}
+	mr, err := r.MultipartReader()
+	if err != nil {
+		return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
+	}
+	var part *multipart.Part
+	for {
+		if part, err = mr.NextPart(); err != nil {
+			var big *http.MaxBytesError
+			if errors.As(err, &big) {
+				return tooBig()
+			}
+			return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
+		}
+		if part.FormName() == "file" {
+			break
+		}
+	}
+	var buf bytes.Buffer
+	buf.Grow(int(min(max(r.ContentLength, 0), pieceMax)) + bytes.MinRead) // d'un seul bloc : pas de copies en grandissant
+	if _, err := buf.ReadFrom(io.LimitReader(part, pieceMax+1)); err != nil {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			return tooBig()
 		}
 		return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
 	}
-	defer r.MultipartForm.RemoveAll()
-	file, hdr, err := r.FormFile("file")
-	if err != nil {
-		return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, pieceMax+1))
-	if err != nil {
-		return err
-	}
+	data, filename := buf.Bytes(), part.FileName()
 	if len(data) > pieceMax {
-		return refuse(http.StatusRequestEntityTooLarge, "Ce fichier dépasse la taille permise (10 Mo).")
+		return tooBig()
+	}
+	if len(data) == 0 && filename == "" {
+		return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
 	}
 	typ, ext := sniffPiece(data[:min(len(data), 512)])
 	if typ == "" {
 		return refuse(http.StatusUnsupportedMediaType, "Ce type de fichier n’est pas accepté : envoie une photo (JPEG, PNG, WebP, HEIC) ou un PDF.")
+	}
+	// shortcut: plafond fixe par projet, sans réglage ; à rendre réglable si un projet en a vraiment besoin de plus.
+	if used, err := s.st.PiecesSize(c.page.P.ID, b.ID); err != nil {
+		return err
+	} else if used+int64(len(data)) > pieceQuota {
+		return refuse(http.StatusRequestEntityTooLarge, "Ce projet a atteint la place permise pour ses pièces jointes (500 Mo) : retire d’abord des pièces.")
 	}
 	file2, err := s.st.writePiece(data)
 	if err != nil {
 		return err
 	}
 	sum := sha256.Sum256(data)
-	a := Attachment{ProjectID: c.page.P.ID, BillID: b.ID, Name: pieceName(hdr.Filename, ext), Mime: typ, Size: int64(len(data)),
+	a := Attachment{ProjectID: c.page.P.ID, BillID: b.ID, Name: pieceName(filename, ext), Mime: typ, Size: int64(len(data)),
 		SHA256: hex.EncodeToString(sum[:]), Ts: s.now(), File: file2}
 	old, err := s.st.SetAttachment(&a)
 	if err != nil {
@@ -342,6 +395,10 @@ func (s *server) webDetach(w http.ResponseWriter, r *http.Request, c wctx) error
 	}
 	if err != nil {
 		return err
+	}
+	if c.page.P.DeletionDisabled {
+		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
+		return nil
 	}
 	old, err := s.st.DropAttachment(c.page.P.ID, b.ID)
 	if err != nil {

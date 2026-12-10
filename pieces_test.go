@@ -542,3 +542,37 @@ func TestPieceMessagesTranslated(t *testing.T) {
 		}
 	}
 }
+
+// Projet qui interdit la suppression : une pièce se joint, mais ne se remplace ni ne se retire.
+// Et la place d'un projet est bornée : un lien d'invité ne remplit pas le disque de la base.
+func TestPieceDeletionDisabledAndQuota(t *testing.T) {
+	e := pieceSetup(t)
+	second := Bill{ProjectID: "maison", What: "Autre", Amount: 1, Timestamp: at("2026-12-05"), PayerID: e.bill.PayerID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: 1}
+	if err := e.srv.st.SaveBill(&second, []int64{e.bill.PayerID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.st.SetAttachment(&Attachment{ProjectID: "maison", BillID: second.ID, Name: "gros.pdf", Mime: "application/pdf", Size: pieceQuota - 5, File: "0123"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.send(e.path(e.bill), "a.jpg", "image/jpeg", jpegData); rec.Code != 413 || len(e.files()) != 0 {
+		t.Fatalf("quota dépassé : code %d, %d fichiers", rec.Code, len(e.files()))
+	}
+	e.srv.st.DropAttachment("maison", second.ID)
+
+	p, _ := e.srv.st.Project("maison")
+	p.DeletionDisabled = true
+	e.srv.st.SaveProject(&p, false)
+	e.attach(e.bill, "a.jpg", "image/jpeg", jpegData)
+	if rec := e.send(e.path(e.bill), "b.pdf", "application/pdf", pdfData); rec.Code != 403 {
+		t.Errorf("remplacement avec suppression désactivée : %d", rec.Code)
+	}
+	if rec := e.alice.do("POST", e.path(e.bill)+"/supprimer", nil); rec.Code != 403 {
+		t.Errorf("retrait avec suppression désactivée : %d", rec.Code)
+	}
+	if a, _ := e.srv.st.Attachment("maison", e.bill.ID); a == nil || a.Name != "a.jpg" || len(e.files()) != 1 {
+		t.Errorf("la pièce d'origine devait rester : %+v, %v", a, e.files())
+	}
+	if page := e.alice.do("GET", "/p/maison/d/"+itoa(e.bill.ID), nil).Body.String(); strings.Contains(page, "/piece/supprimer") || strings.Contains(page, `enctype="multipart/form-data"`) {
+		t.Error("la page propose encore de remplacer ou de retirer la pièce")
+	}
+}

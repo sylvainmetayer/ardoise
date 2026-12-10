@@ -115,7 +115,8 @@ Le même formulaire d'import de `/projets` lit aussi un export CSV de **IHateMon
 groupe **Splitwise** (« Exporter en tableur ») ; le format est reconnu à la ligne d'en-tête.
 Le nom du fichier devient le nom du projet. Un import CSV ne reprend pas ce que ces fichiers
 ne portent pas ou qu'Ardoise ne sait pas tenir : plusieurs devises (le fichier est refusé),
-commentaires, moyens de paiement, récurrence. Les parts inégales de Splitwise deviennent une dépense
+commentaires, moyens de paiement, récurrence. IHateMoney n'écrit le poids que des personnes qui ont
+payé : les autres pèsent 1, à corriger dans les réglages si besoin. Les parts inégales de Splitwise deviennent une dépense
 par débiteur et une dépense à plusieurs payeurs est découpée en une dépense par payeur et par débiteur :
 les soldes sont exacts, pas les lignes d'origine. La conversion est refusée si les soldes
 recalculés par Ardoise diffèrent de ceux du fichier. Les formats viennent des sources publiques

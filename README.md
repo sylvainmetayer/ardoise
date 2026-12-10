@@ -115,7 +115,8 @@ The same import form on `/projets` also reads a CSV export from **IHateMoney** o
 **Splitwise** group ("Export as spreadsheet"); the format is recognised by the header row.
 The file name becomes the project name. A CSV import leaves out what the files do not
 carry or Ardoise cannot hold: several currencies (the file is refused), comments, payment
-methods and recurrence. Splitwise unequal splits become one expense per debtor, and an
+methods and recurrence. IHateMoney only writes the weight of people who paid: the others
+get weight 1, to fix in the settings if needed. Splitwise unequal splits become one expense per debtor, and an
 expense with several payers is split into one expense per payer and debtor, so the
 balances are exact but the original expense lines are not kept. The conversion is refused if the
 balances recomputed by Ardoise differ from the file's. The formats were written from the
