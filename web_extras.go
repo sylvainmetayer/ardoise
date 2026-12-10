@@ -33,6 +33,8 @@ var actions = map[string][2]string{
 	"repeat":  {"a répété", "%s a répété une dépense dans %s"},
 	"moveout": {"a déplacé vers un autre projet", "%s a déplacé une dépense hors de %s"},
 	"movein":  {"a reçu d’un autre projet", "%s a déplacé une dépense vers %s"},
+	"attach":  {"a joint une pièce", ""},
+	"detach":  {"a retiré la pièce", ""},
 	"empty":   {"a vidé la corbeille", ""},
 	"member":  {"a modifié la personne", ""},
 	"share":   {"a changé les partages", ""},

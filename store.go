@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"path/filepath"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -63,7 +64,10 @@ CREATE TABLE IF NOT EXISTS shares(
   label TEXT, password TEXT, manually_added INTEGER NOT NULL DEFAULT 0);
 `
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db        *sql.DB
+	piecesDir string // dossier des pièces jointes (voir pieces.go) ; vide : pas de pièces, la base est en mémoire
+}
 
 func Open(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
@@ -75,7 +79,10 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
-	st := &Store{db}
+	st := &Store{db: db}
+	if path != ":memory:" {
+		st.piecesDir = filepath.Join(filepath.Dir(path), "pieces") // dans le même volume que la base : sauvegardé avec elle
+	}
 	return st, st.migrate()
 }
 
@@ -466,9 +473,11 @@ func (s *Store) State(projectID string) (string, error) {
 }
 
 func (s *Store) DeleteBill(projectID string, id, now int64) error {
+	files := s.pieceFiles(`SELECT file FROM attachments WHERE project_id=? AND bill_id=?`, projectID, id)
 	if _, err := s.db.Exec(`DELETE FROM bills WHERE project_id=? AND id=?`, projectID, id); err != nil {
 		return err
 	}
+	s.removePieces(files) // la ligne de la pièce est partie avec la dépense (cascade) ; le fichier d'abord orphelin, pas l'inverse
 	_, err := s.db.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, now, projectID)
 	return err
 }
@@ -513,8 +522,12 @@ func (s *Store) SaveProject(p *Project, create bool) error {
 }
 
 func (s *Store) DeleteProject(id string) error {
-	_, err := s.db.Exec(`DELETE FROM projects WHERE id=?`, id)
-	return err
+	files := s.pieceFiles(`SELECT file FROM attachments WHERE project_id=?`, id)
+	if _, err := s.db.Exec(`DELETE FROM projects WHERE id=?`, id); err != nil {
+		return err
+	}
+	s.removePieces(files)
+	return nil
 }
 
 // Labels rend les catégories (table "categories") ou les moyens de paiement ("payment_modes")

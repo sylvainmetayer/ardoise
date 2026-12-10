@@ -138,6 +138,7 @@ var notices = map[string]string{
 	"restored": "Dépense restaurée.", "purged": "Dépense supprimée pour de bon.", "emptied": "Corbeille vidée.",
 	"password-removed": "Mot de passe d’appli retiré.", "imported": "Projet importé.",
 	"remind": "Rappel enregistré.", "moved": "Dépense déplacée ici.",
+	"attached": "Pièce jointe enregistrée.", "detached": "Pièce jointe retirée.",
 }
 
 // done renvoie vers la page d'arrivée avec le code du message à y afficher.
@@ -208,6 +209,8 @@ func (s *server) web(need int, h whandler) http.Handler {
 		limit := int64(1 << 20)
 		if r.Pattern == importPath {
 			limit = importMax + importSlack
+		} else if strings.HasSuffix(r.Pattern, pieceSuffix) && r.Method == http.MethodPost {
+			limit = pieceMax + pieceSlack
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		c := wctx{page: page{Lang: langOf(r)}}
@@ -370,6 +373,9 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, "/d/{bid}", levelViewer, s.webBillForm)
 	both(post, "/d/{bid}", levelParticipant, s.webSaveBill)
 	both(post, "/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
+	both(get, pieceSuffix, levelViewer, s.webPiece)
+	both(post, pieceSuffix, levelParticipant, s.webAttach)
+	both(post, pieceSuffix+"/supprimer", levelParticipant, s.webDetach)
 	both(get, "/reglages", levelViewer, s.webSettings)
 	both(post, "/langue", levelViewer, s.webSetLang)
 	both(get, "/stats", levelViewer, s.webStats)
@@ -576,6 +582,7 @@ type billRow struct {
 	What, Meta, Share string
 	Icon              string
 	Amount            float64
+	Piece             bool // la dépense a une pièce jointe
 }
 
 type billDay struct {
@@ -728,13 +735,17 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 			}
 		}
 	}
+	pieces, err := s.st.AttachedBills(pid) // une requête pour toute la liste
+	if err != nil {
+		return err
+	}
 	now := time.Unix(s.now(), 0)
 	for _, b := range bills {
 		label := dayLabel(c.page, time.Unix(b.Timestamp, 0), now)
 		if n := len(data.Days); n == 0 || data.Days[n-1].Label != label {
 			data.Days = append(data.Days, billDay{Label: label})
 		}
-		row := billRow{ID: b.ID, What: b.What, Amount: b.Amount}
+		row := billRow{ID: b.ID, What: b.What, Amount: b.Amount, Piece: pieces[b.ID]}
 		if row.What == "" {
 			row.What = c.page.T("(sans libellé)")
 		}
@@ -880,6 +891,8 @@ type billForm struct {
 	Focus                              string // premier champ en erreur : il reçoit autofocus
 	Idem                               string // identifiant de saisie (champ caché) : rejoué, il ne crée pas la dépense deux fois
 	Posted                             bool   // formulaire rendu de nouveau après un envoi refusé : l'identifiant envoyé est gardé
+	Piece                              *Attachment
+	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
 }
 
 // newBillForm prépare le formulaire : membres actifs (plus ceux de la dépense), catégories, moyens de paiement.
@@ -952,6 +965,11 @@ func (s *server) webBillForm(w http.ResponseWriter, r *http.Request, c wctx) err
 	if err != nil {
 		return err
 	}
+	return s.billFormPage(w, r, c, b, http.StatusOK, "")
+}
+
+// billFormPage rend la page d'une dépense (nil : saisie d'une nouvelle) ; pieceErr : le refus d'un envoi de pièce, affiché près de son champ.
+func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b *Bill, status int, pieceErr string) error {
 	f, err := s.newBillForm(c, b)
 	if err != nil {
 		return err
@@ -987,8 +1005,15 @@ func (s *server) webBillForm(w http.ResponseWriter, r *http.Request, c wctx) err
 		for _, id := range b.OwerIDs {
 			f.Owers[id] = true
 		}
+		if f.Piece, err = s.st.Attachment(c.page.P.ID, b.ID); err != nil {
+			return err
+		}
+		if f.Piece != nil {
+			f.PieceSize = humanSize(c.page, f.Piece.Size)
+		}
+		f.PieceError = pieceErr
 	}
-	return s.render(w, http.StatusOK, "depense.html", f)
+	return s.render(w, status, "depense.html", f)
 }
 
 func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) error {

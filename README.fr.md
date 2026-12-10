@@ -25,7 +25,7 @@ d'après le comportement de l'API de Cospend, sans reprise de son code. Un grand
 Julien Veyssier pour ces deux outils.
 
 Ce qu'il fait, en bref : projets, dépenses avec répartitions à la main, soldes et plan de
-remboursement, partages par compte et liens d'invité, statistiques, export CSV, export et import JSON complets d'un projet, dépenses
+remboursement, partages par compte et liens d'invité, une photo ou un PDF joint à une dépense, statistiques, export CSV, export et import JSON complets d'un projet, dépenses
 répétées, notifications ntfy, français et anglais. La visite guidée avec captures est sur
 **[ardoise.sylvain.dev](https://ardoise.sylvain.dev)**.
 
@@ -105,9 +105,11 @@ Options de `serve` :
 schéma de la base est mis à niveau au démarrage. **Sauvegarde** : la base est en mode WAL,
 donc copier `ardoise.db` seul pendant que le serveur tourne peut perdre des écritures
 récentes. Soit arrêter le conteneur et copier tout le volume, soit lancer
-`sqlite3 ardoise.db ".backup 'copie.db'"` sur le fichier, depuis l'hôte. L'export JSON d'un
+`sqlite3 ardoise.db ".backup 'copie.db'"` sur le fichier, depuis l'hôte. Les pièces jointes
+(une photo ou un PDF par dépense, 10 Mo au plus) sont des fichiers dans un dossier `pieces` à côté de la
+base, donc dans le même volume : le sauvegarder avec la base. L'export JSON d'un
 projet (réglages, section « Suivi ») sert à déplacer ou archiver un projet, mais il omet les plafonds par catégorie, les
-liens d'invité, les mots de passe d'appli et les partages : ce n'est pas une sauvegarde.
+liens d'invité, les mots de passe d'appli, les partages et les pièces jointes : ce n'est pas une sauvegarde.
 
 ## Derrière un proxy d'authentification
 

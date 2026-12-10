@@ -25,7 +25,7 @@ code was written from scratch from the behaviour of Cospend's API; none of Cospe
 code was reused. Many thanks to Julien Veyssier for both tools.
 
 What it does, briefly: projects, expenses with custom splits, balances and a
-settlement plan, shares by account and guest links, statistics, CSV export, full JSON
+settlement plan, shares by account and guest links, one photo or PDF attached to an expense, statistics, CSV export, full JSON
 export and import of a project, recurring
 expenses, ntfy notifications, French and English. The tour with screenshots is on
 **[ardoise.sylvain.dev](https://ardoise.sylvain.dev/en/)**.
@@ -105,9 +105,11 @@ repeated. Options of `serve`:
 database schema is brought up to date at start. **Backup**: the database is in WAL mode,
 so copying `ardoise.db` alone while the server runs can miss recent writes. Either stop
 the container and copy the whole volume, or run `sqlite3 ardoise.db ".backup 'copy.db'"`
-on the file from the host. A project's JSON export (settings, section "Records") is
+on the file from the host. Attachments (one photo or PDF per expense, 10 MB at most) are
+files in a `pieces` folder next to the database, so the same volume: back that folder up
+together with the database. A project's JSON export (settings, section "Records") is
 handy to move or archive one project, but it leaves out category caps, guest links, app passwords and
-shares: it is not a backup.
+shares, and the attachments: it is not a backup.
 
 ## Behind an authentication proxy
 

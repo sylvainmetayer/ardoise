@@ -3,6 +3,18 @@ package main
 // en : la traduction anglaise, indexée par la phrase française écrite dans le code et les gabarits.
 // Une phrase absente reste en français ; TestEnglishCoverage échoue si une phrase des gabarits manque.
 var en = map[string]string{
+	"Pièce jointe": "Attachment", "Aucune pièce jointe.": "No attachment.", "Ouvrir la pièce jointe : %s": "Open the attachment: %s",
+	"Remplacer la pièce jointe": "Replace the attachment", "Joindre une photo ou un PDF": "Attach a photo or a PDF",
+	"JPEG, PNG, WebP, HEIC ou PDF, 10 Mo au plus.": "JPEG, PNG, WebP, HEIC or PDF, 10 MB at most.",
+	"Remplacer": "Replace", "Joindre": "Attach", "Retirer la pièce jointe": "Remove the attachment",
+	"La pièce jointe sera supprimée pour de bon. C’est sans retour.": "The attachment will be deleted for good. This cannot be undone.",
+	"Oui, retirer la pièce":     "Yes, remove the attachment",
+	"Pièce jointe enregistrée.": "Attachment saved.", "Pièce jointe retirée.": "Attachment removed.",
+	"a joint une pièce": "attached a file", "a retiré la pièce": "removed the attachment",
+	"Ce fichier dépasse la taille permise (10 Mo).":                                              "This file is larger than allowed (10 MB).",
+	"Ce type de fichier n’est pas accepté : envoie une photo (JPEG, PNG, WebP, HEIC) ou un PDF.": "This file type is not accepted: send a photo (JPEG, PNG, WebP, HEIC) or a PDF.",
+	"Pièce introuvable": "Attachment not found", "Cette dépense n’a pas de pièce jointe.": "This expense has no attachment.",
+	"o": "B", "Ko": "KB", "Mo": "MB",
 	"Mon compte": "My account", "Projets": "Projects", "Identifiant": "User name",
 	"Mots de passe d’appli": "App passwords",
 	"Pour MoneyBuster : dans l’appli, ajoute un compte par adresse avec l’adresse du serveur, ton identifiant et un mot de passe créé ici. Un mot de passe par appareil, pour pouvoir en retirer un seul.": "For MoneyBuster: in the app, add an account by address with the server address, your user name and a password created here. One password per device, so you can revoke just one.",

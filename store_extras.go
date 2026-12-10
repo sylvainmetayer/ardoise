@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS budgets(
 CREATE TABLE IF NOT EXISTS idempotency(
   key TEXT PRIMARY KEY, project_id TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_ts ON idempotency(ts);
+-- Pièce jointe d'une dépense (une seule). file : le nom du fichier choisi par le serveur dans le dossier des pièces ; name : le nom d'origine, nettoyé, pour l'affichage.
+-- La ligne part avec la dépense (cascade) ; le fichier, lui, est retiré par le code (pieces.go).
+CREATE TABLE IF NOT EXISTS attachments(
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, ts INTEGER NOT NULL, file TEXT NOT NULL,
+  PRIMARY KEY(project_id, bill_id));
 `
 
 // Colonnes ajoutées après la première version : ALTER échoue si elles existent déjà, ce qui est attendu.
@@ -171,6 +178,10 @@ func (s *Store) MoveBill(fromProject string, id int64, nb *Bill, owers []int64) 
 	}
 	defer tx.Rollback()
 	if err := saveBill(tx, nb, owers); err != nil {
+		return err
+	}
+	// La pièce suit la dépense (avant la suppression de l'ancienne, qui l'emporterait par cascade).
+	if _, err := tx.Exec(`UPDATE attachments SET project_id=?, bill_id=? WHERE project_id=? AND bill_id=?`, nb.ProjectID, nb.ID, fromProject, id); err != nil {
 		return err
 	}
 	// Deux demandes en même temps (double appui) : la seconde ne trouve plus la dépense et tout est annulé.
@@ -388,9 +399,11 @@ func (s *Store) RepeatingBills() ([]Bill, error) {
 }
 
 func (s *Store) EmptyTrash(projectID string, now int64) error {
+	files := s.pieceFiles(`SELECT file FROM attachments WHERE project_id=? AND bill_id IN (SELECT id FROM bills WHERE project_id=? AND deleted<>0)`, projectID, projectID)
 	if _, err := s.db.Exec(`DELETE FROM bills WHERE project_id=? AND deleted<>0`, projectID); err != nil {
 		return err
 	}
+	s.removePieces(files)
 	_, err := s.db.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, now, projectID)
 	return err
 }
