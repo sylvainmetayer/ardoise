@@ -55,9 +55,10 @@ test('Node: wrangler.toml, mise.toml et .node-version portent la même version',
   assert.equal(read('.node-version').trim(), wrangler);
 });
 
-test('pas de balise analytics sans jeton, pas de script en ligne', () => {
+test('balise analytics seulement avec un jeton, pas de script en ligne', () => {
+  const token = JSON.parse(read('src/_data/site.json')).beaconToken;
   for (const html of Object.values(page)) {
-    assert.doesNotMatch(html, /cloudflareinsights/);
+    assert.equal(/cloudflareinsights/.test(html), Boolean(token));
     assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/);
     assert.doesNotMatch(html, /\sstyle="/);
   }

@@ -20,7 +20,7 @@ export default [
     repoLabel: 'Dépôt GitHub',
     langLabel: 'Langue',
     repo,
-    readme: `${repo}#reprendre-les-données-de-cospend`,
+    readme: `${repo}/blob/main/README.fr.md#reprendre-les-données-de-cospend`,
     hero: {
       h1: 'Les comptes du groupe, écrits à la craie',
       lead: 'Un partage de dépenses auto-hébergé, compatible avec Cospend et MoneyBuster.',
@@ -93,7 +93,7 @@ export default [
     repoLabel: 'GitHub repository',
     langLabel: 'Language',
     repo,
-    readme: `${repo}#reprendre-les-données-de-cospend`,
+    readme: `${repo}#moving-your-data-from-cospend`,
     hero: {
       h1: 'The group’s accounts, written in chalk',
       lead: 'A self-hosted expense splitter, compatible with Cospend and MoneyBuster.',
@@ -120,7 +120,7 @@ export default [
     reprise: {
       h2: 'Bring your projects over, balances checked',
       p: 'You export the Nextcloud database, then import it. Ardoise compares the balance of every project with Cospend’s. If any gap shows up, the import is cancelled.',
-      link: 'Read the procedure in the README (in French)',
+      link: 'Read the procedure in the README',
       codeLabel: 'The import, as you run it',
       code: './ardoise import-cospend -db ardoise.db data',
     },

@@ -1,99 +1,146 @@
 # Ardoise
 
-Partage de dépenses, hors de Nextcloud, compatible avec l'API de Cospend 4.3.0 : l'appli
-Android MoneyBuster s'y connecte en changeant seulement l'adresse du serveur.
+**English** · [Français](README.fr.md)
 
-État : lots 1 à 6 de l'analyse du besoin. Reste le déploiement (image, rôle Ansible, bascule
-depuis Nextcloud).
+[![CI](https://github.com/sylvainmetayer/ardoise/actions/workflows/ci.yml/badge.svg)](https://github.com/sylvainmetayer/ardoise/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/github/license/sylvainmetayer/ardoise)](LICENSE)
+[![Go](https://img.shields.io/github/go-mod/go-version/sylvainmetayer/ardoise)](go.mod)
+[![Image](https://img.shields.io/badge/image-ghcr.io-blue?logo=docker)](https://github.com/sylvainmetayer/ardoise/pkgs/container/ardoise)
+[![Site](https://img.shields.io/badge/site-ardoise.sylvain.dev-blue)](https://ardoise.sylvain.dev/en/)
 
-## Commandes
+A small server to share expenses within a group of friends or a household, without
+Nextcloud. It answers the API of Cospend 4.3.0, so the Android app MoneyBuster keeps
+working: change the server address and that is all.
+
+![The expenses of a project](site/src/images/depenses-en-sombre.webp)
+
+## Why
+
+The author is leaving Nextcloud, and [Cospend](https://github.com/julien-nc/cospend-nc)
+(by Julien Veyssier) does not live without it. Ardoise is a standalone server, one Go
+binary and one SQLite file, that speaks the same API, so
+[MoneyBuster](https://f-droid.org/packages/net.eneiluj.moneybuster/) (also by Julien
+Veyssier, [sources](https://gitlab.com/eneiluj/moneybuster)) can be pointed at it. The
+code was written from scratch from the behaviour of Cospend's API; none of Cospend's
+code was reused. Many thanks to Julien Veyssier for both tools.
+
+What it does, briefly: projects, expenses with custom splits, balances and a
+settlement plan, shares by account and guest links, statistics, CSV export, recurring
+expenses, ntfy notifications, French and English. The tour with screenshots is on
+**[ardoise.sylvain.dev](https://ardoise.sylvain.dev/en/)**.
+
+## Try it locally
+
+With Go (version in [`go.mod`](go.mod)):
 
 ```sh
 go build -o ardoise .
-./ardoise import-cospend -db ardoise.db <dossier d'export>   # -replace pour rejouer
-./ardoise app-password -db ardoise.db <compte> [libellé]     # affiche le mot de passe, une seule fois
-./ardoise serve -db ardoise.db -addr :8080
-go test ./...
+./ardoise serve -db ardoise.db -dev-user alice
 ```
 
-## Reprendre les données de Cospend
+Then open <http://localhost:8080>. The server creates `ardoise.db` and listens on
+`:8080` (`-addr` to change it). Quick check: `curl localhost:8080/status.php` answers
+with a JSON document, `/projets` with the project list.
 
-1. Sur l'hôte du conteneur de base de Nextcloud : `scripts/export-cospend.sh > export.txt`
-   (lecture seule ; le fichier contient toutes les dépenses, à garder privé).
-2. `python3 scripts/split-export.py data < export.txt`
-3. `./ardoise import-cospend -db ardoise.db data`
-
-L'import garde les identifiants de Cospend, puis compare les soldes de chaque projet à ceux
-recalculés en SQL dans la base de Nextcloud. Un écart fait échouer la commande.
-
-## Essayer avec MoneyBuster
-
-1. `./ardoise app-password -db ardoise.db <ton identifiant Nextcloud>`
-2. `./ardoise serve -db ardoise.db -addr :8080` sur une machine joignable par le téléphone.
-3. Dans MoneyBuster : ajouter un compte par adresse (pas « via l'appli Nextcloud »), avec
-   `http://<adresse de la machine>:8080`, l'identifiant et le mot de passe d'appli.
-
-## Interface web
-
-Pages rendues par le serveur, utilisables sans JavaScript, installables sur téléphone (PWA).
-Ardoise n'a pas de page de connexion : l'identité vient d'un proxy d'authentification.
+With Docker (not tested for this README, written from the `Dockerfile`):
 
 ```sh
-./ardoise serve -db ardoise.db -web-user-header Remote-User   # derrière le proxy
-./ardoise serve -db ardoise.db -dev-user <compte>             # essai sur un poste, sans authentification
+docker run --rm -p 8080:8080 -v ardoise:/data ghcr.io/sylvainmetayer/ardoise:main \
+  serve -db /data/ardoise.db -dev-user alice
 ```
 
-`-web-user-header` fait confiance à l'en-tête : le proxy doit l'effacer des requêtes des
-clients, et Ardoise ne doit être joignable que par lui. Les routes de MoneyBuster (`/ocs/`,
-`/index.php/`, `/status.php`) gardent leur propre authentification par mot de passe d'appli.
+The image is built by the CI on every push to `main`. It runs as uid 65532, without a
+shell; the database lives in the `/data` volume.
 
-Ce que le web sait faire :
+**`-dev-user` turns authentication off**: everybody who reaches the port is `alice`.
+It is for a trial on your own machine. Never expose it. Ardoise has no login page of
+its own; for a real use, put it behind an authentication proxy (next section).
 
-- projets, dépenses (recherche, filtres), soldes et plan de remboursement, saisie avec
-  répartitions à la main, personnes et parts ;
-- partages par compte avec quatre niveaux, liens d'invité (`/i/<jeton>`) rattachés à une
-  personne, en lecture ou en saisie, retirables ;
-- mots de passe d'appli pour MoneyBuster, créés et retirés depuis « Mon compte » ;
-- statistiques par personne, catégorie, mois et moyen de paiement, corbeille, journal des
-  actions, export CSV ;
-- dépenses répétées (créées au démarrage puis chaque heure, jours manqués rattrapés) ;
-- notifications ntfy par projet, sans montant ni libellé ;
-- français et anglais, selon le navigateur ou le choix fait dans les réglages.
+## Behind an authentication proxy
 
 ```sh
 ./ardoise serve -db ardoise.db -web-user-header Remote-User \
-  -public-url https://ardoise.example -ntfy-url https://ntfy.example/ardoise -tz Europe/Paris
+  -client-ip-header X-Forwarded-For -public-url https://ardoise.example
 ```
 
-Le jeton ntfy se donne par la variable `ARDOISE_NTFY_TOKEN`. Derrière un proxy qui exige une
-connexion, les chemins `/i/` (invités) et `/static/` doivent passer sans elle, comme ceux de
-MoneyBuster.
+- `-web-user-header`: the header in which the proxy writes the signed-in user. Ardoise
+  trusts it blindly, so the proxy must strip it from client requests and be the only
+  way to reach Ardoise.
+- `-client-ip-header`: header carrying the client address, used to limit failed
+  attempts (10 per address in 10 minutes). Only behind a trusted proxy.
+- `-public-url`: the address seen from outside, for guest links and notifications.
+- `-ntfy-url` (token in the `ARDOISE_NTFY_TOKEN` variable) and `-tz` are optional.
 
-Le design (ardoise sombre, craie jaune, chiffres à la main) vit dans `static/` : `tokens.css`
-porte toutes les couleurs et polices, `app.css` les composants. Polices Rethink Sans et
-Shantell Sans (licence OFL), servies par Ardoise.
-
-## Choix à connaître
-
-- Montants et poids en nombres à virgule, comme Cospend ; l'arrondi ne se fait qu'à l'affichage.
-- Les soldes utilisent le poids actuel du membre : changer un poids recalcule le passé.
-- Les routes d'invité (`…/public/projects/<jeton>/<mot de passe>`) et les comptes sont limités
-  à 10 échecs par adresse sur 10 minutes. Derrière un proxy, donner `-client-ip-header`.
-- Le journal ne contient que la route reconnue, jamais le chemin réel (jeton, mot de passe).
-- Code écrit de zéro d'après le comportement de l'API de Cospend, sans reprise de son code.
-
-## Image Docker
-
-La CI publie `ghcr.io/sylvainmetayer/ardoise:main` à chaque poussée sur `main`, après les
-tests et un contrôle de l'image. La base vit dans le volume `/data` ; l'image tourne sans
-droits (uid 65532) et sans shell.
+MoneyBuster signs in with an **app password**, created from the "My account" page
+(`/compte`) or from the command line, shown only once:
 
 ```sh
-docker run -d -p 8080:8080 -v ardoise:/data ghcr.io/sylvainmetayer/ardoise:main \
-  serve -db /data/ardoise.db -web-user-header Remote-User -public-url https://ardoise.example
-docker exec <conteneur> /ardoise app-password -db /data/ardoise.db <compte> <appareil>
+./ardoise app-password -db ardoise.db <account> [label]
+# in the container: docker exec <container> /ardoise app-password -db /data/ardoise.db <account> <device>
 ```
 
-## Licence
+In MoneyBuster, add an account by address (not "via the Nextcloud app") with the
+server address, the account name and that password.
 
-AGPL-3.0, voir `LICENSE`.
+These paths must reach Ardoise **without** going through the proxy's sign-in, since
+they have their own authentication: `/status.php`, `/ocs/v2.php/cloud/capabilities`,
+`/ocs/v2.php/apps/cospend/*`, `/index.php/apps/cospend/api/ping`, `/i/*` (guest links)
+and `/static/*`.
+
+## Moving your data from Cospend
+
+This assumes Nextcloud's MariaDB runs in a Docker container (`nextcloud_db` by
+default) and that you run the script on its host. Nothing is written to Nextcloud.
+
+1. Export, read-only (the file holds every expense: keep it private). The container
+   name is the optional argument; the script reads `MYSQL_ROOT_PASSWORD` and
+   `MYSQL_DATABASE` from the container's environment.
+
+   ```sh
+   scripts/export-cospend.sh [container] > export.txt
+   ```
+
+2. Split the export into one file per table (needs Python 3):
+
+   ```sh
+   python3 scripts/split-export.py data < export.txt
+   ```
+
+3. Import:
+
+   ```sh
+   ./ardoise import-cospend -db ardoise.db data
+   ```
+
+   `-replace` replays the import over projects already present.
+
+The import keeps Cospend's identifiers, then checks the balances of **every project**
+against balances the export computed in SQL, independently, in Nextcloud's database.
+If one project differs, the command fails and the import is cancelled (the database
+is emptied of its projects): fix the export and replay it.
+
+## Limits
+
+A young personal project, used by its author's household.
+
+- No local accounts: identity comes from the authentication proxy, and MoneyBuster
+  uses app passwords tied to that identity.
+- The web interface works in euros only.
+- No federation between servers.
+- Amounts and weights are floating-point numbers, as in Cospend; rounding happens only
+  when displaying. Balances use the member's current weight, so changing a weight
+  recomputes the past.
+
+## Development
+
+```sh
+go test ./...
+gofmt -l .      # must print nothing
+```
+
+The CI runs `gofmt`, `go vet` and `go test -race`, then builds and publishes the
+image. The presentation site (Eleventy, French and English) is in [`site/`](site/README.md).
+
+## License
+
+AGPL-3.0, see [`LICENSE`](LICENSE).
