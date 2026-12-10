@@ -5,7 +5,8 @@
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
   <div class="field">
     <label for="amount">{{.T "Montant en euros"}}</label>
-    <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required{{if index .Errors "amount"}} aria-invalid="true" aria-describedby="amount-help"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors))}} autofocus{{end}}>
+    <input class="input input-amount" id="amount" name="amount" inputmode="text" autocapitalize="off" spellcheck="false" autocomplete="off" value="{{.Amount}}" required aria-describedby="amount-hint{{if index .Errors "amount"}} amount-help{{end}}"{{if index .Errors "amount"}} aria-invalid="true"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors))}} autofocus{{end}}>
+    <p class="help" id="amount-hint">{{.T "Un calcul est accepté : 12,50+8, 3*4,20, 50-5,5."}}</p>
     <p class="help help-error" id="amount-help">{{index .Errors "amount"}}</p>
   </div>
   <div class="field">
@@ -44,10 +45,12 @@
         <option value="parts"{{if eq .Split "parts"}} selected{{end}}>{{.T "Selon les parts de chacun"}}</option>
         <option value="montants"{{if eq .Split "montants"}} selected{{end}}>{{.T "Montants à la main"}}</option>
         <option value="perso"{{if eq .Split "perso"}} selected{{end}}>{{.T "Parts perso, le reste partagé"}}</option>
+        <option value="pct"{{if eq .Split "pct"}} selected{{end}}>{{.T "Pourcentages"}}</option>
       </select></div>
-      <fieldset class="field"{{if index .Errors "parts"}} aria-invalid="true" aria-describedby="parts-help"{{end}}>
-        <legend>{{.T "Montant par personne, pour les deux dernières répartitions"}}</legend>
+      <fieldset class="field" aria-describedby="parts-note{{if index .Errors "parts"}} parts-help{{end}}"{{if index .Errors "parts"}} aria-invalid="true"{{end}}>
+        <legend>{{.T "Montant ou pourcentage par personne, pour les trois dernières répartitions"}}</legend>
         {{range $i, $m := .Members}}<div class="parts"><label for="part-{{$m.ID}}">{{$m.Name}}</label><input class="input num" id="part-{{$m.ID}}" name="part-{{$m.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts $m.ID}}"{{if and (eq $.Focus "parts") (eq $i 0)}} autofocus{{end}}></div>{{end}}
+        <p class="help" id="parts-note">{{.T "Avec « Pourcentages », écris le pourcentage de chaque personne : le total doit faire 100. Il est converti en montants à l’enregistrement, et la dépense se rouvre alors en montants."}}</p>
         <p class="help help-error" id="parts-help">{{index .Errors "parts"}}</p>
       </fieldset>
       {{end}}
@@ -68,5 +71,16 @@
     <button class="btn" type="submit">{{.T "Mettre à la corbeille"}}</button>
   </form>{{end}}
 </div>
+{{end}}
+{{if .MoveTargets}}
+<form class="stack" method="post" action="{{.Base}}/d/{{.Bill.ID}}/deplacer">
+  <div class="inline">
+    <div class="field"><label for="move-to">{{.T "Déplacer vers…"}}</label><select class="select" id="move-to" name="to" aria-describedby="move-note">
+      {{range .MoveTargets}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+    </select></div>
+    <button class="btn" type="submit">{{.T "Déplacer"}}</button>
+  </div>
+  <p class="help" id="move-note">{{.T "Le payeur et les personnes concernées sont retrouvés par leur nom dans l’autre projet, la catégorie et le moyen de paiement aussi (sinon ils restent vides). La répétition n’est pas gardée. La dépense quitte ce projet pour de bon."}}</p>
+</form>
 {{end}}
 {{template "foot" .}}

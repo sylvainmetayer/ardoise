@@ -1,0 +1,452 @@
+package main
+
+import (
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// petiteSetup : un serveur de test avec alice, son projet « Maison » (alice, Zoé, Yann) et le navigateur d'alice.
+func petiteSetup(t *testing.T) (*server, browser, []Member) {
+	t.Helper()
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	for _, n := range []string{"Zoé", "Yann"} {
+		alice.post("/p/maison/membres", url.Values{"id": {"0"}, "name": {n}, "weight": {"1"}, "activated": {"1"}})
+	}
+	all, _ := srv.st.Members("maison", 0)
+	var ms []Member // dans l'ordre de création : alice, Zoé, Yann (la base les rend par nom)
+	for _, n := range []string{"alice", "Zoé", "Yann"} {
+		for _, m := range all {
+			if m.Name == n {
+				ms = append(ms, m)
+			}
+		}
+	}
+	return srv, alice, ms
+}
+
+func allBills(t *testing.T, srv *server, pid string) []Bill {
+	t.Helper()
+	zero := int64(0)
+	bills, err := srv.st.Bills(pid, BillFilter{Deleted: &zero})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bills
+}
+
+func TestParseExpr(t *testing.T) {
+	for in, want := range map[string]float64{
+		"12,50": 12.5, "12,50+8": 20.5, "3*4,20": 12.6, "50-5,5": 44.5, " 1 234,5 € ": 1234.5, "2+3*4": 14, "10-2-3": 5, "0.5+.25": 0.75, "2*3*4": 24,
+	} {
+		if got, ok := parseExpr(in); !ok || math.Abs(got-want) > 1e-9 {
+			t.Errorf("parseExpr(%q) = %v %v, attendu %v", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"1/0", "2**3", "-5", "+5", "abc", "12 euros", "(1+2)", "0", "3-3", "3-5", "1e3", "", "12+", "*3", "1.2.3", ".", "NaN", "Inf",
+		"999999999+1", "1000000*1000", strings.Repeat("9", 400), "5 - -3", "1,5,5"} {
+		if got, ok := parseExpr(in); ok {
+			t.Errorf("parseExpr(%q) = %v accepté", in, got)
+		}
+	}
+}
+
+func TestAmountExpressionInForm(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	base, id := "/p/maison", itoa(ms[0].ID)
+	form := func(amount, what string) url.Values {
+		return url.Values{"amount": {amount}, "what": {what}, "payer": {id}, "for": {id}, "date": {"2026-12-10"}}
+	}
+	if loc := alice.post(base+"/ajouter", form("12,50+8", "Pain")); loc != base+"?ok=added" {
+		t.Fatalf("arrivée : %q", loc)
+	}
+	if b := allBills(t, srv, "maison"); len(b) != 1 || b[0].Amount != 20.5 {
+		t.Fatalf("dépenses : %+v", b)
+	}
+	for _, bad := range []string{"1/0", "2**3", "-5", "texte", "(2+3)", "0", "4-4"} {
+		rec := alice.do("POST", base+"/ajouter", form(bad, "Refusée"))
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%q : code %d", bad, rec.Code)
+		}
+		wants(t, rec.Body.String(), `aria-invalid="true"`, `aria-describedby="amount-hint amount-help"`, "ou un calcul")
+	}
+	if len(allBills(t, srv, "maison")) != 1 {
+		t.Error("un montant refusé a enregistré une dépense")
+	}
+	// Une erreur ailleurs : le calcul est réaffiché résolu.
+	rec := alice.do("POST", base+"/ajouter", form("3*4,20", ""))
+	if rec.Code != 422 {
+		t.Fatalf("code %d", rec.Code)
+	}
+	wants(t, rec.Body.String(), `value="12,6"`, `inputmode="text"`)
+}
+
+func TestPercentSplit(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	base := "/p/maison"
+	form := func(amount string, pcts ...string) url.Values {
+		v := url.Values{"amount": {amount}, "what": {"Resto"}, "payer": {itoa(ms[0].ID)}, "date": {"2026-12-10"}, "split": {"pct"}}
+		for i, p := range pcts {
+			v.Set("part-"+itoa(ms[i].ID), p)
+		}
+		return v
+	}
+	// Total différent de 100 : refusé, rien n'est écrit, l'erreur est liée au champ.
+	for _, pcts := range [][]string{{"50", "40", "20"}, {"33", "33", "33"}, {"33,33", "33,33", "33,3"}, {"abc", "50", "50"}} {
+		rec := alice.do("POST", base+"/ajouter", form("100", pcts...))
+		if rec.Code != 422 {
+			t.Errorf("%v : code %d", pcts, rec.Code)
+		}
+		wants(t, rec.Body.String(), `aria-describedby="parts-note parts-help"`, `aria-invalid="true"`, `<option value="pct" selected>`)
+	}
+	if len(allBills(t, srv, "maison")) != 0 {
+		t.Fatal("un total refusé a enregistré des dépenses")
+	}
+	// 33,33 / 33,33 / 33,34 : la somme des parts fait le montant, au centime.
+	for _, amount := range []string{"100", "10", "0,10", "99,99", "7"} {
+		before := len(allBills(t, srv, "maison"))
+		alice.post(base+"/ajouter", form(amount, "33,33", "33,33", "33,34"))
+		got := allBills(t, srv, "maison")[before:]
+		if len(got) != 3 {
+			t.Fatalf("%s : %d dépenses", amount, len(got))
+		}
+		cents, want := int64(0), 0.0
+		for _, b := range got {
+			cents += int64(math.Round(b.Amount * 100))
+		}
+		want, _ = parseAmount(amount)
+		if cents != int64(math.Round(want*100)) {
+			t.Errorf("%s : les parts font %d centimes", amount, cents)
+		}
+	}
+	// 100 € : exactement 33,33 / 33,33 / 33,34, chacun une dépense simple, comme « montants à la main ».
+	byOwer := func(bills []Bill) map[int64]float64 {
+		out := map[int64]float64{}
+		for _, b := range bills {
+			if len(b.OwerIDs) != 1 || !strings.HasSuffix(b.What, ")") {
+				t.Errorf("dépense : %+v", b)
+				continue
+			}
+			out[b.OwerIDs[0]] = b.Amount
+		}
+		return out
+	}
+	if m := byOwer(allBills(t, srv, "maison")[:3]); m[ms[0].ID] != 33.33 || m[ms[1].ID] != 33.33 || m[ms[2].ID] != 33.34 {
+		t.Errorf("100 € : %v", m)
+	}
+	// 10 € : 3,333 arrondi trois fois à 3,33 laisse un centime, pour celui qui a le plus gros pourcentage.
+	if m := byOwer(allBills(t, srv, "maison")[3:6]); m[ms[0].ID] != 3.33 || m[ms[1].ID] != 3.33 || m[ms[2].ID] != 3.34 {
+		t.Errorf("10 € : %v", m)
+	}
+	// Tolérance d'un centième : 99,99 passe, une personne à 0 % n'a pas de dépense.
+	alice.post(base+"/ajouter", form("50", "50", "49,99", "0"))
+	if len(allBills(t, srv, "maison")) != 17 {
+		t.Errorf("dépenses : %d", len(allBills(t, srv, "maison")))
+	}
+}
+
+func TestProjectsTotal(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	alice.post("/projets", url.Values{"name": {"Voyage"}})
+	vm, _ := srv.st.Members("voyage", 0)
+	alice.post("/p/voyage/membres", url.Values{"id": {"0"}, "name": {"Léa"}, "weight": {"1"}, "activated": {"1"}})
+	vm, _ = srv.st.Members("voyage", 0)
+	pay := func(pid string, payer, other Member, amount string) {
+		alice.post("/p/"+pid+"/ajouter", url.Values{"amount": {amount}, "what": {"x"}, "payer": {itoa(payer.ID)}, "for": {itoa(payer.ID), itoa(other.ID)}, "date": {"2026-12-10"}})
+	}
+	total := func() string { return html2(alice.page("/projets")) }
+	// Rien de dû : l'équilibre, en toutes lettres.
+	wants(t, total(), "En tout : tu es à l’équilibre")
+	pay("maison", ms[0], ms[1], "30") // alice : + 15
+	pay("voyage", vm[1], vm[0], "10") // alice : − 5
+	wants(t, total(), "En tout : on te doit "+money(10))
+	wants(t, alice.do("GET", "/projets", nil, "Accept-Language", "en").Body.String(), "In total: you are owed "+money(10))
+	pay("voyage", vm[1], vm[0], "20") // alice : − 10 de plus, soit − 15 ; total 0
+	wants(t, total(), "En tout : tu es à l’équilibre")
+	pay("voyage", vm[1], vm[0], "10") // − 20 ; total − 5
+	wants(t, total(), "En tout : tu dois "+money(5))
+	// Un projet archivé n'entre pas dans la somme : il reste Maison seul, + 15.
+	p, _ := srv.st.Project("voyage")
+	ts := int64(5)
+	p.ArchivedTs = &ts
+	srv.st.SaveProject(&p, false)
+	wants(t, total(), "En tout : on te doit "+money(15))
+	// Équilibre exact.
+	pay("maison", ms[1], ms[0], "30") // alice : − 15 → 0
+	wants(t, total(), "En tout : tu es à l’équilibre")
+	// Aucun projet ne la rattache à une personne : pas de ligne.
+	srv.st.db.Exec(`UPDATE members SET user_id=NULL WHERE user_id='alice'`)
+	if body := alice.page("/projets"); strings.Contains(body, "En tout") {
+		t.Error("ligne affichée sans personne rattachée")
+	}
+}
+
+func html2(s string) string { return strings.NewReplacer("&#43;", "+", "&nbsp;", " ").Replace(s) }
+
+// remindBox reçoit tous les messages ntfy du serveur de test, avec leur en-tête d'autorisation.
+func remindBox(t *testing.T, srv *server) chan string {
+	t.Helper()
+	got := make(chan string, 10)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := make([]byte, 2048)
+		n, _ := r.Body.Read(b)
+		got <- string(b[:n]) + "|" + r.Header.Get("Click") + "|" + r.Header.Get("Authorization")
+	}))
+	t.Cleanup(ts.Close)
+	srv.ntfyURL, srv.ntfyToken, srv.publicURL = ts.URL, "secret-token", "https://ardoise.example"
+	return got
+}
+
+func TestReminders(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	now := at("2026-12-01")
+	srv.now = func() int64 { return now }
+	got := remindBox(t, srv)
+	// Zoé a payé 30 pour elle et alice : alice lui doit 15.
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"30"}, "what": {"x"}, "payer": {itoa(ms[1].ID)}, "for": {itoa(ms[0].ID), itoa(ms[1].ID)}, "date": {"2026-12-01"}})
+	silentAll := func() {
+		t.Helper()
+		select {
+		case m := <-got:
+			t.Fatalf("message inattendu : %s", m)
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+	at2 := func(d time.Duration) { now = at("2026-12-01") + int64(d.Seconds()) }
+	day := 24 * time.Hour
+
+	// Réglage par le web : réservé aux admins, et valeur inconnue = jamais.
+	srv.st.EnsureUser("bob")
+	srv.st.SetUserShare("maison", "bob", levelMaintainer)
+	if rec := (browser{t, srv.routes(), "bob"}).do("POST", "/p/maison/rappel", url.Values{"remind": {"w"}}); rec.Code != 403 {
+		t.Errorf("réglage par un non-admin : %d", rec.Code)
+	}
+	if loc := alice.post("/p/maison/rappel", url.Values{"remind": {"zzz"}}); loc != "/p/maison/reglages?ok=remind" {
+		t.Errorf("arrivée : %q", loc)
+	}
+	if v, _ := srv.st.ProjectRemind("maison"); v != "" {
+		t.Errorf("valeur inconnue enregistrée : %q", v)
+	}
+	// Notifications du projet désactivées : rien ne part, la date de rappel n'avance pas.
+	alice.post("/p/maison/rappel", url.Values{"remind": {"w"}})
+	wants(t, alice.page("/p/maison/reglages"), `<option value="w" selected>`, "Rappeler les soldes à régler")
+	at2(30 * day)
+	srv.runReminders()
+	silentAll()
+	if r, _ := srv.st.Reminders(); len(r) != 1 || r[0].Last != now-30*86400 {
+		t.Fatalf("rappel : %+v (maintenant %d)", r, now)
+	}
+	// Activé : l'échéance compte depuis l'activation du rappel (le 1er), pas avant.
+	srv.st.SetProjectNtfy("maison", true)
+	at2(6 * day)
+	srv.runReminders()
+	silentAll()
+	// Remise du compteur au 1er décembre par l'activation ci-dessus : une semaine plus tard, un seul message.
+	srv.st.db.Exec(`UPDATE projects SET reminded_ts=? WHERE id='maison'`, at("2026-12-01"))
+	at2(7 * day)
+	srv.runReminders()
+	select {
+	case m := <-got:
+		wants(t, m, "Rappel : soldes à régler dans Maison", "alice doit "+money(15)+" à Zoé", "/p/maison")
+		if strings.Contains(strings.SplitN(m, "|", 2)[0], "secret-token") || strings.Contains(m, "/i/") {
+			t.Errorf("jeton ou lien d'invité dans le message : %s", m)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("aucun rappel à l'échéance")
+	}
+	// Pas deux fois : ni tout de suite, ni après un « redémarrage » (tout vient de la base).
+	srv.runReminders()
+	at2(7*day + time.Hour)
+	srv.runReminders()
+	srv.runReminders()
+	silentAll()
+	// Chaque semaine : le suivant, une semaine après l'envoi.
+	at2(14 * day)
+	srv.runReminders()
+	if m := <-got; !strings.Contains(m, "alice doit "+money(15)) {
+		t.Errorf("deuxième rappel : %s", m)
+	}
+	// Plus de solde : pas de message, même à l'échéance.
+	alice.post("/p/maison/rembourser", url.Values{"from": {itoa(ms[0].ID)}, "to": {itoa(ms[1].ID)}, "amount": {"15"}})
+	<-got // la notification ordinaire du remboursement
+	at2(30 * day)
+	srv.runReminders()
+	silentAll()
+	// Chaque mois : rien au bout de 30 jours, un message au bout d'un mois civil.
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"30"}, "what": {"y"}, "payer": {itoa(ms[1].ID)}, "for": {itoa(ms[0].ID), itoa(ms[1].ID)}, "date": {"2026-12-30"}})
+	<-got // la notification ordinaire de la dépense
+	srv.st.SetProjectRemind("maison", "m", now)
+	srv.st.MarkReminded("maison", at("2026-12-31"))
+	now = at("2027-01-30")
+	srv.runReminders()
+	silentAll()
+	now = at("2027-01-31")
+	srv.runReminders()
+	if m := <-got; !strings.Contains(m, "alice doit "+money(15)) {
+		t.Errorf("rappel mensuel : %s", m)
+	}
+	// Un projet archivé n'est pas relancé.
+	p, _ := srv.st.Project("maison")
+	ts := int64(5)
+	p.ArchivedTs = &ts
+	srv.st.SaveProject(&p, false)
+	now = at("2027-06-01")
+	srv.runReminders()
+	silentAll()
+}
+
+func TestMoveBill(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	srv.now = func() int64 { return at("2026-12-10") }
+	alice.post("/projets", url.Values{"name": {"Vacances"}})
+	alice.post("/p/vacances/membres", url.Values{"id": {"0"}, "name": {"Zoé"}, "weight": {"1"}, "activated": {"1"}})
+	vm, _ := srv.st.Members("vacances", 0)
+	// Dans Vacances : le nom de Zoé s'écrit autrement (casse, espaces de bord), alice y est déjà.
+	z := vm[1]
+	z.Name = "  ZOÉ "
+	srv.st.SaveMember(&z)
+	cats, _ := srv.st.Labels("maison", "categories", "a")
+	pms, _ := srv.st.Labels("maison", "payment_modes", "a")
+	vcats, _ := srv.st.Labels("vacances", "categories", "a")
+	vpms, _ := srv.st.Labels("vacances", "payment_modes", "a")
+	srv.st.AddLabel("maison", "categories", Label{Name: sp("Spécial")})
+	cats, _ = srv.st.Labels("maison", "categories", "a")
+	special := cats[len(cats)-1]
+
+	mk := func(what string, cat, pm int64, owers ...int64) Bill {
+		b := Bill{ProjectID: "maison", What: what, Amount: 42.5, Timestamp: at("2026-12-05"), PayerID: ms[1].ID, CategoryID: cat, PaymentModeID: pm,
+			PaymentMode: "c", Repeat: "m", RepeatFreq: 1, LastChanged: 1}
+		if err := srv.st.SaveBill(&b, owers); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	move := func(b browser, path string, to string) *httptest.ResponseRecorder {
+		return b.do("POST", path, url.Values{"to": {to}})
+	}
+	billPath := func(b Bill) string { return "/p/maison/d/" + itoa(b.ID) }
+
+	// Nominal.
+	b := mk("Pizza", cats[0].ID, pms[0].ID, ms[0].ID, ms[1].ID)
+	wants(t, alice.page(billPath(b)), "Déplacer vers…", `<option value="vacances">Vacances</option>`)
+	rec := move(alice, billPath(b)+"/deplacer", "vacances")
+	if rec.Code != 303 || rec.Header().Get("Location") != "/p/vacances?ok=moved" {
+		t.Fatalf("déplacement : %d %s %s", rec.Code, rec.Header().Get("Location"), rec.Body)
+	}
+	wants(t, alice.page("/p/vacances?ok=moved"), "Dépense déplacée ici.")
+	if _, err := srv.st.Bill("maison", b.ID); err != errNotFound {
+		t.Errorf("la dépense reste dans l'origine (corbeille comprise) : %v", err)
+	}
+	got := allBills(t, srv, "vacances")
+	if len(got) != 1 {
+		t.Fatalf("destination : %+v", got)
+	}
+	g := got[0]
+	if g.What != "Pizza" || g.Amount != 42.5 || g.Timestamp != b.Timestamp || g.PayerID != vm[1].ID || g.Repeat != "n" || g.Deleted != 0 ||
+		g.CategoryID != vcats[0].ID || g.PaymentModeID != vpms[0].ID || g.PaymentMode != "c" || len(g.OwerIDs) != 2 {
+		t.Errorf("dépense déplacée : %+v (catégories %v, moyens %v)", g, vcats[0].ID, vpms[0].ID)
+	}
+	for _, id := range g.OwerIDs {
+		if id != vm[0].ID && id != vm[1].ID {
+			t.Errorf("bénéficiaire hors destination : %d", id)
+		}
+	}
+	jo, _ := srv.st.Journal("maison", 5)
+	jd, _ := srv.st.Journal("vacances", 5)
+	if jo[0].Action != "moveout" || jd[0].Action != "movein" || !strings.Contains(jo[0].What, "Vacances") || !strings.Contains(jd[0].What, "Maison") {
+		t.Errorf("journal : %+v %+v", jo[0], jd[0])
+	}
+	wants(t, alice.page("/p/vacances/journal"), "a reçu d’un autre projet")
+
+	// Catégorie sans équivalent : vide ; une catégorie « Remboursement » reste telle quelle.
+	b2 := mk("Spécial", special.ID, 0, ms[0].ID)
+	if rec := move(alice, billPath(b2)+"/deplacer", "vacances"); rec.Code != 303 {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if got := allBills(t, srv, "vacances"); got[len(got)-1].CategoryID != 0 || got[len(got)-1].PaymentModeID != 0 {
+		t.Errorf("sans équivalent : %+v", got[len(got)-1])
+	}
+
+	// Personne manquante : message qui la nomme, et rien ne change.
+	b3 := mk("Avec Yann", cats[0].ID, 0, ms[0].ID, ms[2].ID)
+	before := len(allBills(t, srv, "vacances"))
+	rec = move(alice, billPath(b3)+"/deplacer", "vacances")
+	if rec.Code != 422 {
+		t.Fatalf("code %d", rec.Code)
+	}
+	wants(t, rec.Body.String(), "Yann", "Vacances")
+	if _, err := srv.st.Bill("maison", b3.ID); err != nil || len(allBills(t, srv, "vacances")) != before {
+		t.Error("un déplacement refusé a modifié les projets")
+	}
+	// Nom en double dans la destination : ambigu, refusé.
+	srv.st.SaveMember(&Member{ProjectID: "vacances", Name: "zoé", Weight: 1, Activated: true})
+	b4 := mk("Ambigu", 0, 0, ms[1].ID)
+	if rec := move(alice, billPath(b4)+"/deplacer", "vacances"); rec.Code != 422 || len(allBills(t, srv, "vacances")) != before {
+		t.Errorf("nom en double : %d", rec.Code)
+	}
+
+	// Projet de destination inconnu, ou le même, ou archivé.
+	if rec := move(alice, billPath(b3)+"/deplacer", "nope"); rec.Code != 404 {
+		t.Errorf("projet inconnu : %d", rec.Code)
+	}
+	if rec := move(alice, billPath(b3)+"/deplacer", "maison"); rec.Code != 422 {
+		t.Errorf("même projet : %d", rec.Code)
+	}
+
+	// Droits : bob lit l'origine seulement, ou y écrit sans pouvoir écrire à l'arrivée.
+	srv.st.EnsureUser("bob")
+	bob := browser{t, srv.routes(), "bob"}
+	b5 := mk("Droits", cats[0].ID, 0, ms[1].ID)
+	srv.st.SaveMember(&Member{ProjectID: "maison", Name: "Bob", Weight: 1, Activated: true})
+	for _, c := range []struct{ from, to, code int }{{1, 2, 403}, {2, 1, 403}, {2, 0, 404}, {1, 1, 403}} {
+		srv.st.SetUserShare("maison", "bob", c.from)
+		srv.st.SetUserShare("vacances", "bob", c.to)
+		rec := move(bob, billPath(b5)+"/deplacer", "vacances")
+		if rec.Code != c.code {
+			t.Errorf("origine %d, arrivée %d : %d au lieu de %d", c.from, c.to, rec.Code, c.code)
+		}
+	}
+	if _, err := srv.st.Bill("maison", b5.ID); err != nil {
+		t.Error("une dépense refusée a disparu")
+	}
+	// Le formulaire n'est proposé que si les deux droits y sont.
+	srv.st.SetUserShare("maison", "bob", 2)
+	srv.st.SetUserShare("vacances", "bob", 1)
+	if strings.Contains(bob.page(billPath(b5)), "Déplacer vers") {
+		t.Error("formulaire proposé sans droit d'ajout à l'arrivée")
+	}
+	srv.st.SetUserShare("vacances", "bob", 2)
+	wants(t, bob.page(billPath(b5)), "Déplacer vers…")
+
+	// Invité : ni formulaire, ni route.
+	if err := srv.st.NewLink("maison", "Zoé", 2, &ms[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	links, _ := srv.st.Links("maison")
+	g0 := "/i/" + links[0].Token + "/d/" + itoa(b5.ID)
+	guest := browser{t, srv.routes(), ""}
+	if strings.Contains(guest.page(g0), "Déplacer vers") {
+		t.Error("formulaire proposé à un invité")
+	}
+	if rec := move(guest, g0+"/deplacer", "vacances"); rec.Code == 303 || rec.Code == 200 {
+		t.Errorf("invité : %d", rec.Code)
+	}
+	if _, err := srv.st.Bill("maison", b5.ID); err != nil {
+		t.Error("l'invité a déplacé une dépense")
+	}
+
+	// Projet qui interdit la suppression : pas de déplacement non plus.
+	p, _ := srv.st.Project("maison")
+	p.DeletionDisabled = true
+	srv.st.SaveProject(&p, false)
+	if rec := move(alice, billPath(b5)+"/deplacer", "vacances"); rec.Code != 403 {
+		t.Errorf("suppression désactivée : %d", rec.Code)
+	}
+}
