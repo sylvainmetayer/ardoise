@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"html"
 	"html/template"
@@ -83,6 +84,26 @@ func (s *server) notify(p *Project, actor, action string) {
 	}()
 }
 
+// linkActor nomme l'invité d'un lien comme le fait le web : la personne rattachée au lien, sinon son libellé,
+// sinon « invité ». Le journal le traduit à l'affichage (« Nom (invité) »).
+func (s *server) linkActor(sh Share) (string, error) {
+	mid, err := s.st.LinkMember(sh.ID)
+	if err != nil {
+		return "", err
+	}
+	if mid != nil {
+		if m, err := s.st.Member(sh.ProjectID, *mid); err == nil {
+			return m.Name + " (invité)", nil
+		} else if !errors.Is(err, errNotFound) {
+			return "", err
+		}
+	}
+	if sh.Label != nil && strings.TrimSpace(*sh.Label) != "" {
+		return strings.TrimSpace(*sh.Label) + " (invité)", nil
+	}
+	return "invité", nil
+}
+
 // recordAPI journalise une action venue de l'API Cospend (MoneyBuster).
 func (s *server) recordAPI(c pctx, action string, b Bill) {
 	p, err := s.st.Project(c.pid)
@@ -91,7 +112,7 @@ func (s *server) recordAPI(c pctx, action string, b Bill) {
 	}
 	actor := c.uid
 	if actor == "" {
-		actor = "invité"
+		actor = c.actor
 	}
 	s.record(&p, actor, action, billLine(b), true)
 }

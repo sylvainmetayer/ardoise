@@ -25,7 +25,7 @@ d'après le comportement de l'API de Cospend, sans reprise de son code. Un grand
 Julien Veyssier pour ces deux outils.
 
 Ce qu'il fait, en bref : projets, dépenses avec répartitions à la main, soldes et plan de
-remboursement, partages par compte et liens d'invité, statistiques, export CSV, dépenses
+remboursement, partages par compte et liens d'invité, statistiques, export CSV, export et import JSON complets d'un projet, dépenses
 répétées, notifications ntfy, français et anglais. La visite guidée avec captures est sur
 **[ardoise.sylvain.dev](https://ardoise.sylvain.dev)**.
 
@@ -69,7 +69,45 @@ sans shell ; la base vit dans le volume `/data`.
 
 **`-dev-user` supprime l'authentification** : quiconque atteint le port est `alice`. C'est
 pour un essai sur son propre poste, à ne jamais exposer. Ardoise n'a pas de page de
-connexion ; pour un vrai usage, il faut un proxy d'authentification (section suivante).
+connexion ; pour un vrai usage, il faut un proxy d'authentification (sections suivantes).
+
+## Installer avec Docker
+
+Image : `ghcr.io/sylvainmetayer/ardoise`, étiquette `main` (dernière construction de la
+branche principale) ou `sha-<commit>` pour en épingler une. Un volume, `/data`, porte la
+base SQLite ; le serveur écoute sur le port 8080. N'ouvrir le port qu'au proxy, et garder
+le volume sur un disque sauvegardé (l'uid 65532 doit pouvoir y écrire, `chown 65532` pour
+un dossier monté) :
+
+```sh
+docker run -d --name ardoise --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 -v ardoise:/data \
+  ghcr.io/sylvainmetayer/ardoise:main \
+  serve -db /data/ardoise.db -web-user-header Remote-User \
+  -client-ip-header X-Forwarded-For -public-url https://ardoise.example
+```
+
+Donner une commande remplace celle de l'image : `-db /data/ardoise.db` est à répéter.
+Options de `serve` :
+
+| Option | Rôle | Défaut |
+|---|---|---|
+| `-db` | fichier SQLite (créé s'il manque) | `ardoise.db` |
+| `-addr` | adresse d'écoute | `:8080` |
+| `-public-url` | adresse vue du dehors, pour les liens d'invité, les codes QR et les liens ntfy | aucune |
+| `-web-user-header` | en-tête où le proxy écrit l'identifiant connecté | aucun |
+| `-client-ip-header` | en-tête qui porte l'adresse du client (sa dernière valeur compte), pour la limite des échecs | l'adresse de la connexion |
+| `-tz` | fuseau des dates affichées et saisies | `Europe/Paris` |
+| `-ntfy-url` | adresse du sujet ntfy à prévenir (jeton dans `ARDOISE_NTFY_TOKEN`) | aucune |
+| `-dev-user` | compte utilisé pour le web sans proxy : **aucune authentification**, sur son propre poste seulement | aucun |
+
+**Mise à jour** : sauvegarder la base, tirer la nouvelle image, recréer le conteneur. Le
+schéma de la base est mis à niveau au démarrage. **Sauvegarde** : la base est en mode WAL,
+donc copier `ardoise.db` seul pendant que le serveur tourne peut perdre des écritures
+récentes. Soit arrêter le conteneur et copier tout le volume, soit lancer
+`sqlite3 ardoise.db ".backup 'copie.db'"` sur le fichier, depuis l'hôte. L'export JSON d'un
+projet (réglages, section « Suivi ») sert à déplacer ou archiver un projet, mais il omet les
+liens d'invité, les mots de passe d'appli et les partages : ce n'est pas une sauvegarde.
 
 ## Derrière un proxy d'authentification
 
@@ -80,9 +118,11 @@ connexion ; pour un vrai usage, il faut un proxy d'authentification (section sui
 
 - `-web-user-header` : l'en-tête où le proxy écrit l'identifiant connecté. Ardoise lui fait
   confiance sans vérifier : le proxy doit l'effacer des requêtes des clients et être le seul
-  chemin vers Ardoise.
+  chemin vers Ardoise. Si Ardoise est joignable directement, n'importe qui peut envoyer cet
+  en-tête et se faire passer pour n'importe qui, administrateur de chaque projet compris :
+  ne la lier qu'au proxy.
 - `-client-ip-header` : en-tête qui porte l'adresse du client, pour limiter les échecs (10
-  par adresse sur 10 minutes). Derrière un proxy de confiance seulement.
+  par adresse sur 10 minutes, une plage IPv6 /64 comptant pour une adresse). Derrière un proxy de confiance seulement.
 - `-public-url` : l'adresse vue du dehors, pour les liens d'invité et les notifications.
 - `-ntfy-url` (jeton dans la variable `ARDOISE_NTFY_TOKEN`) et `-tz` sont facultatifs.
 
@@ -111,10 +151,10 @@ Deux autres façons de connecter MoneyBuster, depuis l'interface web :
 
 Ces chemins doivent atteindre Ardoise **sans** passer par la connexion du proxy, car ils
 ont leur propre authentification : `/status.php`, `/ocs/v2.php/cloud/capabilities`,
-`/ocs/v2.php/apps/cospend/*`, `/index.php/apps/cospend/api/ping`,
+`/ocs/v2.php/apps/cospend/api/v1/*`, `/index.php/apps/cospend/api/ping`,
 `/index.php/apps/cospend/api/projects/*` et `/index.php/apps/cospend/apiv2/projects/*`
 (liens d'invité lus par MoneyBuster), `/i/*` (liens d'invité dans un navigateur) et
-`/static/*`. Tout le reste, dont `/index.php/login/flow` et les images des codes QR
+`/static/*` (`/robots.txt` peut rester ouvert aussi). Tout le reste, dont `/index.php/login/flow` et les images des codes QR
 (`/p/*/liens/*/qr.png`), reste derrière la connexion.
 
 Le jeton d'un lien d'invité fait partie de l'adresse : Ardoise ne l'écrit pas dans son
