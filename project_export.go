@@ -1,0 +1,353 @@
+package main
+
+// Export et import complets d'un projet, en JSON versionné. L'export ne contient ni lien d'invité (un jeton
+// est un secret), ni mot de passe d'appli, ni partage par compte : l'import crée toujours un NOUVEAU projet
+// pour la personne connectée, jamais d'écrasement.
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	exportFormat  = "ardoise-project"
+	exportVersion = 1
+	importMax     = 5 << 20 // taille du fichier d'import
+	importSlack   = 1 << 20 // marge du corps multipart autour du fichier
+	importPath    = "POST /projets/importer"
+
+	maxImportMembers = 200
+	maxImportLabels  = 200
+	maxImportBills   = 20000
+	maxText          = 200  // noms, libellés, devise
+	maxComment       = 5000 // commentaire de dépense
+)
+
+type exportLabel struct {
+	ID    int64   `json:"id"`
+	Name  *string `json:"name"`
+	Color *string `json:"color"`
+	Icon  *string `json:"icon"`
+	Order int64   `json:"order"`
+	OldID *string `json:"old_id,omitempty"` // moyens de paiement seulement
+}
+
+type exportMember struct {
+	ID        int64   `json:"id"`
+	Name      string  `json:"name"`
+	Weight    float64 `json:"weight"`
+	Activated bool    `json:"activated"`
+	Color     *string `json:"color"`
+	UserID    *string `json:"user_id"`
+}
+
+type exportBill struct {
+	ID              int64   `json:"id"`
+	What            string  `json:"what"`
+	Amount          float64 `json:"amount"`
+	Timestamp       int64   `json:"timestamp"`
+	PayerID         int64   `json:"payer_id"`
+	OwerIDs         []int64 `json:"owers"`
+	CategoryID      int64   `json:"category_id"`
+	PaymentModeID   int64   `json:"payment_mode_id"`
+	PaymentMode     string  `json:"payment_mode"`
+	Comment         string  `json:"comment"`
+	Repeat          string  `json:"repeat"`
+	RepeatFreq      int64   `json:"repeat_frequency"`
+	RepeatAllActive bool    `json:"repeat_all_active"`
+	RepeatUntil     *string `json:"repeat_until"`
+	Deleted         bool    `json:"deleted"` // dans la corbeille
+}
+
+type projectFile struct {
+	Format   string `json:"format"`
+	Version  int    `json:"version"`
+	Exported int64  `json:"exported_at"`
+	Project  struct {
+		Name             string  `json:"name"`
+		Currency         *string `json:"currency"`
+		CategorySort     string  `json:"category_sort"`
+		PaymentModeSort  string  `json:"payment_mode_sort"`
+		DeletionDisabled bool    `json:"deletion_disabled"`
+	} `json:"project"`
+	Members      []exportMember `json:"members"`
+	Categories   []exportLabel  `json:"categories"`
+	PaymentModes []exportLabel  `json:"payment_modes"`
+	Bills        []exportBill   `json:"bills"`
+}
+
+func (s *server) webExportJSON(w http.ResponseWriter, r *http.Request, c wctx) error {
+	pid, p := c.page.P.ID, c.page.P
+	f := projectFile{Format: exportFormat, Version: exportVersion, Exported: s.now(),
+		Members: []exportMember{}, Categories: []exportLabel{}, PaymentModes: []exportLabel{}, Bills: []exportBill{}}
+	f.Project.Name, f.Project.Currency, f.Project.CategorySort, f.Project.PaymentModeSort, f.Project.DeletionDisabled =
+		p.Name, p.CurrencyName, p.CategorySort, p.PaymentModeSort, p.DeletionDisabled
+	for _, m := range c.members {
+		f.Members = append(f.Members, exportMember{m.ID, m.Name, m.Weight, m.Activated, m.Color, m.UserID})
+	}
+	for table, dst := range map[string]*[]exportLabel{"categories": &f.Categories, "payment_modes": &f.PaymentModes} {
+		labels, err := s.st.Labels(pid, table, "a")
+		if err != nil {
+			return err
+		}
+		for _, l := range labels {
+			*dst = append(*dst, exportLabel{l.ID, l.Name, l.Color, l.Icon, l.Order, l.OldID})
+		}
+	}
+	bills, err := s.st.Bills(pid, BillFilter{})
+	if err != nil {
+		return err
+	}
+	for _, b := range bills {
+		f.Bills = append(f.Bills, exportBill{b.ID, b.What, b.Amount, b.Timestamp, b.PayerID, b.OwerIDs, b.CategoryID,
+			b.PaymentModeID, b.PaymentMode, b.Comment, b.Repeat, b.RepeatFreq, b.RepeatAllActive != 0, b.RepeatUntil, b.Deleted != 0})
+	}
+	body, err := json.MarshalIndent(f, "", " ")
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="ardoise-`+slug(pid)+`.json"`)
+	_, err = w.Write(append(body, '\n'))
+	return err
+}
+
+// importErr : un refus lisible. format est une phrase française traduite à l'affichage ; arg nomme le champ fautif.
+type importErr struct{ format, arg string }
+
+func (e *importErr) Error() string { return e.format + " " + e.arg }
+
+func bad(format string, a ...any) *importErr {
+	e := &importErr{format: format}
+	if len(a) > 0 {
+		e.arg = fmt.Sprint(a...)
+	}
+	return e
+}
+
+func okText(s string, max int) bool { return utf8.ValidString(s) && utf8.RuneCountInString(s) <= max }
+
+func okOptText(s *string, max int) bool { return s == nil || okText(*s, max) }
+
+// decodeProject lit et valide un export : format, version, tailles, références, montants.
+func decodeProject(r io.Reader) (*projectFile, *importErr) {
+	var f projectFile
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return nil, bad("Fichier illisible : ce n’est pas un export de projet Ardoise valide.")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, bad("Fichier illisible : ce n’est pas un export de projet Ardoise valide.")
+	}
+	if f.Format != exportFormat || f.Version != exportVersion {
+		return nil, bad("Ce fichier n’est pas un export Ardoise de version 1.")
+	}
+	const inv = "Export invalide, à corriger près de : %s"
+	name := strings.TrimSpace(f.Project.Name)
+	if name == "" || !okText(name, 100) || !okOptText(f.Project.Currency, 32) {
+		return nil, bad(inv, "project")
+	}
+	f.Project.Name = name
+	for _, v := range []*string{&f.Project.CategorySort, &f.Project.PaymentModeSort} {
+		if *v == "" {
+			*v = "a"
+		}
+		if len(*v) != 1 || !strings.Contains("amur", *v) {
+			return nil, bad(inv, "project sort")
+		}
+	}
+	if len(f.Members) > maxImportMembers || len(f.Categories) > maxImportLabels || len(f.PaymentModes) > maxImportLabels || len(f.Bills) > maxImportBills {
+		return nil, bad("Export trop volumineux (limites : 200 personnes, 200 catégories, 200 moyens de paiement, 20 000 dépenses).")
+	}
+	members := map[int64]bool{}
+	for i, m := range f.Members {
+		where := fmt.Sprintf("members[%d]", i)
+		if m.ID <= 0 || members[m.ID] || strings.TrimSpace(m.Name) == "" || !okText(m.Name, 100) ||
+			math.IsNaN(m.Weight) || math.IsInf(m.Weight, 0) || m.Weight < 0 || m.Weight > 1e6 ||
+			!okOptText(m.Color, 32) || !okOptText(m.UserID, maxText) {
+			return nil, bad(inv, where)
+		}
+		members[m.ID] = true
+	}
+	labelIDs := map[string]map[int64]bool{"categories": {0: true, categoryReimburse: true}, "payment_modes": {0: true}}
+	for table, list := range map[string][]exportLabel{"categories": f.Categories, "payment_modes": f.PaymentModes} {
+		for i, l := range list {
+			if l.ID <= 0 || labelIDs[table][l.ID] || !okOptText(l.Name, 100) || !okOptText(l.Color, 32) ||
+				!okOptText(l.Icon, 64) || !okOptText(l.OldID, 32) {
+				return nil, bad(inv, fmt.Sprintf("%s[%d]", table, i))
+			}
+			labelIDs[table][l.ID] = true
+		}
+	}
+	for i, b := range f.Bills {
+		where := fmt.Sprintf("bills[%d]", i)
+		okRepeat := b.Repeat == "" || (len(b.Repeat) == 1 && strings.Contains(frequencies, b.Repeat))
+		okPM := len(b.PaymentMode) <= 8 && utf8.ValidString(b.PaymentMode)
+		okUntil := true
+		if b.RepeatUntil != nil && *b.RepeatUntil != "" {
+			_, perr := time.Parse("2006-01-02", *b.RepeatUntil)
+			okUntil = perr == nil
+		}
+		if !okText(b.What, maxText) || !okText(b.Comment, maxComment) || math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) ||
+			math.Abs(b.Amount) >= 1e9 || b.Timestamp < 0 || b.Timestamp > 4102444800 || !okRepeat || !okPM || !okUntil ||
+			b.RepeatFreq < 0 || b.RepeatFreq > 1000 || len(b.OwerIDs) > maxImportMembers {
+			return nil, bad(inv, where)
+		}
+		if !members[b.PayerID] {
+			return nil, bad(inv, where+".payer_id")
+		}
+		for _, o := range b.OwerIDs {
+			if !members[o] {
+				return nil, bad(inv, where+".owers")
+			}
+		}
+		if !labelIDs["categories"][b.CategoryID] {
+			return nil, bad(inv, where+".category_id")
+		}
+		if !labelIDs["payment_modes"][b.PaymentModeID] {
+			return nil, bad(inv, where+".payment_mode_id")
+		}
+	}
+	return &f, nil
+}
+
+// ImportProject crée un nouveau projet de uid à partir d'un export validé, en une seule transaction.
+// L'identifiant est celui du nom du projet, suffixé s'il est pris. Un compte lié à une personne n'est gardé
+// que s'il est celui de uid : l'export d'un autre n'a pas à rattacher quelqu'un d'autre au projet.
+func (s *Store) ImportProject(f *projectFile, uid string, now int64) (string, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	pid := slug(f.Project.Name)
+	for i := 2; ; i++ {
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM projects WHERE id=?`, pid).Scan(&n); err != nil {
+			return "", err
+		}
+		if n == 0 {
+			break
+		}
+		pid = slug(f.Project.Name) + "-" + fmt.Sprint(i)
+	}
+	if _, err := tx.Exec(`INSERT INTO projects(`+projectCols+`) VALUES(?,?,?,?,NULL,?,?,?,'n',?)`,
+		pid, f.Project.Name, uid, f.Project.Currency, f.Project.DeletionDisabled, f.Project.CategorySort, f.Project.PaymentModeSort, now); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO users(id) VALUES(?)`, uid); err != nil {
+		return "", err
+	}
+	members := map[int64]int64{}
+	for _, m := range f.Members {
+		var user *string
+		if m.UserID != nil && *m.UserID == uid {
+			user = m.UserID
+		}
+		res, err := tx.Exec(`INSERT INTO members(project_id, name, weight, activated, color, user_id, last_changed) VALUES(?,?,?,?,?,?,?)`,
+			pid, strings.TrimSpace(m.Name), m.Weight, m.Activated, m.Color, user, now)
+		if err != nil {
+			return "", err
+		}
+		if members[m.ID], err = res.LastInsertId(); err != nil {
+			return "", err
+		}
+	}
+	labels := map[string]map[int64]int64{"categories": {0: 0, categoryReimburse: categoryReimburse}, "payment_modes": {0: 0}}
+	for table, list := range map[string][]exportLabel{"categories": f.Categories, "payment_modes": f.PaymentModes} {
+		for _, l := range list {
+			var res sql.Result
+			if table == "payment_modes" {
+				res, err = tx.Exec(`INSERT INTO payment_modes(project_id, old_id, name, color, icon, ord) VALUES(?,?,?,?,?,?)`,
+					pid, l.OldID, l.Name, l.Color, l.Icon, l.Order)
+			} else {
+				res, err = tx.Exec(`INSERT INTO categories(project_id, name, color, icon, ord) VALUES(?,?,?,?,?)`,
+					pid, l.Name, l.Color, l.Icon, l.Order)
+			}
+			if err != nil {
+				return "", err
+			}
+			if labels[table][l.ID], err = res.LastInsertId(); err != nil {
+				return "", err
+			}
+		}
+	}
+	for _, e := range f.Bills {
+		b := Bill{ProjectID: pid, What: e.What, Comment: e.Comment, Amount: e.Amount, Timestamp: e.Timestamp, PayerID: members[e.PayerID],
+			CategoryID: labels["categories"][e.CategoryID], PaymentModeID: labels["payment_modes"][e.PaymentModeID],
+			PaymentMode: e.PaymentMode, Repeat: e.Repeat, RepeatFreq: max(e.RepeatFreq, 1), RepeatUntil: e.RepeatUntil, LastChanged: now}
+		if b.PaymentMode == "" {
+			b.PaymentMode = "n"
+		}
+		if b.Repeat == "" {
+			b.Repeat = "n"
+		}
+		if b.RepeatUntil != nil && *b.RepeatUntil == "" {
+			b.RepeatUntil = nil
+		}
+		if e.RepeatAllActive {
+			b.RepeatAllActive = 1
+		}
+		if e.Deleted {
+			b.Deleted = 1
+		}
+		owers := []int64{}
+		for _, o := range e.OwerIDs {
+			owers = append(owers, members[o])
+		}
+		if err := saveBill(tx, &b, owers); err != nil {
+			return "", err
+		}
+	}
+	return pid, tx.Commit()
+}
+
+func (s *server) webImportProject(w http.ResponseWriter, r *http.Request, c wctx) error {
+	refuse := func(status int, e *importErr) error {
+		msg := c.page.T(e.format)
+		if strings.Contains(e.format, "%s") {
+			msg = c.page.Tf(e.format, e.arg)
+		}
+		return s.projectsPage(w, c, status, msg)
+	}
+	if err := r.ParseMultipartForm(importMax + importSlack); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return refuse(http.StatusRequestEntityTooLarge, bad("Le fichier dépasse la taille permise (5 Mo)."))
+		}
+		return refuse(http.StatusUnprocessableEntity, bad("Aucun fichier reçu."))
+	}
+	defer r.MultipartForm.RemoveAll()
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		return refuse(http.StatusUnprocessableEntity, bad("Aucun fichier reçu."))
+	}
+	defer file.Close()
+	// Le corps entier est borné par web() ; le fichier seul l'est ici, 5 Mo exacts.
+	data, err := io.ReadAll(io.LimitReader(file, importMax+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > importMax {
+		return refuse(http.StatusRequestEntityTooLarge, bad("Le fichier dépasse la taille permise (5 Mo)."))
+	}
+	f, ierr := decodeProject(strings.NewReader(string(data)))
+	if ierr != nil {
+		return refuse(http.StatusUnprocessableEntity, ierr)
+	}
+	pid, err := s.st.ImportProject(f, c.uid, s.now())
+	if err != nil {
+		return err
+	}
+	return done(w, r, "/p/"+url.PathEscape(pid)+"/reglages", "imported")
+}

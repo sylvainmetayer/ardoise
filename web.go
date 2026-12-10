@@ -132,7 +132,7 @@ var notices = map[string]string{
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
 	"restored": "Dépense restaurée.", "purged": "Dépense supprimée pour de bon.", "emptied": "Corbeille vidée.",
-	"password-removed": "Mot de passe d’appli retiré.",
+	"password-removed": "Mot de passe d’appli retiré.", "imported": "Projet importé.",
 }
 
 // done renvoie vers la page d'arrivée avec le code du message à y afficher.
@@ -200,7 +200,11 @@ func (s *server) web(need int, h whandler) http.Handler {
 		w.Header().Set("Content-Security-Policy", webCSP)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "private, no-cache") // pages de comptes et de liens d'invité : jamais gardées par un cache partagé
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		limit := int64(1 << 20)
+		if r.Pattern == importPath {
+			limit = importMax + importSlack
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		c := wctx{page: page{Lang: langOf(r)}}
 		if r.Method == http.MethodGet {
 			c.page.Notice = c.page.T(notices[r.URL.Query().Get("ok")])
@@ -344,6 +348,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	get("/{$}", 0, s.webHome)
 	get("/projets", 0, s.webProjects)
 	post("/projets", 0, s.webNewProject)
+	post("/projets/importer", 0, s.webImportProject)
 	// Les pages d'un projet existent deux fois : pour un compte, et pour un invité par son lien.
 	both := func(reg func(string, int, whandler), path string, need int, h whandler) {
 		reg("/p/{pid}"+path, need, h)
@@ -366,6 +371,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, "/corbeille", levelViewer, s.webTrash)
 	both(post, "/corbeille/{bid}/restaurer", levelParticipant, s.webRestoreBill)
 	both(post, "/corbeille/{bid}/supprimer", levelParticipant, s.webPurgeBill)
+	get("/p/{pid}/export.json", levelAdmin, s.webExportJSON)
 	post("/p/{pid}/corbeille/vider", levelMaintainer, s.webEmptyTrash)
 	post("/p/{pid}/membres", levelMaintainer, s.webSaveMember)
 	post("/p/{pid}/moi", levelParticipant, s.webClaimMember)

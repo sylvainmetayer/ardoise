@@ -25,7 +25,8 @@ code was written from scratch from the behaviour of Cospend's API; none of Cospe
 code was reused. Many thanks to Julien Veyssier for both tools.
 
 What it does, briefly: projects, expenses with custom splits, balances and a
-settlement plan, shares by account and guest links, statistics, CSV export, recurring
+settlement plan, shares by account and guest links, statistics, CSV export, full JSON
+export and import of a project, recurring
 expenses, ntfy notifications, French and English. The tour with screenshots is on
 **[ardoise.sylvain.dev](https://ardoise.sylvain.dev/en/)**.
 
@@ -69,7 +70,44 @@ shell; the database lives in the `/data` volume.
 
 **`-dev-user` turns authentication off**: everybody who reaches the port is `alice`.
 It is for a trial on your own machine. Never expose it. Ardoise has no login page of
-its own; for a real use, put it behind an authentication proxy (next section).
+its own; for a real use, put it behind an authentication proxy (next sections).
+
+## Install with Docker
+
+Image: `ghcr.io/sylvainmetayer/ardoise`, tag `main` (latest build of the main branch) or
+`sha-<commit>` to pin one. One volume, `/data`, holds the SQLite database; the server
+listens on port 8080. Bind the port to the proxy only, and keep the volume on a disk
+that is backed up (uid 65532 must be able to write to it, `chown 65532` for a bind mount):
+
+```sh
+docker run -d --name ardoise --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 -v ardoise:/data \
+  ghcr.io/sylvainmetayer/ardoise:main \
+  serve -db /data/ardoise.db -web-user-header Remote-User \
+  -client-ip-header X-Forwarded-For -public-url https://ardoise.example
+```
+
+Giving a command replaces the image's default one, so `-db /data/ardoise.db` must be
+repeated. Options of `serve`:
+
+| Option | Role | Default |
+|---|---|---|
+| `-db` | SQLite file (created if missing) | `ardoise.db` |
+| `-addr` | listen address | `:8080` |
+| `-public-url` | address seen from outside, for guest links, QR codes and ntfy links | none |
+| `-web-user-header` | header in which the proxy writes the signed-in user | none |
+| `-client-ip-header` | header carrying the client address (its last value is used), for the limit on failed attempts | the connection's address |
+| `-tz` | time zone of the dates shown and entered | `Europe/Paris` |
+| `-ntfy-url` | address of the ntfy topic to notify (token in `ARDOISE_NTFY_TOKEN`) | none |
+| `-dev-user` | account used for the web with no proxy: **no authentication at all**, your own machine only | none |
+
+**Update**: back up the database, pull the new image, recreate the container. The
+database schema is brought up to date at start. **Backup**: the database is in WAL mode,
+so copying `ardoise.db` alone while the server runs can miss recent writes. Either stop
+the container and copy the whole volume, or run `sqlite3 ardoise.db ".backup 'copy.db'"`
+on the file from the host. A project's JSON export (settings, section "Records") is
+handy to move or archive one project, but it leaves out guest links, app passwords and
+shares: it is not a backup.
 
 ## Behind an authentication proxy
 
@@ -80,9 +118,11 @@ its own; for a real use, put it behind an authentication proxy (next section).
 
 - `-web-user-header`: the header in which the proxy writes the signed-in user. Ardoise
   trusts it blindly, so the proxy must strip it from client requests and be the only
-  way to reach Ardoise.
+  way to reach Ardoise. If Ardoise can be reached directly, anybody can send that header
+  and be anybody, administrators of every project included: bind it to the proxy only.
 - `-client-ip-header`: header carrying the client address, used to limit failed
-  attempts (10 per address in 10 minutes). Only behind a trusted proxy.
+  attempts (10 per address in 10 minutes, an IPv6 range of /64 counting as one
+  address). Only behind a trusted proxy.
 - `-public-url`: the address seen from outside, for guest links and notifications.
 - `-ntfy-url` (token in the `ARDOISE_NTFY_TOKEN` variable) and `-tz` are optional.
 
@@ -111,9 +151,10 @@ Two other ways to connect MoneyBuster, both from the web interface:
 
 These paths must reach Ardoise **without** going through the proxy's sign-in, since
 they have their own authentication: `/status.php`, `/ocs/v2.php/cloud/capabilities`,
-`/ocs/v2.php/apps/cospend/*`, `/index.php/apps/cospend/api/ping`,
+`/ocs/v2.php/apps/cospend/api/v1/*`, `/index.php/apps/cospend/api/ping`,
 `/index.php/apps/cospend/api/projects/*` and `/index.php/apps/cospend/apiv2/projects/*`
-(guest links read by MoneyBuster), `/i/*` (guest links in a browser) and `/static/*`.
+(guest links read by MoneyBuster), `/i/*` (guest links in a browser) and `/static/*`
+(`/robots.txt` may stay open too).
 Everything else, including `/index.php/login/flow` and the QR code images
 (`/p/*/liens/*/qr.png`), stays behind the sign-in.
 

@@ -15,6 +15,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,19 +64,34 @@ type limiter struct {
 const (
 	maxFails   = 10
 	failWindow = 600 // secondes
+	maxTracked = 10000
 )
 
-func (l *limiter) recent(ip string, now int64) []int64 {
-	kept := l.hits[ip][:0]
-	for _, t := range l.hits[ip] {
+// limitKey regroupe les adresses d'une même plage : un client IPv6 change d'adresse à volonté dans son /64.
+// L'IPv4 mappée en IPv6 compte comme de l'IPv4 ; une chaîne qui n'est pas une adresse sert telle quelle.
+func limitKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.WithZone("").Unmap()
+	if a.Is6() {
+		return netip.PrefixFrom(a, 64).Masked().String()
+	}
+	return a.String()
+}
+
+func (l *limiter) recent(key string, now int64) []int64 {
+	kept := l.hits[key][:0]
+	for _, t := range l.hits[key] {
 		if now-t < failWindow {
 			kept = append(kept, t)
 		}
 	}
 	if len(kept) == 0 {
-		delete(l.hits, ip)
+		delete(l.hits, key)
 	} else {
-		l.hits[ip] = kept
+		l.hits[key] = kept
 	}
 	return kept
 }
@@ -83,16 +99,24 @@ func (l *limiter) recent(ip string, now int64) []int64 {
 func (l *limiter) blocked(ip string, now int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return len(l.recent(ip, now)) >= maxFails
+	return len(l.recent(limitKey(ip), now)) >= maxFails
 }
 
 func (l *limiter) fail(ip string, now int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.hits) > 10000 { // borne la mémoire face à un balayage depuis beaucoup d'adresses
-		l.hits = map[string][]int64{}
+	key := limitKey(ip)
+	if _, known := l.hits[key]; !known && len(l.hits) >= maxTracked {
+		// Table pleine : purger les expirées, sans jamais vider celles des clients en cours de blocage
+		// (la vider d'un coup permettait à un balayage d'adresses d'effacer son propre compteur).
+		for k := range l.hits {
+			l.recent(k, now)
+		}
+		if len(l.hits) >= maxTracked {
+			return // borne la mémoire : une nouvelle plage n'est pas comptée tant que la table est pleine
+		}
 	}
-	l.hits[ip] = append(l.recent(ip, now), now)
+	l.hits[key] = append(l.recent(key, now), now)
 }
 
 func (s *server) clientIP(r *http.Request) string {
@@ -237,6 +261,7 @@ type pctx struct {
 	uid   string // vide pour un invité
 	pid   string
 	level int
+	actor string // invité : la personne du lien, comme le web (« Nom (invité) »), jamais le jeton
 }
 
 type phandler func(w http.ResponseWriter, r *http.Request, c pctx, p params)
@@ -331,7 +356,12 @@ func (s *server) pub(min int, plain bool, h phandler) http.HandlerFunc {
 			fail(w, http.StatusUnauthorized, "message", "insufficient access level")
 			return
 		}
-		h(w, r, pctx{pid: sh.ProjectID, level: level}, readParams(w, r))
+		actor, err := s.linkActor(sh)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		h(w, r, pctx{pid: sh.ProjectID, level: level, actor: actor}, readParams(w, r))
 	}
 }
 
