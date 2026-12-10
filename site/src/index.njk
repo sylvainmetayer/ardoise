@@ -44,7 +44,7 @@ eleventyComputed:
     </div>
     <picture class="shot">
       <source srcset="/images/soldes-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
-      <img src="/images/soldes-{{ p.lang }}-clair.webp" srcset="/images/soldes-{{ p.lang }}-clair.webp 2x" width="390" height="720" alt="{{ p.soldes.alt }}" loading="lazy">
+      <img src="/images/soldes-{{ p.lang }}-clair.webp" srcset="/images/soldes-{{ p.lang }}-clair.webp 2x" width="390" height="720" alt="{{ p.soldes.alt }}" loading="lazy" decoding="async">
     </picture>
   </div>
 </section>
@@ -88,11 +88,11 @@ eleventyComputed:
     <div class="duo">
       <picture class="shot">
         <source srcset="/images/ajouter-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
-        <img src="/images/ajouter-{{ p.lang }}-clair.webp" srcset="/images/ajouter-{{ p.lang }}-clair.webp 2x" width="390" height="800" alt="{{ p.quotidien.altForm }}" loading="lazy">
+        <img src="/images/ajouter-{{ p.lang }}-clair.webp" srcset="/images/ajouter-{{ p.lang }}-clair.webp 2x" width="390" height="800" alt="{{ p.quotidien.altForm }}" loading="lazy" decoding="async">
       </picture>
       <picture class="shot">
         <source srcset="/images/stats-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
-        <img src="/images/stats-{{ p.lang }}-clair.webp" srcset="/images/stats-{{ p.lang }}-clair.webp 2x" width="390" height="944" alt="{{ p.quotidien.altStats }}" loading="lazy">
+        <img src="/images/stats-{{ p.lang }}-clair.webp" srcset="/images/stats-{{ p.lang }}-clair.webp 2x" width="390" height="944" alt="{{ p.quotidien.altStats }}" loading="lazy" decoding="async">
       </picture>
     </div>
   </div>
@@ -124,5 +124,6 @@ eleventyComputed:
     <p class="wordmark">Ardoise</p>
     <p>{{ p.footer }}</p>
     <p><a href="{{ p.repo }}">{{ p.repoLabel }}</a></p>
+    <p><a href="{{ p.repo }}/blob/main/LICENSE">{{ p.licenceLabel }}</a></p>
   </div>
 </footer>

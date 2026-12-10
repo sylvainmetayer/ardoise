@@ -59,7 +59,7 @@ test('balise analytics seulement avec un jeton, pas de script en ligne', () => {
   const token = JSON.parse(read('src/_data/site.json')).beaconToken;
   for (const html of Object.values(page)) {
     assert.equal(/cloudflareinsights/.test(html), Boolean(token));
-    assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/);
+    assert.doesNotMatch(html, /<script(?![^>]*(?:\ssrc=|type="application\/ld\+json"))/); // le JSON-LD est une donnée, pas du code : la CSP ne l'exécute pas
     assert.doesNotMatch(html, /\sstyle="/);
   }
 });
@@ -80,4 +80,78 @@ test('balises Open Graph et Twitter dans les deux langues, fichiers og présents
 
 test('le lien du code de MoneyBuster est dans les deux pages', () => {
   for (const html of Object.values(page)) assert.match(html, /href="https:\/\/gitlab\.com\/eneiluj\/moneybuster"/);
+});
+
+const metaOf = (html, key) => new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`).exec(html)?.[1];
+const decode = (s) => s.replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+
+test('titre et description uniques, de bonne longueur, un seul h1, canonical', () => {
+  const seen = new Set();
+  for (const [lang, html] of Object.entries(page)) {
+    const title = decode(/<title>(.*?)<\/title>/.exec(html)[1]);
+    const desc = decode(metaOf(html, 'description'));
+    assert.ok(title.length >= 20 && title.length <= 60, `${lang}: titre ${title.length} car.`);
+    assert.ok(desc.length >= 70 && desc.length <= 160, `${lang}: description ${desc.length} car.`);
+    for (const s of [title, desc]) { assert.ok(!seen.has(s), `${lang}: doublon`); seen.add(s); }
+    assert.equal([...html.matchAll(/<h1[\s>]/g)].length, 1, `${lang}: un seul h1`);
+    assert.doesNotMatch(html, /noindex/, `${lang}: ne doit pas être en noindex`);
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://ardoise\\.sylvain\\.dev${lang === 'fr' ? '/' : '/en/'}">`));
+    assert.equal(metaOf(html, 'twitter:image'), `https://ardoise.sylvain.dev/og-${lang}.png`);
+    assert.ok(metaOf(html, 'twitter:title') && metaOf(html, 'twitter:description') && metaOf(html, 'twitter:image:alt'), `${lang}: twitter`);
+  }
+});
+
+test('hreflang réciproques avec x-default, et sitemap avec ses alternates', () => {
+  for (const html of Object.values(page)) {
+    for (const [l, u] of [['fr', '/'], ['en', '/en/'], ['x-default', '/']]) assert.match(html, new RegExp(`<link rel="alternate" hreflang="${l}" href="https://ardoise\\.sylvain\\.dev${u}">`));
+  }
+  const sm = readFileSync(out('sitemap.xml'), 'utf8');
+  assert.equal([...sm.matchAll(/<url>/g)].length, 2);
+  for (const u of ['/', '/en/']) assert.match(sm, new RegExp(`<loc>https://ardoise\\.sylvain\\.dev${u}</loc>`));
+  assert.equal([...sm.matchAll(/hreflang="x-default"/g)].length, 2);
+  assert.match(readFileSync(out('robots.txt'), 'utf8'), /^Sitemap: https:\/\/ardoise\.sylvain\.dev\/sitemap\.xml$/m);
+  assert.match(readFileSync(out('404.html'), 'utf8'), /noindex/);
+});
+
+test('JSON-LD valide, factuel, sans note ni prix', () => {
+  for (const [lang, html] of Object.entries(page)) {
+    const raw = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)?.[1];
+    assert.ok(raw, `${lang}: JSON-LD`);
+    const ld = JSON.parse(raw);
+    const app = ld['@graph'].find((n) => n['@type'] === 'SoftwareApplication');
+    assert.ok(ld['@graph'].some((n) => n['@type'] === 'WebSite'));
+    assert.equal(app.name, 'Ardoise');
+    assert.equal(app.sameAs, 'https://github.com/sylvainmetayer/ardoise');
+    assert.match(app.license, /agpl-3\.0/);
+    assert.equal(app.url, `https://ardoise.sylvain.dev${lang === 'fr' ? '/' : '/en/'}`);
+    assert.doesNotMatch(raw, /aggregateRating|review|offers|price/i);
+  }
+});
+
+test('images : dimensions, chargement différé hors première vue, WebP', () => {
+  for (const [lang, html] of Object.entries(page)) {
+    const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+    for (const img of imgs) {
+      assert.match(img, /\swidth="\d+"/, lang);
+      assert.match(img, /\sheight="\d+"/, lang);
+      assert.match(img, /src="[^"]+\.webp"/, lang);
+      assert.match(img, /fetchpriority="high"|loading="lazy" decoding="async"/, `${lang}: ${img}`);
+    }
+  }
+});
+
+test('CSS chargé par des <link>, sans @import ; styles d\'impression ; licence liée', () => {
+  assert.doesNotMatch(read('src/assets/style.css'), /@import/);
+  assert.match(read('src/assets/style.css'), /@media print/);
+  for (const html of Object.values(page)) {
+    assert.match(html, /href="\/assets\/tokens\.css"[\s\S]*href="\/assets\/base\.css"[\s\S]*href="\/assets\/style\.css"/);
+    assert.match(html, /href="https:\/\/github\.com\/sylvainmetayer\/ardoise\/blob\/main\/LICENSE"/);
+  }
+});
+
+test('style du texte : pas de tiret cadratin, de point médian ni de capitales espacées', () => {
+  for (const html of [...Object.values(page), read('src/_data/pages.js')]) {
+    assert.doesNotMatch(html, /[\u2014\u00b7\u2022]/);
+    assert.doesNotMatch(html, /\b(?:[A-Z] ){3,}[A-Z]\b/);
+  }
 });

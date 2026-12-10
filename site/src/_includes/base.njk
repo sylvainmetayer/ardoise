@@ -6,6 +6,8 @@
 <title>{{ p.title }}</title>
 <meta name="description" content="{{ p.description }}">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f0f4f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#162129" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="{{ site.url }}{{ p.url }}">
 <link rel="alternate" hreflang="{{ p.lang }}" href="{{ site.url }}{{ p.url }}">
 <link rel="alternate" hreflang="{{ p.altLang }}" href="{{ site.url }}{{ p.altUrl }}">
@@ -23,7 +25,14 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{{ p.ogAlt }}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ p.title }}">
+<meta name="twitter:description" content="{{ p.description }}">
+<meta name="twitter:image" content="{{ site.url }}/og-{{ p.lang }}.png">
+<meta name="twitter:image:alt" content="{{ p.ogAlt }}">
+<script type="application/ld+json">{{ p | jsonld(site) | safe }}</script>
 <link rel="preload" href="/fonts/rethinksans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>

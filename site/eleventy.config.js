@@ -8,6 +8,18 @@ export default function config(eleventyConfig) {
   eleventyConfig.addPassthroughCopy('src/fonts');
   eleventyConfig.addPassthroughCopy('src/assets');
   eleventyConfig.addPassthroughCopy({ 'src/_headers': '_headers', 'src/og-fr.png': 'og-fr.png', 'src/og-en.png': 'og-en.png', 'src/favicon.svg': 'favicon.svg' });
+  // JSON-LD: only facts the page already states (name, licence, repository, languages); no rating, review or price.
+  eleventyConfig.addFilter('jsonld', (p, site) => JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebSite', '@id': `${site.url}/#website`, name: site.name, url: `${site.url}/`, inLanguage: ['fr', 'en'] },
+      {
+        '@type': 'SoftwareApplication', '@id': `${site.url}/#app`, name: site.name, url: `${site.url}${p.url}`, description: p.description,
+        applicationCategory: 'FinanceApplication', inLanguage: ['fr', 'en'], isAccessibleForFree: true,
+        license: 'https://www.gnu.org/licenses/agpl-3.0.html', sameAs: site.repo, image: `${site.url}/og-${p.lang}.png`, isPartOf: { '@id': `${site.url}/#website` },
+      },
+    ],
+  }).replace(/</g, '\\u003c'));
   eleventyConfig.addWatchTarget('src/assets/');
   return { dir: { input: 'src', output: '_site' }, htmlTemplateEngine: 'njk' };
 }

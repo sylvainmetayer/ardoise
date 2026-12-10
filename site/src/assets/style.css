@@ -3,8 +3,7 @@
  * axes: light/grotesk-sans/chromatic-yellow · posture: l'accent ne marque que l'action principale · modes: light+dark · outlier: Shantell Sans (nom et chiffres de l'ardoise) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V4 · weakest: S, les images n'ont pas d'état survol, elles ne sont pas interactives */
 /* Hallmark · answered: identité imposée par l'utilisateur (mêmes tokens, mêmes polices que l'application), donc pas de face d'affichage hors catalogue */
-@import url("./tokens.css");
-@import url("./base.css");
+/* tokens.css et base.css sont chargés par des <link> : pas d'import CSS en cascade de requêtes. */
 
 h1 { font-size: clamp(2.5rem, 1.2rem + 4.6vw, 4.75rem); line-height: 1.02; letter-spacing: var(--tracking-display); }
 h2 { font-size: clamp(1.75rem, 1.1rem + 2.2vw, 2.9rem); line-height: 1.1; letter-spacing: var(--tracking-display); }
@@ -77,4 +76,10 @@ h2 { font-size: clamp(1.75rem, 1.1rem + 2.2vw, 2.9rem); line-height: 1.1; letter
   .bar__nav { gap: var(--space-md); }
   .duo { grid-template-columns: minmax(0, 1fr); max-width: 20rem; }
   .btn-quiet { padding-inline: 0; }
+}
+
+@media print {
+  .skip, .bar__nav, .acts { display: none; }
+  .board, .cmd { background: none; color: #000; border-color: #000; }
+  .cmd figcaption { color: #000; }
 }
