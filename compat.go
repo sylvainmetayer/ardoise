@@ -113,7 +113,16 @@ func (l *limiter) fail(ip string, now int64) {
 			l.recent(k, now)
 		}
 		if len(l.hits) >= maxTracked {
-			return // borne la mémoire : une nouvelle plage n'est pas comptée tant que la table est pleine
+			// Toujours pleine : la plage qui a le moins d'échecs cède sa place (une plage bloquée ou près de l'être
+			// reste), la plus ancienne à égalité. Ignorer la nouvelle venue laissait essayer sans limite quiconque
+			// arrivait après le remplissage.
+			oldest, at, fewest := "", now+1, maxFails+1
+			for k, h := range l.hits {
+				if n, last := min(len(h), maxFails), h[len(h)-1]; n < fewest || (n == fewest && last < at) {
+					oldest, at, fewest = k, last, n
+				}
+			}
+			delete(l.hits, oldest)
 		}
 	}
 	l.hits[key] = append(l.recent(key, now), now)

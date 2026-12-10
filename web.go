@@ -242,7 +242,9 @@ func (s *server) web(need int, h whandler) http.Handler {
 				// Un invité saisit et lit ; les personnes, les partages et les réglages restent aux comptes.
 				pid, level = sh.ProjectID, min(sh.AccessLevel, levelParticipant)
 				c.page.Guest, c.page.Base, c.actor = true, "/i/"+url.PathEscape(tok), "invité"
-				linkMember, err = s.st.LinkMember(sh.ID)
+				if linkMember, err = s.st.LinkMember(sh.ID); err == nil {
+					c.actor, err = s.linkActor(sh) // le même nom que par l'API : la personne du lien, sinon son libellé
+				}
 			}
 		} else {
 			w.Header().Set("Referrer-Policy", "same-origin")
@@ -282,9 +284,6 @@ func (s *server) web(need int, h whandler) http.Handler {
 							break
 						}
 					}
-				}
-				if c.page.Guest && c.page.Me != nil {
-					c.actor = c.page.Me.Name + " (invité)"
 				}
 			}
 		}

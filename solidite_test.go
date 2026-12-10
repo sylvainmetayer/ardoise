@@ -54,8 +54,8 @@ func TestLimiterKeys(t *testing.T) {
 	if !l.blocked("2001:db8:1:2::1", 101) {
 		t.Error("table pleine : le compteur d'une plage bloquée a été perdu")
 	}
-	if _, ok := l.hits["203.0.113.9"]; ok {
-		t.Error("table pleine : une nouvelle plage ne doit pas être ajoutée")
+	if _, ok := l.hits["203.0.113.9"]; !ok || len(l.hits) != maxTracked {
+		t.Error("table pleine : la nouvelle plage prend la place d'une plage non bloquée")
 	}
 }
 
@@ -333,5 +333,33 @@ func TestProjectBudgetsRoundTrip(t *testing.T) {
 	old, _ := json.Marshal(raw)
 	if rec := alice.upload(old); rec.Code != http.StatusSeeOther {
 		t.Errorf("fichier sans plafonds : %d", rec.Code)
+	}
+}
+
+// Table pleine : la plage la plus ancienne cède sa place, la nouvelle venue est comptée (et donc bloquée à son tour).
+func TestLimiterEvictsOldestWhenFull(t *testing.T) {
+	l := &limiter{hits: map[string][]int64{"vieille": {50}}}
+	for i := 1; i < maxTracked; i++ {
+		l.hits["x"+itoa(int64(i))] = []int64{100}
+	}
+	for i := 0; i < maxFails; i++ {
+		l.fail("192.0.2.1", 101)
+	}
+	if !l.blocked("192.0.2.1", 101) || len(l.hits) != maxTracked {
+		t.Errorf("nouvelle plage non comptée, ou table à %d", len(l.hits))
+	}
+	if _, kept := l.hits["vieille"]; kept {
+		t.Error("la plus ancienne devait céder sa place")
+	}
+}
+
+func TestBudgetPctSharedRule(t *testing.T) {
+	for _, c := range []struct {
+		spent, limit float64
+		want         int
+	}{{0, 100, 0}, {79.99, 100, 79}, {80, 100, 80}, {0.1 + 0.2 + 79.7, 100, 80}, {99.99, 100, 99}, {100, 100, 100}, {250, 100, 100}, {1, 0, 100}, {0, 0, 0}} {
+		if got := budgetPct(c.spent, c.limit); got != c.want {
+			t.Errorf("budgetPct(%v, %v) = %d, attendu %d", c.spent, c.limit, got, c.want)
+		}
 	}
 }

@@ -97,6 +97,18 @@ func (s *server) push(p *Project, text string) {
 	}()
 }
 
+// budgetPct : la part du plafond dépensée, bornée à 100. La même règle pour la page des stats et pour l'alerte,
+// qui part donc exactement quand la page affiche 80 ou 100 %. Un plafond à zéro est atteint à la moindre dépense.
+func budgetPct(spent, limit float64) int {
+	switch {
+	case spent < cent:
+		return 0
+	case limit < cent:
+		return 100
+	}
+	return int(min((spent+cent)/limit*100, 100)) // la tolérance d'arrondi des montants : 79,999… ne reste pas à 79
+}
+
 // checkBudget prévient, une fois par seuil (80 et 100 %) et par mois, quand la dépense b fait franchir
 // le plafond mensuel de sa catégorie. Une panne ici ne fait pas échouer l'action déjà enregistrée.
 func (s *server) checkBudget(p *Project, b Bill) {
@@ -116,14 +128,12 @@ func (s *server) checkBudget(p *Project, b Bill) {
 		return
 	}
 	level := 0
-	switch {
-	case spent < cent:
-	case spent+cent >= limit:
+	switch pct := budgetPct(spent, limit); {
+	case pct >= 100:
 		level = 100
-	case spent+cent >= limit*0.8:
+	case pct >= 80:
 		level = 80
-	}
-	if level == 0 {
+	default:
 		return
 	}
 	if fresh, err := s.st.MarkBudget(p.ID, b.CategoryID, now.Format("2006-01"), level); err != nil || !fresh {
@@ -635,12 +645,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 		spent := evol[11].byCat[l.ID]
 		bs := budgetStat{Label: *l.Name, Spent: spent, Cap: limit}
-		switch {
-		case spent >= cent && limit < cent: // plafond à zéro : la moindre dépense le dépasse
-			bs.Pct = 100
-		case limit >= cent:
-			bs.Pct = int(min(spent/limit*100, 100))
-		}
+		bs.Pct = budgetPct(spent, limit)
 		if bs.Over = spent-limit >= cent; bs.Over {
 			bs.Note = c.page.Tf("Plafond dépassé de %s", money(spent-limit))
 		} else {
