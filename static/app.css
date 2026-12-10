@@ -112,6 +112,7 @@ body { min-height: 100dvh; }
 .inline .field { flex: 1 1 8rem; }
 .inline .btn { min-height: 44px; }
 .input[readonly] { user-select: all; }
+.input[type="file"] { padding-block: var(--space-xs); height: auto; }
 .input:disabled { opacity: 0.6; cursor: not-allowed; }
 .notice { padding: var(--space-sm) var(--space-md); border: 1.5px solid var(--color-error); border-radius: var(--radius-control); color: var(--color-error); font-weight: 600; }
 .parts { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: var(--space-xs); }

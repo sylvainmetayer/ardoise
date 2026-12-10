@@ -58,6 +58,7 @@ func (s *Store) ImportCospend(dir string, replace bool) (map[string]int, error) 
 		}
 		tables[t] = rows
 	}
+	old := s.pieceFiles(`SELECT file FROM attachments`) // avant la transaction : une seule connexion
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -174,7 +175,11 @@ func (s *Store) ImportCospend(dir string, replace bool) (map[string]int, error) 
 		}
 	}
 	counts["users"] = len(users)
-	return counts, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.removePieces(old) // les lignes ont suivi les projets remplacés
+	return counts, nil
 }
 
 type balanceCheck struct {

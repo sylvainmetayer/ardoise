@@ -1,0 +1,355 @@
+package main
+
+// Pièce jointe d'une dépense (une photo ou un PDF), visible de qui voit la dépense, modifiable de qui peut la saisir.
+// Les pages d'invité reçoivent donc des fichiers d'inconnus munis d'un lien : le type se juge sur le contenu, le nom
+// sur le disque est choisi par le serveur, et le fichier n'est jamais servi comme une page du site.
+// shortcut: pas de quota par projet (10 Mo par fichier, une pièce par dépense, c'est tout) ; à borner si un lien d'invité est abusé.
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const (
+	pieceMax    = 10 << 20 // taille d'un fichier
+	pieceSlack  = 1 << 20  // marge du corps multipart autour du fichier
+	pieceSuffix = "/d/{bid}/piece"
+	pieceAccept = "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+)
+
+type Attachment struct {
+	ProjectID string
+	BillID    int64
+	Name      string // nom d'origine nettoyé, avec l'extension du type détecté : affichage et téléchargement seulement
+	Mime      string
+	Size      int64
+	SHA256    string
+	Ts        int64
+	File      string // nom du fichier dans le dossier des pièces, choisi par le serveur
+}
+
+// Attachment rend la pièce de la dépense, ou nil.
+func (s *Store) Attachment(projectID string, billID int64) (*Attachment, error) {
+	var a Attachment
+	err := s.db.QueryRow(`SELECT project_id, bill_id, name, mime, size, sha256, ts, file FROM attachments WHERE project_id=? AND bill_id=?`,
+		projectID, billID).Scan(&a.ProjectID, &a.BillID, &a.Name, &a.Mime, &a.Size, &a.SHA256, &a.Ts, &a.File)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &a, err
+}
+
+// AttachedBills : les dépenses du projet qui ont une pièce, en une seule requête pour la liste.
+func (s *Store) AttachedBills(projectID string) (map[int64]bool, error) {
+	rows, err := s.db.Query(`SELECT bill_id FROM attachments WHERE project_id=?`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// SetAttachment enregistre la pièce (le fichier est déjà écrit) et rend le fichier remplacé, à supprimer ensuite.
+// La dépense doit exister dans ce projet : sinon errNotFound, et l'appelant retire son fichier.
+func (s *Store) SetAttachment(a *Attachment) (string, error) {
+	old := s.pieceFiles(`SELECT file FROM attachments WHERE project_id=? AND bill_id=?`, a.ProjectID, a.BillID)
+	res, err := s.db.Exec(`INSERT OR REPLACE INTO attachments(project_id, bill_id, name, mime, size, sha256, ts, file)
+		SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM bills WHERE id=? AND project_id=?)`,
+		a.ProjectID, a.BillID, a.Name, a.Mime, a.Size, a.SHA256, a.Ts, a.File, a.BillID, a.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return "", errNotFound
+	}
+	if len(old) == 1 {
+		return old[0], nil
+	}
+	return "", nil
+}
+
+// DropAttachment retire la ligne et rend le fichier à supprimer ensuite ("" : il n'y avait pas de pièce).
+func (s *Store) DropAttachment(projectID string, billID int64) (string, error) {
+	old := s.pieceFiles(`SELECT file FROM attachments WHERE project_id=? AND bill_id=?`, projectID, billID)
+	if _, err := s.db.Exec(`DELETE FROM attachments WHERE project_id=? AND bill_id=?`, projectID, billID); err != nil {
+		return "", err
+	}
+	if len(old) == 1 {
+		return old[0], nil
+	}
+	return "", nil
+}
+
+// pieceFiles lit des noms de fichiers ; jamais appelé pendant une transaction (une seule connexion).
+func (s *Store) pieceFiles(query string, args ...any) []string {
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		log.Printf("pièces : %v", err)
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var f string
+		if rows.Scan(&f) == nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// removePieces supprime les fichiers APRÈS la suppression des lignes : un fichier orphelin passe, une ligne orpheline non.
+func (s *Store) removePieces(files []string) {
+	for _, f := range files {
+		if s.piecesDir == "" || f == "" || f != filepath.Base(f) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.piecesDir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("pièce %s : %v", f, err)
+		}
+	}
+}
+
+// writePiece écrit le fichier sous un nom au hasard, par un fichier temporaire du même dossier puis rename.
+func (s *Store) writePiece(data []byte) (string, error) {
+	if s.piecesDir == "" {
+		return "", errors.New("pas de dossier pour les pièces jointes")
+	}
+	if err := os.MkdirAll(s.piecesDir, 0o700); err != nil {
+		return "", err
+	}
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	name := hex.EncodeToString(raw[:])
+	tmp, err := os.CreateTemp(s.piecesDir, ".envoi-*") // 0600
+	if err != nil {
+		return "", err
+	}
+	_, err = tmp.Write(data)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), filepath.Join(s.piecesDir, name))
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return "", err
+	}
+	return name, nil
+}
+
+// sniffPiece juge le type sur les premiers octets : jamais sur le nom ni sur le Content-Type envoyé.
+// Rend un type vide pour tout ce qui n'est pas une photo JPEG, PNG, WebP, HEIC/HEIF ou un PDF (SVG et HTML compris).
+func sniffPiece(head []byte) (typ, ext string) {
+	if bytes.HasPrefix(head, []byte("%PDF-")) {
+		return "application/pdf", ".pdf"
+	}
+	if len(head) >= 12 && string(head[4:8]) == "ftyp" { // la bibliothèque standard ne connaît pas HEIC
+		switch string(head[8:12]) {
+		case "heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs":
+			return "image/heic", ".heic"
+		case "mif1", "msf1", "heif":
+			return "image/heif", ".heif"
+		}
+		return "", ""
+	}
+	switch http.DetectContentType(head) {
+	case "image/jpeg":
+		return "image/jpeg", ".jpg"
+	case "image/png":
+		return "image/png", ".png"
+	case "image/webp":
+		return "image/webp", ".webp"
+	}
+	return "", ""
+}
+
+// pieceName nettoie le nom envoyé : plus de chemin, de caractère de contrôle, de guillemet ni de marque de sens d'écriture,
+// borné, et l'extension est celle du type détecté (un « facture.bat » qui est un PDF ne se télécharge pas en .bat).
+func pieceName(orig, ext string) string {
+	if i := strings.LastIndexAny(orig, `/\`); i >= 0 {
+		orig = orig[i+1:]
+	}
+	if i := strings.LastIndex(orig, "."); i > 0 {
+		orig = orig[:i]
+	}
+	orig = strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || strings.ContainsRune(" .-_()+,&@#'’", r) {
+			return r
+		}
+		return '_'
+	}, orig)
+	if rs := []rune(orig); len(rs) > 80 {
+		orig = string(rs[:80])
+	}
+	orig = strings.Trim(orig, " ._")
+	if orig == "" {
+		orig = "piece"
+	}
+	return orig + ext
+}
+
+func humanSize(pg page, n int64) string {
+	num := func(v float64) string {
+		s := strconv.FormatFloat(v, 'f', 1, 64)
+		if pg.Lang != "en" {
+			s = strings.Replace(s, ".", ",", 1)
+		}
+		return s
+	}
+	switch {
+	case n < 1000:
+		return fmt.Sprintf("%d %s", n, pg.T("o"))
+	case n < 1000*1000:
+		return num(float64(n)/1000) + " " + pg.T("Ko")
+	}
+	return num(float64(n)/1e6) + " " + pg.T("Mo")
+}
+
+// webPiece sert le fichier. Il n'est jamais interprété par le navigateur comme une page du site : type fixé à l'envoi,
+// nosniff, CSP qui interdit tout et isole, et téléchargement forcé pour le PDF (un lecteur PDF peut exécuter du script).
+func (s *server) webPiece(w http.ResponseWriter, r *http.Request, c wctx) error {
+	b, err := s.loadBill(w, r, c)
+	if errors.Is(err, errNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	a, err := s.st.Attachment(c.page.P.ID, b.ID)
+	if err != nil {
+		return err
+	}
+	var f *os.File
+	if a != nil && s.st.piecesDir != "" && a.File == filepath.Base(a.File) {
+		f, err = os.Open(filepath.Join(s.st.piecesDir, a.File))
+	}
+	if a == nil || f == nil || err != nil {
+		s.errorPage(w, c.page, http.StatusNotFound, "Pièce introuvable", "Cette dépense n’a pas de pièce jointe.")
+		return nil
+	}
+	defer f.Close()
+	kind := "inline"
+	if a.Mime == "application/pdf" {
+		kind = "attachment"
+	}
+	disp := mime.FormatMediaType(kind, map[string]string{"filename": a.Name})
+	if disp == "" {
+		disp = kind
+	}
+	h := w.Header()
+	h.Set("Content-Type", a.Mime)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Disposition", disp)
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "private, no-store")
+	http.ServeContent(w, r, "", time.Time{}, f)
+	return nil
+}
+
+var uploadSlots = make(chan struct{}, 2)
+
+func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error {
+	b, err := s.loadBill(w, r, c)
+	if errors.Is(err, errNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	refuse := func(status int, msg string) error {
+		return s.billFormPage(w, r, c, b, status, c.page.T(msg))
+	}
+	// Un envoi tient deux fois en mémoire (le formulaire, puis sa copie) : deux à la fois au plus, pour qu'une
+	// rafale d'envois ne dépasse pas la mémoire accordée au conteneur.
+	uploadSlots <- struct{}{}
+	defer func() { <-uploadSlots }()
+	if err := r.ParseMultipartForm(pieceMax + pieceSlack); err != nil { // tout en mémoire, pas de fichier temporaire
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return refuse(http.StatusRequestEntityTooLarge, "Ce fichier dépasse la taille permise (10 Mo).")
+		}
+		return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
+	}
+	defer r.MultipartForm.RemoveAll()
+	file, hdr, err := r.FormFile("file")
+	if err != nil {
+		return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, pieceMax+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > pieceMax {
+		return refuse(http.StatusRequestEntityTooLarge, "Ce fichier dépasse la taille permise (10 Mo).")
+	}
+	typ, ext := sniffPiece(data[:min(len(data), 512)])
+	if typ == "" {
+		return refuse(http.StatusUnsupportedMediaType, "Ce type de fichier n’est pas accepté : envoie une photo (JPEG, PNG, WebP, HEIC) ou un PDF.")
+	}
+	file2, err := s.st.writePiece(data)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
+	a := Attachment{ProjectID: c.page.P.ID, BillID: b.ID, Name: pieceName(hdr.Filename, ext), Mime: typ, Size: int64(len(data)),
+		SHA256: hex.EncodeToString(sum[:]), Ts: s.now(), File: file2}
+	old, err := s.st.SetAttachment(&a)
+	if err != nil {
+		s.st.removePieces([]string{file2}) // la dépense a disparu entre-temps, ou la base a refusé : pas de fichier sans ligne
+		if errors.Is(err, errNotFound) {
+			s.errorPage(w, c.page, http.StatusNotFound, "Dépense introuvable", "Cette dépense n’existe pas ou plus.")
+			return nil
+		}
+		return err
+	}
+	s.st.removePieces([]string{old})
+	s.record(c.page.P, c.actor, "attach", billLine(*b), false)
+	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "attached")
+}
+
+func (s *server) webDetach(w http.ResponseWriter, r *http.Request, c wctx) error {
+	b, err := s.loadBill(w, r, c)
+	if errors.Is(err, errNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	old, err := s.st.DropAttachment(c.page.P.ID, b.ID)
+	if err != nil {
+		return err
+	}
+	if old != "" {
+		s.st.removePieces([]string{old})
+		s.record(c.page.P, c.actor, "detach", billLine(*b), false)
+	}
+	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "detached")
+}
