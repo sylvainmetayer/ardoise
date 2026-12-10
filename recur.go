@@ -96,12 +96,13 @@ func (s *server) repeatBill(b Bill) error {
 	return nil
 }
 
-// repeatLoop passe au démarrage puis chaque heure.
+// repeatLoop passe au démarrage puis chaque heure : répétitions, puis rappels des soldes.
 func (s *server) repeatLoop() {
 	for {
 		if err := s.runRepeats(); err != nil {
 			log.Printf("répétitions : %v", err)
 		}
+		s.runReminders()
 		time.Sleep(time.Hour)
 	}
 }

@@ -129,6 +129,15 @@
     <label class="check"><input type="checkbox" name="ntfy" value="1"{{if .Ntfy}} checked{{end}}> {{.T "Prévenir par ntfy à chaque dépense ajoutée, modifiée ou supprimée"}}</label>
     <button class="btn" type="submit">{{.T "Enregistrer"}}</button>
   </form>
+  <form class="inline" method="post" action="{{.Base}}/rappel">
+    <div class="field"><label for="remind">{{.T "Rappeler les soldes à régler"}}</label><select class="select" id="remind" name="remind" aria-describedby="remind-note">
+      <option value="">{{.T "Jamais"}}</option>
+      <option value="w"{{if eq .Remind "w"}} selected{{end}}>{{.T "Chaque semaine"}}</option>
+      <option value="m"{{if eq .Remind "m"}} selected{{end}}>{{.T "Chaque mois"}}</option>
+    </select></div>
+    <button class="btn" type="submit">{{.T "Enregistrer"}}</button>
+  </form>
+  <p class="small muted" id="remind-note">{{.T "Un message ntfy liste les remboursements proposés, seulement s’il en reste et si la case ci-dessus est cochée."}}</p>
   {{else}}
   <p class="small muted">{{.T "ntfy n’est pas configuré sur ce serveur."}}</p>
   {{end}}

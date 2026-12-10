@@ -74,9 +74,12 @@ func balanceClass(f float64) string {
 	return ""
 }
 
+// amountText nettoie une saisie de montant : sans espaces (fines et insécables comprises) ni €, et la virgule devient un point.
+var amountText = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "€", "", ",", ".")
+
 // parseAmount accepte la virgule ou le point, et les espaces de milliers.
 func parseAmount(s string) (float64, bool) {
-	s = strings.NewReplacer(" ", "", " ", "", " ", "", "€", "", ",", ".").Replace(s)
+	s = amountText.Replace(s)
 	// Chiffres seuls : ParseFloat accepterait aussi « 1e3 » ou « 0x1p4 ». Au-delà d'un milliard, les soldes déborderaient.
 	if strings.IndexFunc(s, func(r rune) bool { return !strings.ContainsRune("0123456789.+-", r) }) >= 0 {
 		return 0, false
@@ -133,6 +136,7 @@ var notices = map[string]string{
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
 	"restored": "Dépense restaurée.", "purged": "Dépense supprimée pour de bon.", "emptied": "Corbeille vidée.",
 	"password-removed": "Mot de passe d’appli retiré.", "imported": "Projet importé.",
+	"remind": "Rappel enregistré.", "moved": "Dépense déplacée ici.",
 }
 
 // done renvoie vers la page d'arrivée avec le code du message à y afficher.
@@ -380,6 +384,8 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	post("/p/{pid}/liens", levelAdmin, s.webNewLink)
 	post("/p/{pid}/liens/{sid}/supprimer", levelAdmin, s.webDeleteLink)
 	post("/p/{pid}/ntfy", levelAdmin, s.webSetNtfy)
+	post("/p/{pid}/rappel", levelAdmin, s.webSetRemind)
+	post("/p/{pid}/d/{bid}/deplacer", levelParticipant, s.webMoveBill) // comptes seulement : pas de route /i/
 	post("/p/{pid}/budgets", levelAdmin, s.webSetBudgets)
 	get("/p/{pid}/liens/{sid}/qr.png", levelAdmin, s.webLinkQR)
 	get("/index.php/login/flow", 0, s.webLoginFlow)
@@ -420,8 +426,9 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 	data := struct {
 		page
 		Active, Archived []projectItem
-		Error            string
+		Error, Total     string // Total : la phrase « En tout… », vide sans personne rattachée
 	}{page: c.page, Error: errMsg}
+	total, anyMe := 0.0, false
 	data.Title = c.page.T("Projets")
 	for _, id := range ids {
 		p, err := s.st.Project(id)
@@ -443,6 +450,19 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 			data.Archived = append(data.Archived, it)
 		} else {
 			data.Active = append(data.Active, it)
+			if it.HasMe {
+				total, anyMe = total+it.Mine, true
+			}
+		}
+	}
+	if anyMe {
+		switch balanceClass(total) {
+		case "pos":
+			data.Total = c.page.Tf("En tout : on te doit %s", money(total))
+		case "neg":
+			data.Total = c.page.Tf("En tout : tu dois %s", money(total))
+		default:
+			data.Total = c.page.T("En tout : tu es à l’équilibre")
 		}
 	}
 	return s.render(w, status, "projets.html", data)
@@ -771,10 +791,7 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 	if data.State, err = s.st.State(c.page.P.ID); err != nil {
 		return err
 	}
-	idx, order := map[int64]Member{}, make([]int64, 0, len(members))
 	for _, m := range members {
-		idx[m.ID] = m
-		order = append(order, m.ID)
 		class := balanceClass(bal[m.ID])
 		if !m.Activated && class == "" {
 			continue
@@ -786,15 +803,27 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 		data.Rows = append(data.Rows, row)
 	}
+	data.Plan = settlePlan(bal, members)
+	return s.render(w, http.StatusOK, "soldes.html", data)
+}
+
+// settlePlan : les remboursements proposés, arrondis au centime.
+func settlePlan(bal map[int64]float64, members []Member) []planRow {
+	idx, order := map[int64]Member{}, make([]int64, 0, len(members))
+	for _, m := range members {
+		idx[m.ID] = m
+		order = append(order, m.ID)
+	}
+	var plan []planRow
 	for _, t := range Settle(bal, order) {
 		amount := math.Round(t.Amount*100) / 100
 		if amount < 0.01 {
 			continue // bruit de calcul : personne ne rembourse moins d'un centime
 		}
-		data.Plan = append(data.Plan, planRow{From: t.From, To: t.To, FromName: idx[t.From].Name, ToName: idx[t.To].Name,
+		plan = append(plan, planRow{From: t.From, To: t.To, FromName: idx[t.From].Name, ToName: idx[t.To].Name,
 			Amount: amount, Raw: strconv.FormatFloat(amount, 'f', 2, 64)})
 	}
-	return s.render(w, http.StatusOK, "soldes.html", data)
+	return plan
 }
 
 func memberByID(members []Member, id int64) (Member, bool) {
@@ -843,6 +872,7 @@ type billForm struct {
 	Members                            []Member
 	Categories, PaymentModes           []Label
 	Repeats                            []option
+	MoveTargets                        []option // projets où la dépense peut être déplacée : Value l'identifiant, Label le nom
 	Errors                             map[string]string
 	Focus                              string // premier champ en erreur : il reçoit autofocus
 }
@@ -884,6 +914,11 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	for _, m := range c.members {
 		if m.Activated || inBill[m.ID] {
 			f.Members = append(f.Members, m)
+		}
+	}
+	if b != nil && c.uid != "" && c.page.Level >= levelParticipant && !c.page.P.DeletionDisabled {
+		if f.MoveTargets, err = s.moveTargets(c.uid, pid); err != nil {
+			return nil, err
 		}
 	}
 	return f, nil
@@ -978,7 +1013,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	f.PaymentModeID, _ = strconv.ParseInt(form.Get("pm"), 10, 64)
 	if old != nil {
 		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(old.ID, 10)
-	} else if v := form.Get("split"); v == "montants" || v == "perso" {
+	} else if v := form.Get("split"); v == "montants" || v == "perso" || v == "pct" {
 		f.Split = v
 	}
 
@@ -993,10 +1028,13 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			owers = append(owers, id)
 		}
 	}
-	amount, okAmount := parseAmount(f.Amount)
+	amount, okAmount := parseExpr(f.Amount)
 	amount = math.Round(amount*100) / 100
 	if !okAmount || amount <= 0 {
-		f.Errors["amount"] = f.T("Écris un montant plus grand que zéro, par exemple 12,50.")
+		okAmount = false
+		f.Errors["amount"] = f.T("Écris un montant plus grand que zéro, par exemple 12,50, ou un calcul : 12,50+8.")
+	} else {
+		f.Amount = strings.Replace(strconv.FormatFloat(amount, 'f', -1, 64), ".", ",", 1) // le calcul est réaffiché résolu
 	}
 	if f.What == "" {
 		f.Errors["what"] = f.T("Écris ce que c’est : « courses », « essence »…")
@@ -1017,7 +1055,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		f.Errors["date"] = f.T("Cette date n’est pas lisible.")
 	}
 
-	// Parts saisies par personne, pour les répartitions « montants » et « perso ».
+	// Parts saisies par personne, pour les répartitions « montants », « perso » et « pourcentages ».
 	parts, sum := map[int64]float64{}, 0.0
 	for _, m := range f.Members {
 		raw := strings.TrimSpace(form.Get("part-" + strconv.FormatInt(m.ID, 10)))
@@ -1027,21 +1065,35 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 		v, ok := parseAmount(raw)
 		if !ok || v < 0 {
-			f.Errors["parts"] = f.Tf("Le montant de %s n’est pas lisible.", m.Name)
+			if f.Split == "pct" {
+				f.Errors["parts"] = f.Tf("Le pourcentage de %s n’est pas lisible.", m.Name)
+			} else {
+				f.Errors["parts"] = f.Tf("Le montant de %s n’est pas lisible.", m.Name)
+			}
 			continue
 		}
 		parts[m.ID] = v
 		sum += v
 	}
+	// « Pourcentages » s'enregistre comme « montants à la main » : une dépense simple par personne.
+	split := f.Split
+	if split == "pct" {
+		split = "montants"
+		if f.Errors["parts"] == "" && math.Abs(sum-100) > pctTolerance {
+			f.Errors["parts"] = f.Tf("Les pourcentages font %s %%, pas 100 %%.", strings.Replace(strconv.FormatFloat(math.Round(sum*100)/100, 'f', -1, 64), ".", ",", 1))
+		} else if f.Errors["parts"] == "" && okAmount {
+			parts, sum = pctToAmounts(f.Members, parts, amount), amount
+		}
+	}
 	rest := amount - sum
 	switch {
 	case f.Errors["parts"] != "" || !okAmount:
-	case f.Split == "montants" && math.Abs(rest) >= cent:
+	case split == "montants" && math.Abs(rest) >= cent:
 		f.Errors["parts"] = f.Tf("Les montants par personne font %s, pas %s.", money(sum), money(amount))
-	case f.Split == "perso" && rest <= -cent:
+	case split == "perso" && rest <= -cent:
 		f.Errors["parts"] = f.Tf("Les parts perso font %s, plus que le montant.", money(sum))
 	}
-	if f.Split != "montants" && len(owers) == 0 && (f.Split == "parts" || rest >= cent) {
+	if split != "montants" && len(owers) == 0 && (split == "parts" || rest >= cent) {
 		f.Errors["for"] = f.T("Coche au moins une personne.")
 	}
 	if len(f.Errors) > 0 {
@@ -1096,7 +1148,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	// shortcut: les répartitions « montants » et « perso » créent plusieurs dépenses simples, comme le web de
 	// Cospend, sans transaction commune : une panne au milieu en laisse une partie. À regrouper si ça arrive.
-	if f.Split != "parts" {
+	if split != "parts" {
 		for _, m := range f.Members {
 			if v := parts[m.ID]; v >= cent {
 				if err := save(v, []int64{m.ID}, " ("+m.Name+")"); err != nil {
@@ -1105,9 +1157,9 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			}
 		}
 	}
-	if f.Split == "parts" {
+	if split == "parts" {
 		err = save(amount, owers, "")
-	} else if f.Split == "perso" && rest >= cent {
+	} else if split == "perso" && rest >= cent {
 		err = save(rest, owers, "")
 	}
 	if err != nil {
@@ -1155,6 +1207,7 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		Users     []string
 		Links     []linkRow
 		Ntfy      bool
+		Remind    string
 		NtfyReady bool
 		Levels    []option
 		Budgets   []budgetRow
@@ -1163,6 +1216,9 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 	pid := c.page.P.ID
 	var err error
 	if data.Ntfy, err = s.st.ProjectNtfy(pid); err != nil {
+		return err
+	}
+	if data.Remind, err = s.st.ProjectRemind(pid); err != nil {
 		return err
 	}
 	if c.page.Level >= levelAdmin {

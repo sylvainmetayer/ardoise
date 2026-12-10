@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS budgets(
 var addedColumns = []string{
 	`ALTER TABLE shares ADD COLUMN member_id INTEGER`,
 	`ALTER TABLE projects ADD COLUMN ntfy INTEGER NOT NULL DEFAULT 0`,
+	// Rappel des soldes par ntfy : '' jamais, 'w' chaque semaine, 'm' chaque mois ; reminded_ts : l'envoi le plus récent.
+	`ALTER TABLE projects ADD COLUMN remind TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE projects ADD COLUMN reminded_ts INTEGER NOT NULL DEFAULT 0`,
 }
 
 func (s *Store) migrate() error {
@@ -77,6 +80,66 @@ func (s *Store) ProjectNtfy(projectID string) (bool, error) {
 func (s *Store) SetProjectNtfy(projectID string, on bool) error {
 	_, err := s.db.Exec(`UPDATE projects SET ntfy=? WHERE id=?`, on, projectID)
 	return err
+}
+
+func (s *Store) ProjectRemind(projectID string) (string, error) {
+	var every string
+	err := s.db.QueryRow(`SELECT remind FROM projects WHERE id=?`, projectID).Scan(&every)
+	return every, err
+}
+
+// SetProjectRemind change la périodicité du rappel. En l'activant, l'échéance compte depuis maintenant :
+// pas de rappel immédiat pour un projet qui n'en avait jamais eu.
+func (s *Store) SetProjectRemind(projectID, every string, now int64) error {
+	_, err := s.db.Exec(`UPDATE projects SET remind=?1, reminded_ts=CASE WHEN remind='' AND ?1<>'' THEN ?2 ELSE reminded_ts END WHERE id=?3`, every, now, projectID)
+	return err
+}
+
+type reminder struct {
+	ID, Every string
+	Last      int64
+}
+
+// Reminders rend les projets en cours qui demandent un rappel, avec le dernier envoi.
+func (s *Store) Reminders() ([]reminder, error) {
+	rows, err := s.db.Query(`SELECT id, remind, reminded_ts FROM projects WHERE remind<>'' AND archived_ts IS NULL ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []reminder
+	for rows.Next() {
+		var r reminder
+		if err := rows.Scan(&r.ID, &r.Every, &r.Last); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) MarkReminded(projectID string, now int64) error {
+	_, err := s.db.Exec(`UPDATE projects SET reminded_ts=? WHERE id=?`, now, projectID)
+	return err
+}
+
+// MoveBill crée la dépense dans son nouveau projet et la retire de l'ancien (sans corbeille), d'un seul tenant.
+func (s *Store) MoveBill(fromProject string, id int64, nb *Bill, owers []int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveBill(tx, nb, owers); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM bills WHERE project_id=? AND id=?`, fromProject, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, nb.LastChanged, fromProject); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Budgets rend le plafond mensuel de chaque catégorie qui en a un.

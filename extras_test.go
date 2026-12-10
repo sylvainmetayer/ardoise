@@ -13,7 +13,7 @@ import (
 // Toute phrase passée à T dans les gabarits et le code a sa traduction anglaise.
 func TestEnglishCoverage(t *testing.T) {
 	files, _ := filepath.Glob("templates/*.html")
-	files = append(files, "web.go", "web_extras.go")
+	files = append(files, "web.go", "web_extras.go", "web_petites.go")
 	re := regexp.MustCompile(`\.Tf? ?\(?"((?:[^"\\]|\\.)*)"`)
 	for _, f := range files {
 		src, err := os.ReadFile(f)
