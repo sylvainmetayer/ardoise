@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/ardoise
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # La version de Go est celle de go.mod, déjà sur le runner ou téléchargée par go lui-même.
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=main,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+      # Construite et chargée localement, contrôlée, puis seulement poussée : le homelab
+      # déploie le digest de :main dès que Renovate le voit changer.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ardoise:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Contrôle de l'image
+        run: |
+          docker run -d --rm --name ardoise -p 8080:8080 --tmpfs /data:uid=65532,gid=65532 ardoise:ci
+          for _ in $(seq 30); do curl -fs 127.0.0.1:8080/status.php && break; sleep 1; done
+          grep -q '"installed":true' <<<"$(curl -fs 127.0.0.1:8080/status.php)"
+          # Sans proxy d'authentification, le web refuse tout le monde.
+          test "$(curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:8080/projets)" = 401
+          docker stop ardoise
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        if: github.event_name == 'push'
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

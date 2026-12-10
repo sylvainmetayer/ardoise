@@ -82,6 +82,18 @@ Shantell Sans (licence OFL), servies par Ardoise.
 - Le journal ne contient que la route reconnue, jamais le chemin réel (jeton, mot de passe).
 - Code écrit de zéro d'après le comportement de l'API de Cospend, sans reprise de son code.
 
+## Image Docker
+
+La CI publie `ghcr.io/sylvainmetayer/ardoise:main` à chaque poussée sur `main`, après les
+tests et un contrôle de l'image. La base vit dans le volume `/data` ; l'image tourne sans
+droits (uid 65532) et sans shell.
+
+```sh
+docker run -d -p 8080:8080 -v ardoise:/data ghcr.io/sylvainmetayer/ardoise:main \
+  serve -db /data/ardoise.db -web-user-header Remote-User -public-url https://ardoise.example
+docker exec <conteneur> /ardoise app-password -db /data/ardoise.db <compte> <appareil>
+```
+
 ## Licence
 
 AGPL-3.0, voir `LICENSE`.

@@ -1,0 +1,16 @@
+# Un binaire statique (SQLite en Go pur, pas de cgo) dans une image sans shell.
+# Renovate épingle et met à jour les digests.
+FROM golang:1.27.4 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /ardoise .
+
+# distroless/static : certificats racine (appels ntfy en HTTPS), utilisateur sans droits.
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /ardoise /ardoise
+EXPOSE 8080
+VOLUME /data
+ENTRYPOINT ["/ardoise"]
+CMD ["serve", "-db", "/data/ardoise.db"]
