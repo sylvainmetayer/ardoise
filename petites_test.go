@@ -85,7 +85,7 @@ func TestAmountExpressionInForm(t *testing.T) {
 	if rec.Code != 422 {
 		t.Fatalf("code %d", rec.Code)
 	}
-	wants(t, rec.Body.String(), `value="12,6"`, `inputmode="text"`)
+	wants(t, rec.Body.String(), `value="12,6"`, `inputmode="decimal"`)
 }
 
 func TestPercentSplit(t *testing.T) {

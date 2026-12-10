@@ -6,7 +6,7 @@
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
   <div class="field">
     <label for="amount">{{.T "Montant en euros"}}</label>
-    <input class="input input-amount" id="amount" name="amount" inputmode="text" autocapitalize="off" spellcheck="false" autocomplete="off" value="{{.Amount}}" required aria-describedby="amount-hint{{if index .Errors "amount"}} amount-help{{end}}"{{if index .Errors "amount"}} aria-invalid="true"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors))}} autofocus{{end}}>
+    <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required aria-describedby="amount-hint{{if index .Errors "amount"}} amount-help{{end}}"{{if index .Errors "amount"}} aria-invalid="true"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors))}} autofocus{{end}}>
     <p class="help" id="amount-hint">{{.T "Un calcul est accepté : 12,50+8, 3*4,20, 50-5,5."}}</p>
     <p class="help help-error" id="amount-help">{{index .Errors "amount"}}</p>
   </div>
