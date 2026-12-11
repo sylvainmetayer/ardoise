@@ -1,13 +1,13 @@
 name: Site
 
 # Le site de présentation (site/) : Cloudflare Pages le construit et le publie à chaque push sur main,
-# sans lancer ses tests. Ils tournent ici.
+# sans lancer ses tests. Ils tournent ici ; ils comparent aussi la page aux README.
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "README.md", "README.fr.md", ".github/workflows/site.yml"]
   pull_request:
-    paths: ["site/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "README.md", "README.fr.md", ".github/workflows/site.yml"]
   workflow_dispatch:
 
 permissions:

@@ -1,35 +1,21 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    "docker:pinDigests",
-    "helpers:pinGitHubActionDigests"
-  ],
-  "packageRules": [
-    {
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "digest"
-      ],
-      "automerge": true
-    }
-  ],
+  "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
   "customManagers": [
     {
       "customType": "regex",
       "description": "La version de Node du build Cloudflare Pages suit celles de mise.toml et .node-version (le test du site les compare).",
-      "managerFilePatterns": [
-        "/^site/wrangler\\.toml$/"
-      ],
-      "matchStrings": [
-        "NODE_VERSION = \"(?<currentValue>[^\"]+)\""
-      ],
+      "managerFilePatterns": ["/^site/wrangler\\.toml$/"],
+      "matchStrings": ["NODE_VERSION\\s*=\\s*\"(?<currentValue>\\d[^\"]*)\""],
       "depNameTemplate": "node",
       "datasourceTemplate": "node-version"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true
     }
   ]
 }
