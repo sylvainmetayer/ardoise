@@ -1,0 +1,154 @@
+openapi: 3.1.0
+info:
+  title: Ardoise API
+  version: "1"
+  description: >
+    The API of Ardoise for its own clients. Read only for now. Amounts and weights are
+    floating point numbers, timestamps are Unix seconds. The Cospend-compatible API
+    (`/ocs/v2.php/apps/cospend/api/v1`) lives beside it and is not described here.
+servers:
+  - url: /api/v1
+security:
+  - token: []
+components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: >
+        An app password (it identifies its account) or the token of a guest link that
+        has no password (it identifies its project).
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Project:
+      type: object
+      required: [id, name, deletion_disabled, access_level, last_changed]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        currency: { type: [string, "null"] }
+        archived_at: { type: [integer, "null"], description: Unix seconds, null when not archived }
+        deletion_disabled: { type: boolean }
+        access_level:
+          type: integer
+          description: 1 read, 2 enter expenses, 3 also manage people, 4 everything
+        last_changed: { type: integer }
+    Member:
+      type: object
+      required: [id, name, weight, activated, last_changed]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        weight: { type: number }
+        activated: { type: boolean }
+        user_id: { type: [string, "null"], description: the account this person is linked to }
+        last_changed: { type: integer }
+    Label:
+      type: object
+      description: A category or a payment method.
+      required: [id, order]
+      properties:
+        id: { type: integer }
+        name: { type: [string, "null"] }
+        icon: { type: [string, "null"] }
+        color: { type: [string, "null"] }
+        order: { type: integer }
+    Bill:
+      type: object
+      required: [id, what, amount, timestamp, payer_id, ower_ids, category_id, payment_mode_id, deleted, last_changed]
+      properties:
+        id: { type: integer }
+        what: { type: string }
+        comment: { type: string }
+        amount: { type: number }
+        timestamp: { type: integer }
+        payer_id: { type: integer }
+        ower_ids: { type: array, items: { type: integer } }
+        category_id: { type: integer, description: 0 for none, or reimbursement_category_id }
+        payment_mode_id: { type: integer, description: 0 for none }
+        repeat: { type: string, description: "n (never), d, w, b, s, m or y" }
+        repeat_freq: { type: integer }
+        repeat_all_active: { type: boolean }
+        repeat_until: { type: [string, "null"] }
+        deleted: { type: boolean, description: true when the expense is in the trash }
+        last_changed: { type: integer }
+  responses:
+    Unauthorized:
+      description: Missing or invalid token.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    TooManyRequests:
+      description: Too many failed logins from this address.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+paths:
+  /me:
+    get:
+      summary: Who the token belongs to
+      responses:
+        "200":
+          description: An account or a guest.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind]
+                properties:
+                  kind: { type: string, enum: [account, guest] }
+                  user: { type: string, description: account only }
+                  name: { type: string, description: guest only }
+                  project_id: { type: string, description: guest only }
+                  member_id: { type: integer, description: guest only, the person the link is attached to }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects:
+    get:
+      summary: The projects the caller can read
+      responses:
+        "200":
+          description: Projects, a guest gets exactly one.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Project" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/sync:
+    get:
+      summary: The state of a project, or what changed since the last call
+      parameters:
+        - { name: pid, in: path, required: true, schema: { type: string } }
+        - name: since
+          in: query
+          schema: { type: integer, minimum: 0 }
+          description: >
+            The next_since of the previous answer. Only expenses changed after it are
+            returned. Without it, every expense is returned.
+      responses:
+        "200":
+          description: >
+            People, categories and payment methods always come in full. Expenses the
+            client holds that are missing from bill_ids were deleted for good.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [next_since, project, members, categories, payment_modes, reimbursement_category_id, bills, bill_ids]
+                properties:
+                  next_since: { type: integer }
+                  project: { $ref: "#/components/schemas/Project" }
+                  members: { type: array, items: { $ref: "#/components/schemas/Member" } }
+                  categories: { type: array, items: { $ref: "#/components/schemas/Label" } }
+                  payment_modes: { type: array, items: { $ref: "#/components/schemas/Label" } }
+                  reimbursement_category_id: { type: integer }
+                  bills: { type: array, items: { $ref: "#/components/schemas/Bill" } }
+                  bill_ids: { type: array, items: { type: integer } }
+        "400":
+          description: Invalid since.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Unknown project, or one the caller cannot read.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
