@@ -83,13 +83,16 @@ components:
       additionalProperties: false
       description: >
         On creation what, amount, timestamp, payer_id and ower_ids are required. On
-        modification only the fields sent change. A reimbursement is an expense whose
-        category_id is reimbursement_category_id.
+        modification only the fields sent change, and only those are checked. A
+        reimbursement is an expense whose category_id is reimbursement_category_id.
+        id, has_attachment and last_changed are accepted and ignored, so an expense
+        read from the sync can be sent back. payer_id and ower_ids must be active
+        persons, or persons already on the expense.
       properties:
         what: { type: string, minLength: 1, maxLength: 300 }
         comment: { type: string, maxLength: 1000 }
         amount: { type: number, exclusiveMinimum: 0, description: rounded to cents }
-        timestamp: { type: integer, minimum: 1 }
+        timestamp: { type: integer, minimum: 946684800, description: between 2000 and ten years from now }
         payer_id: { type: integer }
         ower_ids: { type: array, minItems: 1, items: { type: integer } }
         category_id: { type: integer }
@@ -205,8 +208,8 @@ paths:
           schema: { type: string, minLength: 16, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" }
           description: >
             Chosen by the client (a UUID fits). The same request sent again with the
-            same key returns the expense already created instead of a second one.
-            Keys are kept 14 days.
+            same key returns the expense already created instead of a second one;
+            the body of a replay is not read again. Keys are kept 14 days.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/BillInput" } } }
@@ -222,7 +225,10 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: The key is in use by a request still running, or its expense was deleted for good.
+          description: The expense created with this key was deleted for good since.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "413":
+          description: Body over 64 KiB.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "422": { $ref: "#/components/responses/Invalid" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -243,6 +249,9 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: Body over 64 KiB.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "422": { $ref: "#/components/responses/Invalid" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
     delete:

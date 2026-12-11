@@ -37,6 +37,8 @@ func apiDo(t *testing.T, h http.Handler, token, method, path string, body any, h
 func TestAPIv1Write(t *testing.T) {
 	srv, alice, ms := petiteSetup(t)
 	srv.st.piecesDir = t.TempDir()
+	clock := int64(1700000100) // une date d'aujourd'hui : l'API borne les dates des dépenses
+	srv.now = func() int64 { clock++; return clock }
 	h := srv.routes()
 	pw, err := srv.st.NewAppPassword("alice", "appli", 1)
 	if err != nil {
@@ -63,20 +65,31 @@ func TestAPIv1Write(t *testing.T) {
 		t.Errorf("lettre Cospend du moyen de paiement : %q", stored.PaymentMode)
 	}
 	for name, bad := range map[string]string{
-		"payeur inconnu":       `{"what":"x","amount":1,"timestamp":1,"payer_id":999,"ower_ids":[` + a + `]}`,
-		"sans bénéficiaire":    `{"what":"x","amount":1,"timestamp":1,"payer_id":` + a + `,"ower_ids":[]}`,
-		"montant nul":          `{"what":"x","amount":0,"timestamp":1,"payer_id":` + a + `,"ower_ids":[` + a + `]}`,
-		"sans libellé":         `{"what":" ","amount":1,"timestamp":1,"payer_id":` + a + `,"ower_ids":[` + a + `]}`,
-		"catégorie d'ailleurs": `{"what":"x","amount":1,"timestamp":1,"payer_id":` + a + `,"ower_ids":[` + a + `],"category_id":9999}`,
-		"moyen d'ailleurs":     `{"what":"x","amount":1,"timestamp":1,"payer_id":` + a + `,"ower_ids":[` + a + `],"payment_mode_id":9999}`,
-		"répétition inconnue":  `{"what":"x","amount":1,"timestamp":1,"payer_id":` + a + `,"ower_ids":[` + a + `],"repeat":"z"}`,
+		"payeur inconnu":       `{"what":"x","amount":1,"timestamp":1700000000,"payer_id":999,"ower_ids":[` + a + `]}`,
+		"sans bénéficiaire":    `{"what":"x","amount":1,"timestamp":1700000000,"payer_id":` + a + `,"ower_ids":[]}`,
+		"montant nul":          `{"what":"x","amount":0,"timestamp":1700000000,"payer_id":` + a + `,"ower_ids":[` + a + `]}`,
+		"sans libellé":         `{"what":" ","amount":1,"timestamp":1700000000,"payer_id":` + a + `,"ower_ids":[` + a + `]}`,
+		"catégorie d'ailleurs": `{"what":"x","amount":1,"timestamp":1700000000,"payer_id":` + a + `,"ower_ids":[` + a + `],"category_id":9999}`,
+		"moyen d'ailleurs":     `{"what":"x","amount":1,"timestamp":1700000000,"payer_id":` + a + `,"ower_ids":[` + a + `],"payment_mode_id":9999}`,
+		"répétition inconnue":  `{"what":"x","amount":1,"timestamp":1700000000,"payer_id":` + a + `,"ower_ids":[` + a + `],"repeat":"z"}`,
 	} {
 		if code, obj, _ := apiDo(t, h, pw, "POST", base, bad); code != http.StatusUnprocessableEntity || obj["error"] == nil {
 			t.Errorf("%s : %d %v", name, code, obj)
 		}
 	}
-	for name, bad := range map[string]string{"champ inconnu": `{"what":"x","prix":1}`, "pas du JSON": `what=x`, "trop gros": `{"what":"` + strings.Repeat("x", apiBodyMax) + `"}`} {
+	for name, bad := range map[string]string{"champ inconnu": `{"what":"x","prix":1}`, "pas du JSON": `what=x`} {
 		if code, _, _ := apiDo(t, h, pw, "POST", base, bad); code != http.StatusBadRequest {
+			t.Errorf("%s : %d", name, code)
+		}
+	}
+	if code, _, _ := apiDo(t, h, pw, "POST", base, `{"what":"`+strings.Repeat("x", apiBodyMax)+`"}`); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("corps trop gros : %d", code)
+	}
+	for name, bad := range map[string]string{
+		"date de 1970":   `{"what":"x","amount":1,"timestamp":1,"payer_id":` + a + `,"ower_ids":[` + a + `],"repeat":"d"}`,
+		"date lointaine": `{"what":"x","amount":1,"timestamp":99999999999,"payer_id":` + a + `,"ower_ids":[` + a + `]}`,
+	} {
+		if code, _, _ := apiDo(t, h, pw, "POST", base, bad); code != http.StatusUnprocessableEntity {
 			t.Errorf("%s : %d", name, code)
 		}
 	}
@@ -93,6 +106,29 @@ func TestAPIv1Write(t *testing.T) {
 		t.Errorf("modification d'une dépense absente : %d", code)
 	}
 
+	// Une dépense venue d'ailleurs avec des valeurs que l'API refuserait reste modifiable et restaurable ;
+	// l'appli peut renvoyer telle quelle une dépense reçue de la synchro.
+	odd := Bill{ProjectID: "maison", What: "", Amount: 5, Timestamp: 100, PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 0, Deleted: 1, LastChanged: 1}
+	if err := srv.st.SaveBill(&odd, []int64{ms[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if code, back, _ := apiDo(t, h, pw, "PATCH", base+"/"+itoa(odd.ID), `{"deleted":false,"id":1,"has_attachment":false,"last_changed":3}`); code != 200 || back["deleted"] != false {
+		t.Errorf("restauration d'une dépense importée : %d %v", code, back)
+	}
+	// Une personne sortie du partage ne reçoit pas de nouvelle dépense, mais garde les siennes modifiables.
+	gone := ms[2]
+	gone.Activated = false
+	if err := srv.st.SaveMember(&gone); err != nil {
+		t.Fatal(err)
+	}
+	g := itoa(gone.ID)
+	if code, _, _ := apiDo(t, h, pw, "POST", base, `{"what":"x","amount":1,"timestamp":1700000000,"payer_id":`+g+`,"ower_ids":[`+a+`]}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("payeur sorti du partage : %d", code)
+	}
+	if code, _, _ := apiDo(t, h, pw, "PATCH", base+"/"+id, `{"ower_ids":[`+g+`]}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("bénéficiaire sorti du partage : %d", code)
+	}
+
 	// Pièce jointe : envoyée, vue dans la synchro, relue, refusée si ce n'est pas une image, retirée.
 	before, _ := srv.st.Bill("maison", int64(bill["id"].(float64)))
 	if code, _, raw := apiDo(t, h, pw, "PUT", base+"/"+id+"/attachment?name=ticket.jpg", jpegData); code != http.StatusNoContent {
@@ -102,8 +138,11 @@ func TestAPIv1Write(t *testing.T) {
 	if after.LastChanged <= before.LastChanged {
 		t.Error("la pièce jointe ne marque pas la dépense modifiée")
 	}
-	if _, sync, _ := apiDo(t, h, pw, "GET", "/projects/maison/sync", nil); sync["bills"].([]any)[0].(map[string]any)["has_attachment"] != true {
-		t.Errorf("synchro sans has_attachment : %v", sync["bills"])
+	_, sync, _ := apiDo(t, h, pw, "GET", "/projects/maison/sync", nil)
+	for _, row := range sync["bills"].([]any) {
+		if r := row.(map[string]any); r["has_attachment"] != (r["id"] == bill["id"]) {
+			t.Errorf("synchro, has_attachment de la dépense %v : %v", r["id"], r["has_attachment"])
+		}
 	}
 	if code, _, raw := apiDo(t, h, pw, "GET", base+"/"+id+"/attachment", nil); code != 200 || !bytes.Equal(raw, jpegData) {
 		t.Errorf("lecture de pièce : %d, %d octets", code, len(raw))

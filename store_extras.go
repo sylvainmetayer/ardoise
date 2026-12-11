@@ -94,11 +94,6 @@ func (s *Store) IdemBill(key string) (int64, error) {
 	return id, err
 }
 
-func (s *Store) IdemSetBill(key string, billID int64) error {
-	_, err := s.db.Exec(`UPDATE idempotency SET bill_id=? WHERE key=?`, billID, key)
-	return err
-}
-
 // IdemRelease rend l'identifiant quand l'enregistrement a échoué : la personne pourra réessayer.
 func (s *Store) IdemRelease(key string) {
 	s.db.Exec(`DELETE FROM idempotency WHERE key=?`, key)

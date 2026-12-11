@@ -389,13 +389,16 @@ func (s *server) savePiece(pid string, billID int64, data []byte, filename strin
 		return 0, "", err
 	}
 	s.st.removePieces([]string{old})
-	return 0, "", s.st.TouchBill(pid, billID, s.now())
+	s.st.TouchBill(pid, billID, s.now())
+	return 0, "", nil
 }
 
-// TouchBill marque la dépense modifiée : sa pièce jointe a changé.
-func (s *Store) TouchBill(projectID string, billID, now int64) error {
-	_, err := s.db.Exec(`UPDATE bills SET last_changed=? WHERE id=? AND project_id=?`, now, billID, projectID)
-	return err
+// TouchBill marque la dépense modifiée : sa pièce jointe a changé. Un échec est seulement noté : la pièce,
+// elle, est déjà enregistrée ou retirée.
+func (s *Store) TouchBill(projectID string, billID, now int64) {
+	if _, err := s.db.Exec(`UPDATE bills SET last_changed=? WHERE id=? AND project_id=?`, now, billID, projectID); err != nil {
+		log.Printf("dépense %d de %s non marquée modifiée : %v", billID, projectID, err)
+	}
 }
 
 func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -494,9 +497,7 @@ func (s *server) webDetach(w http.ResponseWriter, r *http.Request, c wctx) error
 	}
 	if old != "" {
 		s.st.removePieces([]string{old})
-		if err := s.st.TouchBill(c.page.P.ID, b.ID, s.now()); err != nil {
-			return err
-		}
+		s.st.TouchBill(c.page.P.ID, b.ID, s.now())
 		s.record(c.page.P, c.actor, "detach", billLine(*b), false)
 	}
 	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "detached")

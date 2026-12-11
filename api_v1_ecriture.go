@@ -22,7 +22,10 @@ import (
 // API v1, écriture : créer, modifier, mettre à la corbeille une dépense, et sa pièce jointe.
 // Un remboursement est une dépense de catégorie reimbursement_category_id.
 
-const apiBodyMax = 64 << 10 // un corps JSON de dépense
+const (
+	apiBodyMax   = 64 << 10  // un corps JSON de dépense
+	minTimestamp = 946684800 // 1er janvier 2000
+)
 
 // apiBillInput : ce que l'appli envoie. Les pointeurs distinguent « absent » de « vide » pour la modification.
 type apiBillInput struct {
@@ -39,6 +42,10 @@ type apiBillInput struct {
 	RepeatAllActive *bool    `json:"repeat_all_active"`
 	RepeatUntil     *string  `json:"repeat_until"`
 	Deleted         *bool    `json:"deleted"`
+	// Champs de lecture : l'appli peut renvoyer une dépense reçue de la synchro, ils sont ignorés.
+	ID            any `json:"id"`
+	HasAttachment any `json:"has_attachment"`
+	LastChanged   any `json:"last_changed"`
 }
 
 func apiBill(b Bill, attached bool) map[string]any {
@@ -91,75 +98,55 @@ func (s *server) apiApplyBill(b *Bill, in apiBillInput, create bool) ([]int64, s
 	if err != nil {
 		return nil, "", err
 	}
-	if in.What != nil {
-		b.What = strings.TrimSpace(*in.What)
+	// Comme le formulaire du web : une personne sortie du partage ne reçoit pas de nouvelle dépense,
+	// mais reste sur celles où elle figure déjà.
+	was := map[int64]bool{b.PayerID: !create}
+	for _, id := range b.OwerIDs {
+		was[id] = !create
+	}
+	person := func(id int64) bool { m, ok := members[id]; return ok && (m.Activated || was[id]) }
+	// Une dépense déjà enregistrée (import de Cospend, MoneyBuster) peut porter des valeurs que cette API
+	// refuserait : seuls les champs envoyés sont vérifiés, pour qu'elle reste modifiable.
+	if in.What != nil || create {
+		if in.What != nil {
+			b.What = strings.TrimSpace(*in.What)
+		}
+		if b.What == "" || utf8.RuneCountInString(b.What) > 300 {
+			return nil, "what must have 1 to 300 characters", nil
+		}
 	}
 	if in.Comment != nil {
-		b.Comment = strings.TrimSpace(*in.Comment)
+		if b.Comment = strings.TrimSpace(*in.Comment); utf8.RuneCountInString(b.Comment) > 1000 {
+			return nil, "comment must have at most 1000 characters", nil
+		}
 	}
-	if in.Amount != nil {
-		b.Amount = math.Round(*in.Amount*100) / 100
+	if in.Amount != nil || create {
+		if in.Amount == nil || math.IsNaN(*in.Amount) || math.IsInf(*in.Amount, 0) || *in.Amount <= 0 || *in.Amount > 1e9 {
+			return nil, "amount must be greater than zero", nil
+		}
+		if b.Amount = math.Round(*in.Amount*100) / 100; b.Amount <= 0 {
+			return nil, "amount must be at least one cent", nil
+		}
 	}
-	if in.Timestamp != nil {
+	if in.Timestamp != nil || create {
+		// Bornes larges : une date absurde avec une répétition ferait créer des milliers de dépenses.
+		if in.Timestamp == nil || *in.Timestamp < minTimestamp || *in.Timestamp > s.now()+10*365*24*3600 {
+			return nil, "timestamp must be a date between 2000 and ten years from now", nil
+		}
 		b.Timestamp = *in.Timestamp
 	}
-	if in.PayerID != nil {
+	if in.PayerID != nil || create {
+		if in.PayerID == nil || !person(*in.PayerID) {
+			return nil, "payer_id is not an active person of this project", nil
+		}
 		b.PayerID = *in.PayerID
-	}
-	if in.CategoryID != nil {
-		b.CategoryID = *in.CategoryID
-	}
-	if in.Repeat != nil {
-		b.Repeat = *in.Repeat
-	}
-	if in.RepeatFreq != nil {
-		b.RepeatFreq = *in.RepeatFreq
-	}
-	if in.RepeatAllActive != nil {
-		b.RepeatAllActive = 0
-		if *in.RepeatAllActive {
-			b.RepeatAllActive = 1
-		}
-	}
-	if in.RepeatUntil != nil {
-		if b.RepeatUntil = in.RepeatUntil; *in.RepeatUntil == "" {
-			b.RepeatUntil = nil
-		}
-	}
-	if in.Deleted != nil && !create {
-		b.Deleted = 0
-		if *in.Deleted {
-			b.Deleted = 1
-		}
-	}
-	switch {
-	case b.What == "" || utf8.RuneCountInString(b.What) > 300:
-		return nil, "what must have 1 to 300 characters", nil
-	case utf8.RuneCountInString(b.Comment) > 1000:
-		return nil, "comment must have at most 1000 characters", nil
-	case in.Amount != nil && (math.IsNaN(*in.Amount) || math.IsInf(*in.Amount, 0)), b.Amount <= 0 || b.Amount > 1e9:
-		return nil, "amount must be greater than zero", nil
-	case b.Timestamp <= 0:
-		return nil, "timestamp is required", nil
-	case len(b.Repeat) != 1 || !strings.Contains(frequencies, b.Repeat):
-		return nil, "repeat must be one of n, d, w, b, s, m, y", nil
-	case b.RepeatFreq < 1 || b.RepeatFreq > 1000:
-		return nil, "repeat_freq must be between 1 and 1000", nil
-	}
-	if b.RepeatUntil != nil {
-		if _, err := time.Parse("2006-01-02", *b.RepeatUntil); err != nil {
-			return nil, "repeat_until must be a date (YYYY-MM-DD)", nil
-		}
-	}
-	if _, ok := members[b.PayerID]; !ok {
-		return nil, "payer_id is not a person of this project", nil
 	}
 	var owers []int64
 	if in.OwerIDs != nil || create {
 		seen := map[int64]bool{}
 		for _, id := range in.OwerIDs {
-			if _, ok := members[id]; !ok {
-				return nil, "ower_ids holds someone who is not a person of this project", nil
+			if !person(id) {
+				return nil, "ower_ids holds someone who is not an active person of this project", nil
 			}
 			if !seen[id] {
 				seen[id] = true
@@ -170,9 +157,41 @@ func (s *server) apiApplyBill(b *Bill, in apiBillInput, create bool) ([]int64, s
 			return nil, "ower_ids must name at least one person", nil
 		}
 	}
-	if in.CategoryID != nil && b.CategoryID != 0 && b.CategoryID != categoryReimburse {
-		if ok, err := s.hasLabel(b.ProjectID, "categories", b.CategoryID, nil); err != nil || !ok {
-			return nil, "category_id is not a category of this project", err
+	if in.Repeat != nil {
+		if b.Repeat = *in.Repeat; len(b.Repeat) != 1 || !strings.Contains(frequencies, b.Repeat) {
+			return nil, "repeat must be one of n, d, w, b, s, m, y", nil
+		}
+	}
+	if in.RepeatFreq != nil {
+		if b.RepeatFreq = *in.RepeatFreq; b.RepeatFreq < 1 || b.RepeatFreq > 1000 {
+			return nil, "repeat_freq must be between 1 and 1000", nil
+		}
+	}
+	if in.RepeatAllActive != nil {
+		b.RepeatAllActive = 0
+		if *in.RepeatAllActive {
+			b.RepeatAllActive = 1
+		}
+	}
+	if in.RepeatUntil != nil {
+		b.RepeatUntil = in.RepeatUntil
+		if *in.RepeatUntil == "" {
+			b.RepeatUntil = nil
+		} else if _, err := time.Parse("2006-01-02", *in.RepeatUntil); err != nil {
+			return nil, "repeat_until must be a date (YYYY-MM-DD)", nil
+		}
+	}
+	if in.Deleted != nil && !create {
+		b.Deleted = 0
+		if *in.Deleted {
+			b.Deleted = 1
+		}
+	}
+	if in.CategoryID != nil {
+		if b.CategoryID = *in.CategoryID; b.CategoryID != 0 && b.CategoryID != categoryReimburse {
+			if ok, err := s.hasLabel(b.ProjectID, "categories", b.CategoryID, nil); err != nil || !ok {
+				return nil, "category_id is not a category of this project", err
+			}
 		}
 	}
 	if in.PaymentModeID != nil {
@@ -209,7 +228,12 @@ func readBillInput(w http.ResponseWriter, r *http.Request) (apiBillInput, bool) 
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, apiBodyMax))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil {
-		apiError(w, http.StatusBadRequest, "the body must be a JSON object describing an expense")
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			apiError(w, http.StatusRequestEntityTooLarge, "the body is too large")
+		} else {
+			apiError(w, http.StatusBadRequest, "the body must be a JSON object describing an expense")
+		}
 		return in, false
 	}
 	return in, true
@@ -228,10 +252,50 @@ func validAPIKey(k string) bool {
 	return true
 }
 
+// apiReplay rend la dépense déjà créée avec cette clé. Faux : la clé est libre.
+func (s *server) apiReplay(w http.ResponseWriter, pid, idem string) (bool, error) {
+	id, err := s.st.IdemBill(idem)
+	if err != nil || id == 0 {
+		return false, err
+	}
+	old, err := s.st.Bill(pid, id)
+	if errors.Is(err, errNotFound) {
+		apiError(w, http.StatusConflict, "the expense created with this Idempotency-Key was deleted since")
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	att, err := s.st.Attachment(pid, id)
+	if err != nil {
+		return false, err
+	}
+	writeJSON(w, http.StatusOK, apiBill(old, att != nil))
+	return true, nil
+}
+
 func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx) error {
 	p, ok, err := s.apiProj(w, r, c, levelParticipant)
 	if !ok || err != nil {
 		return err
+	}
+	// Clé anti-doublon : une demande rejouée (réponse perdue, file hors ligne) rend la dépense déjà créée,
+	// avant toute vérification : le projet a pu changer depuis le premier envoi. La clé désigne la demande,
+	// le corps d'un rejeu n'est pas relu.
+	idem := ""
+	if k := r.Header.Get("Idempotency-Key"); k != "" {
+		if !validAPIKey(k) {
+			apiError(w, http.StatusBadRequest, "Idempotency-Key must have 16 to 64 letters, digits, - or _")
+			return nil
+		}
+		who := c.uid
+		if c.share != nil {
+			who = "\x00lien" + strconv.FormatInt(c.share.ID, 10)
+		}
+		sum := sha256.Sum256([]byte("api\x00" + p.ID + "\x00" + who + "\x00" + k))
+		idem = hex.EncodeToString(sum[:])[:40]
+		if done, err := s.apiReplay(w, p.ID, idem); done || err != nil {
+			return err
+		}
 	}
 	in, ok := readBillInput(w, r)
 	if !ok {
@@ -246,70 +310,73 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 		apiError(w, http.StatusUnprocessableEntity, msg)
 		return nil
 	}
-	now := s.now()
-	// Clé anti-doublon : une demande rejouée (réponse perdue, file hors ligne) rend la dépense déjà créée.
-	idem := ""
-	if k := r.Header.Get("Idempotency-Key"); k != "" {
-		if !validAPIKey(k) {
-			apiError(w, http.StatusBadRequest, "Idempotency-Key must have 16 to 64 letters, digits, - or _")
-			return nil
-		}
-		who := c.uid
-		if c.share != nil {
-			who = "\x00lien" + strconv.FormatInt(c.share.ID, 10)
-		}
-		sum := sha256.Sum256([]byte("api\x00" + p.ID + "\x00" + who + "\x00" + k))
-		idem = hex.EncodeToString(sum[:])[:40]
-		fresh, err := s.st.IdemClaim(idem, p.ID, now)
-		if err != nil {
-			return err
-		}
-		if !fresh {
-			id, err := s.st.IdemBill(idem)
-			if err != nil {
-				return err
-			}
-			old, err := s.st.Bill(p.ID, id)
-			if id == 0 || errors.Is(err, errNotFound) {
-				// Première demande encore en cours, ou dépense supprimée pour de bon depuis : rien à rendre.
-				apiError(w, http.StatusConflict, "this Idempotency-Key is already in use, retry later or use a new one")
-				return nil
-			} else if err != nil {
-				return err
-			}
-			att, err := s.st.Attachment(p.ID, id)
-			if err != nil {
-				return err
-			}
-			writeJSON(w, http.StatusOK, apiBill(old, att != nil))
-			return nil
-		}
-	}
-	b.LastChanged = now
-	if err := s.st.SaveBill(&b, owers); err != nil {
-		if idem != "" {
-			s.st.IdemRelease(idem) // rien n'a été écrit : l'appli pourra réessayer
-		}
-		return err
-	}
-	if idem != "" {
-		// shortcut: un arrêt du serveur entre les deux écritures laisse la clé sans dépense (409 au rejeu) ;
-		// à mettre dans la même transaction si cela arrive un jour.
-		if err := s.st.IdemSetBill(idem, b.ID); err != nil {
+	b.LastChanged = s.now()
+	if idem == "" {
+		err = s.st.SaveBill(&b, owers)
+	} else {
+		var fresh bool
+		if fresh, err = s.st.SaveBillOnce(&b, owers, idem); err == nil && !fresh {
+			// Deux envois de la même demande en même temps : l'autre a gagné.
+			_, err = s.apiReplay(w, p.ID, idem)
 			return err
 		}
 	}
-	b.OwerIDs = owers
-	pc, err := s.apiPctx(c, p.ID)
 	if err != nil {
 		return err
 	}
+	b.OwerIDs = owers
 	action := "add"
 	if b.CategoryID == categoryReimburse {
 		action = "settle"
 	}
-	s.recordAPI(pc, action, b)
+	if err := s.apiRecord(c, &p, action, b); err != nil {
+		return err
+	}
 	writeJSON(w, http.StatusCreated, apiBill(b, false))
+	return nil
+}
+
+// SaveBillOnce crée la dépense et lui lie la clé anti-doublon dans la même transaction : jamais de clé sans
+// dépense, ni l'inverse. Faux : la clé a déjà servi, rien n'est écrit.
+func (s *Store) SaveBillOnce(b *Bill, owers []int64, key string) (bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM idempotency WHERE ts < ?`, b.LastChanged-idempotencyKeep); err != nil {
+		return false, err
+	}
+	res, err := tx.Exec(`INSERT OR IGNORE INTO idempotency(key, project_id, ts) VALUES(?,?,?)`, key, b.ProjectID, b.LastChanged)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	if err := saveBill(tx, b, owers); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(`UPDATE idempotency SET bill_id=? WHERE key=?`, b.ID, key); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// apiRecord écrit le journal et prévient ntfy ; le plafond n'est regardé que pour une dépense hors corbeille.
+func (s *server) apiRecord(c apiCtx, p *Project, action string, b Bill) error {
+	pc, err := s.apiPctx(c, p.ID)
+	if err != nil {
+		return err
+	}
+	who := pc.uid
+	if who == "" {
+		who = pc.actor
+	}
+	s.record(p, who, action, billLine(b), actions[action][1] != "")
+	if (action == "add" || action == "edit") && b.Deleted == 0 {
+		s.checkBudget(p, b)
+	}
 	return nil
 }
 
@@ -347,18 +414,22 @@ func (s *server) apiEditBill(w http.ResponseWriter, r *http.Request, c apiCtx) e
 	if err := s.st.SaveBill(&b, owers); err != nil {
 		return err
 	}
-	if b, err = s.st.Bill(p.ID, b.ID); err != nil {
-		return err
-	}
-	pc, err := s.apiPctx(c, p.ID)
-	if err != nil {
+	if b, err = s.st.Bill(p.ID, b.ID); errors.Is(err, errNotFound) {
+		// Supprimée pour de bon depuis le web pendant la demande : rien n'a été écrit.
+		apiError(w, http.StatusNotFound, "expense not found")
+		return nil
+	} else if err != nil {
 		return err
 	}
 	action := "edit"
 	if b.Deleted != 0 && !wasDeleted {
 		action = "trash"
+	} else if b.Deleted == 0 && wasDeleted {
+		action = "restore"
 	}
-	s.recordAPI(pc, action, b)
+	if err := s.apiRecord(c, &p, action, b); err != nil {
+		return err
+	}
 	att, err := s.st.Attachment(p.ID, b.ID)
 	if err != nil {
 		return err
@@ -389,11 +460,9 @@ func (s *server) apiDeleteBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 		if err := s.st.SaveBill(&b, nil); err != nil {
 			return err
 		}
-		pc, err := s.apiPctx(c, p.ID)
-		if err != nil {
+		if err := s.apiRecord(c, &p, "trash", b); err != nil {
 			return err
 		}
-		s.recordAPI(pc, "trash", b)
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -441,6 +510,7 @@ func (s *server) apiGetPiece(w http.ResponseWriter, r *http.Request, c apiCtx) e
 	h.Set("Content-Type", a.Mime)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Disposition", disp)
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox") // comme le web : un fichier envoyé n'exécute rien
 	http.ServeContent(w, r, "", time.Time{}, f)
 	return nil
 }
@@ -502,15 +572,9 @@ func (s *server) apiPutPiece(w http.ResponseWriter, r *http.Request, c apiCtx) e
 		apiError(w, status, "expense not found")
 		return nil
 	}
-	pc, err := s.apiPctx(c, p.ID)
-	if err != nil {
+	if err := s.apiRecord(c, &p, "attach", b); err != nil {
 		return err
 	}
-	who := pc.uid
-	if who == "" {
-		who = pc.actor
-	}
-	s.record(&p, who, "attach", billLine(b), false)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -530,18 +594,10 @@ func (s *server) apiDeletePiece(w http.ResponseWriter, r *http.Request, c apiCtx
 	}
 	if old != "" {
 		s.st.removePieces([]string{old})
-		if err := s.st.TouchBill(p.ID, b.ID, s.now()); err != nil {
+		s.st.TouchBill(p.ID, b.ID, s.now())
+		if err := s.apiRecord(c, &p, "detach", b); err != nil {
 			return err
 		}
-		pc, err := s.apiPctx(c, p.ID)
-		if err != nil {
-			return err
-		}
-		who := pc.uid
-		if who == "" {
-			who = pc.actor
-		}
-		s.record(&p, who, "detach", billLine(b), false)
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
