@@ -27,7 +27,7 @@
     <string name="error_too_many">Trop d’essais. Réessayez dans dix minutes.</string>
     <string name="error_oidc">La connexion n’a pas abouti. Réessayez.</string>
     <string name="privacy_label">Vie privée</string>
-    <string name="privacy_url" translatable="false">https://ardoise.sylvain.dev/vie-privee/</string>
+    <string name="privacy_url">https://ardoise.sylvain.dev/vie-privee/</string>
     <string name="error_no_browser">Aucun navigateur pour ouvrir la page de connexion.</string>
     <string name="error_storage">Le téléphone n’a pas pu enregistrer la connexion. Réessayez.</string>
     <string name="login_web">Se connecter par le site</string>
