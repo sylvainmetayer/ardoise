@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -103,8 +104,10 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
     var editing by rememberSaveable { mutableStateOf<Long?>(null) } // 0 : nouvelle dépense
     val scope = rememberCoroutineScope()
 
+    val running = remember { arrayOfNulls<Job>(1) }
+
     fun sync() {
-        scope.launch {
+        running[0] = scope.launch {
             busy = true
             val failure = withContext(Dispatchers.IO) { syncTurn.withLock { runCatching { synchronize(pid, base, api) }.exceptionOrNull() } }
             data = withContext(Dispatchers.IO) { base.load(pid) }
@@ -124,7 +127,7 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
     LaunchedEffect(pid) { data = withContext(Dispatchers.IO) { base.load(pid) } }
     // À l'ouverture, et à chaque retour dans l'appli.
     LifecycleResumeEffect(pid) {
-        sync()
+        if (running[0]?.isActive != true) sync()
         onPauseOrDispose {}
     }
     var settling by remember { mutableStateOf<Transfer?>(null) }
@@ -164,8 +167,10 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
     }
 
     BackHandler(onBack = onBack)
+    val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
     val t = settling
-    if (d != null && t != null) {
+    if (d != null && t != null && !canWrite) settling = null // archivé entre-temps
+    if (d != null && t != null && canWrite) {
         val names = d.members.associate { it.id to it.name }
         val from = names[t.from] ?: "?"
         val to = names[t.to] ?: "?"
@@ -177,7 +182,7 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                 TextButton(onClick = {
                     settling = null
                     // Comme le site : une dépense « de → à » payée par qui rembourse, pour qui reçoit seul.
-                    val b = Bill(0, "$from → $to", "", round(t.amount * 100) / 100, System.currentTimeMillis() / 1000, t.from, listOf(t.to), d.reimbursementCategory, 0)
+                    val b = Bill(0, "$from → $to", "", round(t.amount * 100) / 100, System.currentTimeMillis() / 1000, t.from, listOf(t.to), d.reimbursementCategory.takeIf { it != 0L } ?: -11, 0)
                     scope.launch {
                         data = withContext(Dispatchers.IO) { base.saveBill(pid, b); base.load(pid) }
                         Envoi.schedule(context)
@@ -188,7 +193,6 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
             dismissButton = { TextButton(onClick = { settling = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
     Scaffold(
         topBar = {
             BoardBar(
@@ -230,7 +234,7 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                 )
             }
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
-            PullToRefreshBox(isRefreshing = false, onRefresh = { sync() }, modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = false, onRefresh = { if (running[0]?.isActive != true) sync() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) Bills(d, canWrite) { editing = it } else Balances(d, canWrite) { settling = it }
             }
         }
