@@ -102,8 +102,6 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
             val failure = withContext(Dispatchers.IO) { syncTurn.withLock { runCatching { synchronize(pid, base, api) }.exceptionOrNull() } }
             data = withContext(Dispatchers.IO) { base.load(pid) }
             busy = false
-            // Ce qui n'a pas pu partir partira au retour du réseau, même appli fermée.
-            if (failure != null && data?.waiting?.isNotEmpty() == true) Envoi.schedule(context)
             status = when {
                 failure == null -> 0
                 failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
@@ -134,6 +132,7 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                     editing = null
                     scope.launch {
                         data = withContext(Dispatchers.IO) { base.saveBill(pid, b); base.load(pid) } // visible tout de suite
+                        Envoi.schedule(context) // partira même si l'appli est fermée avant la fin de l'envoi
                         sync()
                     }
                 },
@@ -141,6 +140,7 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                     editing = null
                     scope.launch {
                         data = withContext(Dispatchers.IO) { base.trashBill(pid, edited); base.load(pid) }
+                        Envoi.schedule(context)
                         sync()
                     }
                 },
@@ -272,6 +272,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
     var category by rememberSaveable { mutableStateOf(bill?.categoryId ?: 0L) }
     var mode by rememberSaveable { mutableStateOf(bill?.paymentModeId ?: 0L) }
     var comment by rememberSaveable { mutableStateOf(bill?.comment.orEmpty()) }
+    // La personne liée au compte n'est connue qu'après la première lecture du serveur : proposée dès qu'elle arrive.
+    LaunchedEffect(self) { if (bill == null && payer == 0L) payer = self }
     var picking by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
 

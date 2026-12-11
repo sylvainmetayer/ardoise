@@ -18,33 +18,46 @@ import kotlin.concurrent.thread
  */
 class Envoi : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
+        stopped = false
         thread {
-            val session = Session(applicationContext)
-            val base = Base.get(applicationContext)
-            val server = session.server
-            val token = session.token
-            var again = false
-            if (server != null && token != null) {
-                val api = Api(server, token)
-                for (pid in base.waitingProjects()) {
-                    val e = runCatching { runBlocking { syncTurn.withLock { synchronize(pid, base, api) } } }.exceptionOrNull()
-                    // Jeton révoqué : inutile d'insister, la personne se reconnectera.
-                    if (e != null && !(e is ApiException && e.status == 401)) again = true
+            var again = true // une panne imprévue (coffre, base) se réessaie aussi
+            try {
+                val session = Session(applicationContext)
+                val base = Base.get(applicationContext)
+                val server = session.server
+                val token = session.token
+                again = false
+                if (server != null && token != null) {
+                    val api = Api(server, token)
+                    for (pid in base.waitingProjects()) {
+                        if (stopped) break
+                        val e = runCatching { runBlocking { syncTurn.withLock { synchronize(pid, base, api) } } }.exceptionOrNull()
+                        // Jeton révoqué : inutile d'insister, la personne se reconnectera.
+                        if (e != null && !(e is ApiException && e.status == 401)) again = true
+                    }
                 }
+            } finally {
+                jobFinished(params, again)
             }
-            jobFinished(params, again)
         }
         return true
     }
 
-    override fun onStopJob(params: JobParameters) = true // interrompu (réseau reperdu) : à relancer
+    // Interrompu (réseau reperdu, ou remplacé par un travail plus récent) : le fil s'arrête au projet suivant.
+    override fun onStopJob(params: JobParameters): Boolean {
+        stopped = true
+        return true
+    }
+
+    @Volatile private var stopped = false
 
     companion object {
         fun schedule(context: Context) {
             val job = JobInfo.Builder(1, ComponentName(context, Envoi::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .build()
-            context.getSystemService(JobScheduler::class.java).schedule(job)
+            // Un refus d'Android ne doit pas faire tomber la saisie : elle partira à la prochaine ouverture.
+            runCatching { context.getSystemService(JobScheduler::class.java).schedule(job) }
         }
     }
 }

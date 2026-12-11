@@ -50,7 +50,10 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
     private val renamed = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, Long>()
 
     /** Efface toute la copie : déconnexion, autre compte, autre serveur. */
-    fun clear() = tx { db -> listOf("project", "member", "category", "mode", "bill", "outbox").forEach { db.delete(it, null, null) } }
+    fun clear() = tx { db ->
+        renamed.clear()
+        listOf("project", "member", "category", "mode", "bill", "outbox").forEach { db.delete(it, null, null) }
+    }
 
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
         val db = writableDatabase
@@ -164,6 +167,8 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
     override fun done(pid: String, op: Op, bill: Bill?) {
         tx { db ->
             // Ce que la file dit maintenant : une saisie faite pendant l'envoi a pu changer l'opération, ou la retirer.
+            // Projet oublié entre-temps (déconnexion pendant l'envoi) : plus rien à noter, surtout pas dans la file.
+            if (db.rows("SELECT 1 FROM project WHERE id=?", pid) { 1 }.isEmpty()) return@tx
             val now = db.rows("SELECT body FROM outbox WHERE seq=?", op.seq.toString()) { it.getString(0) }.firstOrNull()
             if (op.kind != Op.CREATE || bill == null) {
                 if (now == op.body) {
