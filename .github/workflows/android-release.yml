@@ -51,7 +51,7 @@ jobs:
       # Le mot de passe de la clé n'est donné qu'à cette étape.
       - env:
           ARDOISE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease bundleRelease
       - name: APK
         run: |
           mkdir dist
@@ -66,6 +66,14 @@ jobs:
             echo "::error::APK débogable"; exit 1
           fi
           cd dist && sha256sum -- * > checksums.txt
+      # Le paquet que Google Play demande (AAB), signé par la même clé. Hors de la release : Obtainium et
+      # F-Droid n'y cherchent que l'APK.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ardoise-${{ env.VERSION }}-play
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 90
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

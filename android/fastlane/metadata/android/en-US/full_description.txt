@@ -1,0 +1,18 @@
+Ardoise keeps track of who paid what in a group, and of who owes whom. This app is the Android client of an Ardoise server, a small free program you or someone you know hosts. It does not work without one, and it talks to no other service.
+
+What the app does:
+
+* Works without a network: the projects are copied to the phone, expenses entered offline are sent when the connection is back.
+* Expenses with a payer, the people concerned, a category, a payment method, a comment and an optional repetition.
+* Balances of everyone, and the shortest list of repayments to settle up.
+* Statistics by category and by person, with monthly caps per category.
+* A photo or a PDF attached to an expense, taken from the phone or shared from another app.
+* People of a project, their shares, and guest links to invite someone without an account.
+* A notification from your server (through ntfy) can open the project in the app.
+* English and French, light and dark themes, screen reader labels.
+
+Signing in: through your server's website or its identity provider, with an app password, or by pasting a guest link.
+
+Privacy: no advertising, no tracker, no analytics. The app only connects to the server address you give it, over HTTPS.
+
+The server, its documentation and the source code of the app: https://github.com/sylvainmetayer/ardoise

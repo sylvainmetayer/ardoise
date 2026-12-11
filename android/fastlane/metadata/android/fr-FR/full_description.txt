@@ -1,0 +1,18 @@
+Ardoise retient qui a payé quoi dans un groupe, et qui doit combien à qui. Cette appli est le client Android d'un serveur Ardoise, un petit logiciel libre que vous hébergez, vous ou un proche. Elle ne marche pas sans lui, et ne parle à aucun autre service.
+
+Ce que fait l'appli :
+
+* Marche sans réseau : les projets sont copiés sur le téléphone, les dépenses saisies hors ligne partent au retour de la connexion.
+* Dépenses avec un payeur, les personnes concernées, une catégorie, un moyen de paiement, un commentaire et une répétition éventuelle.
+* Solde de chacun, et la liste la plus courte de remboursements pour tout régler.
+* Statistiques par catégorie et par personne, avec des plafonds mensuels par catégorie.
+* Une photo ou un PDF joint à une dépense, pris sur le téléphone ou partagé depuis une autre appli.
+* Personnes d'un projet, leurs parts, et liens d'invité pour inviter quelqu'un sans compte.
+* Une notification de votre serveur (par ntfy) peut ouvrir le projet dans l'appli.
+* Français et anglais, thèmes clair et sombre, libellés pour lecteur d'écran.
+
+Connexion : par le site de votre serveur ou son fournisseur d'identité, avec un mot de passe d'application, ou en collant un lien d'invité.
+
+Vie privée : ni publicité, ni traceur, ni mesure d'audience. L'appli ne se connecte qu'à l'adresse du serveur que vous lui donnez, en HTTPS.
+
+Le serveur, sa documentation et le code source de l'appli : https://github.com/sylvainmetayer/ardoise

@@ -1,0 +1,1 @@
+Première version publique : saisie hors ligne, soldes, statistiques, pièces jointes, liens d’invité. L’écran de connexion garde son état quand le téléphone pivote.
