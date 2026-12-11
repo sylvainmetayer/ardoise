@@ -81,6 +81,8 @@ func (s *server) push(p *Project, text string) {
 		if s.publicURL != "" {
 			req.Header.Set("Click", click)
 		}
+		// Un bouton de la notification ouvre le projet dans l'appli Android ; sans l'appli, il ne fait rien.
+		req.Header.Set("Actions", "view, Appli, dev.sylvain.ardoise:/p/"+url.PathEscape(p.ID))
 		if s.ntfyToken != "" {
 			req.Header.Set("Authorization", "Bearer "+s.ntfyToken)
 		}

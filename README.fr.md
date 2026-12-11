@@ -241,6 +241,11 @@ dans le navigateur, la personne s'y identifie comme sur le site et confirme, et 
 reçoit un code à usage unique qu'elle échange sur `/api/v1/auth/code`. Se déconnecter dans
 l'appli retire son mot de passe d'appli du serveur (`DELETE /api/v1/token`).
 
+L'API gère aussi le projet : en créer un, ajouter ou modifier ses personnes, créer et retirer
+ses liens d'invité, régler ses plafonds par catégorie. Partager un projet avec un autre compte
+et changer un niveau d'accès restent sur le site. Une notification ntfy porte un bouton
+« Appli » qui ouvre le projet dans l'appli Android.
+
 ## Développement
 
 ```sh

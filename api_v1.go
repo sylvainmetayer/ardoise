@@ -113,6 +113,14 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiGetPiece))
 	mux.HandleFunc("PUT "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiPutPiece))
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiDeletePiece))
+	mux.HandleFunc("POST "+apiV1+"/projects", s.api(s.apiNewProject))
+	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/members", s.api(s.apiSaveMember))
+	mux.HandleFunc("PATCH "+apiV1+"/projects/{pid}/members/{mid}", s.api(s.apiSaveMember))
+	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/links", s.api(s.apiLinks))
+	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/links", s.api(s.apiNewLink))
+	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/links/{lid}", s.api(s.apiDeleteLink))
+	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/budgets", s.api(s.apiBudgets))
+	mux.HandleFunc("PUT "+apiV1+"/projects/{pid}/budgets", s.api(s.apiSetBudgets))
 	mux.HandleFunc("GET "+apiV1+"/auth", s.apiAuthInfo)
 	mux.HandleFunc("POST "+apiV1+"/auth/oidc", s.apiAuthOIDC)
 	mux.HandleFunc("POST "+apiV1+"/auth/code", s.apiAuthCode)
@@ -229,12 +237,7 @@ func (s *server) apiSync(w http.ResponseWriter, r *http.Request, c apiCtx) error
 	}
 	ms := make([]map[string]any, 0, len(members))
 	for _, m := range members {
-		row := map[string]any{"id": m.ID, "name": m.Name, "weight": m.Weight, "activated": m.Activated,
-			"color": m.Color, "last_changed": m.LastChanged}
-		if c.share == nil { // un invité n'a pas à connaître les identifiants de compte
-			row["user_id"] = m.UserID
-		}
-		ms = append(ms, row)
+		ms = append(ms, apiMember(m, c.share != nil))
 	}
 	attached, err := s.st.AttachedBills(pid)
 	if err != nil {

@@ -242,6 +242,11 @@ in the browser, the person signs in as on the website and confirms, and the app 
 one-time code it redeems at `/api/v1/auth/code`. Signing out in the app removes its app
 password from the server (`DELETE /api/v1/token`).
 
+The API also manages the project: create one, add or change its persons, create and remove
+its guest links, set its caps per category. Sharing a project with another account and
+changing an access level stay on the website. An ntfy notification carries an "Appli" button
+that opens the project in the Android app.
+
 ## Development
 
 ```sh

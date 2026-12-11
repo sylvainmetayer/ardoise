@@ -48,6 +48,30 @@ components:
         color: { type: [string, "null"] }
         user_id: { type: [string, "null"], description: "the account this person is linked to; never sent to a guest" }
         last_changed: { type: integer }
+    MemberInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: no slash, unique in the project }
+        weight: { type: number, exclusiveMinimum: 0, maximum: 1000 }
+        activated: { type: boolean }
+    Link:
+      type: object
+      required: [id, label, access_level, member_id, has_password, url]
+      properties:
+        id: { type: integer }
+        label: { type: string }
+        access_level: { type: integer }
+        member_id: { type: [integer, "null"], description: the person this link stands for }
+        has_password: { type: boolean, description: a link imported from Cospend with a password }
+        url: { type: string, description: the address to hand to the guest }
+    Budget:
+      type: object
+      additionalProperties: false
+      required: [category_id, amount]
+      properties:
+        category_id: { type: integer }
+        amount: { type: number, minimum: 0 }
     Label:
       type: object
       description: A category or a payment method.
@@ -109,6 +133,9 @@ components:
     BadRequest:
       description: Unreadable body or parameter.
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unprocessable:
+      description: A field has a refused value; the error says which.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     Forbidden:
       description: The token may only read, or the project does not allow deletions.
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -154,6 +181,164 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/Project" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    post:
+      summary: Create a project
+      description: The caller becomes its administrator and its first person. Not for a guest link.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties: { name: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        "201":
+          description: The project.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/members:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    post:
+      summary: Add a person (maintainers and administrators)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MemberInput" } } }
+      responses:
+        "201":
+          description: The person. name is required; weight defaults to 1, activated to true.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Another person of the project has this name.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/members/{mid}:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { name: mid, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Rename a person, change their weight, deactivate or reactivate them
+      description: Only the fields sent change. A person is never deleted, only deactivated.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MemberInput" } } }
+      responses:
+        "200":
+          description: The person.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Another person of the project has this name.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/links:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    get:
+      summary: The guest links of the project (administrators)
+      description: >
+        Whoever reads the url of a link enters the project: only administrators get them.
+        Sharing a project with another account stays on the website.
+      responses:
+        "200":
+          description: The links.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Link" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    post:
+      summary: Create a guest link for a person of the project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [member_id, access_level]
+              properties:
+                member_id: { type: integer }
+                access_level: { type: integer, enum: [1, 2], description: 1 reads, 2 also adds expenses }
+                label: { type: string, maxLength: 100, description: defaults to the name of the person }
+      responses:
+        "201":
+          description: The link.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Link" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/links/{lid}:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { name: lid, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: Remove a guest link
+      responses:
+        "204": { description: Removed, or it was already gone. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/budgets:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    get:
+      summary: The monthly cap of each category that has one
+      responses:
+        "200":
+          description: The caps.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Budget" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    put:
+      summary: Replace every cap (administrators)
+      description: A category left out of the list has no cap any more.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [budgets]
+              properties:
+                budgets: { type: array, items: { $ref: "#/components/schemas/Budget" } }
+      responses:
+        "200":
+          description: The caps as saved, amounts rounded to cents.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Budget" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
   /projects/{pid}/sync:
     get:
