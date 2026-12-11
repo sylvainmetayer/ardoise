@@ -24,3 +24,11 @@ jobs:
           persist-credentials: false
       # Le runner porte déjà un JDK et le SDK Android (ANDROID_HOME) ; Gradle vient du lanceur du dépôt.
       - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug lintDebug
+      # L'APK d'essai, à installer à la main. Signé par une clé d'essai propre à chaque run : pour passer
+      # d'un APK au suivant il faut désinstaller l'appli, ce qui efface sa connexion.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ardoise-essai
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

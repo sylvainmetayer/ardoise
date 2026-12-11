@@ -12,7 +12,8 @@
   <input type="hidden" name="challenge" value="{{.Challenge}}">
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="device" value="{{.Device}}">
-  <p>{{.Tf "Connecter l’appli Ardoise de « %s » au compte %s ?" .Device .User}}</p>
+  <p>{{.Tf "Connecter une appli Ardoise au compte %s ?" .User}}</p>
+  <p class="small muted">{{.Tf "Elle dit tourner sur « %s »." .Device}}</p>
   <p class="small muted">{{.T "L’appli reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte. Ne continue que si tu viens de lancer cette connexion depuis l’appli."}}</p>
   <button class="btn btn-primary" type="submit">{{.T "Connecter"}}</button>
 </form>

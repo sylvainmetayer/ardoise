@@ -29,4 +29,53 @@
     <string name="error_storage">The phone could not save the sign-in. Try again.</string>
     <string name="login_web">Sign in through the website</string>
     <string name="login_web_help">Opens the website in the browser, where you confirm, then comes back here.</string>
+    <string name="ok">OK</string>
+    <string name="logout_local_title">Signed out on this phone only</string>
+    <string name="logout_local_text">The server did not answer: this phone’s sign-in is still valid there. Remove it from the website, “My account” page.</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="bill_add">Add an expense</string>
+    <string name="tab_bills">Expenses</string>
+    <string name="tab_balances">Balances</string>
+    <string name="bills_empty">No expense yet.</string>
+    <string name="never_synced">This project has not been read on this phone yet. It will be as soon as the server answers.</string>
+    <string name="bill_line">%1$s, paid by %2$s</string>
+    <string name="bill_reimbursement">Reimbursement</string>
+    <string name="bill_waiting">Not sent yet</string>
+    <string name="balance_gets">gets back</string>
+    <string name="balance_owes">owes</string>
+    <string name="balance_even">settled</string>
+    <string name="plan_title">To settle up</string>
+    <string name="plan_empty">Everyone is settled.</string>
+    <string name="plan_line">%1$s owes %2$s to %3$s</string>
+    <string name="offline_copy">Offline: this is the last known copy. Your entries will be sent when the network is back.</string>
+    <string name="sync_failed">Syncing failed. Try again later.</string>
+    <string name="form_new">New expense</string>
+    <string name="form_edit">Edit the expense</string>
+    <string name="form_what">What</string>
+    <string name="form_amount">Amount</string>
+    <string name="form_date">Date: %1$s</string>
+    <string name="form_payer">Paid by</string>
+    <string name="form_owers">For whom</string>
+    <string name="form_category">Category</string>
+    <string name="form_comment">Comment</string>
+    <string name="form_trash">Move to the trash</string>
+    <string name="form_trash_help">The trash is emptied or restored from the website.</string>
+    <string name="form_error_what">Say what was paid.</string>
+    <string name="form_error_amount">Enter an amount above zero.</string>
+    <string name="form_error_payer">Choose who paid.</string>
+    <string name="form_error_owers">Choose at least one person concerned.</string>
+    <plurals name="waiting">
+        <item quantity="one">%d entry is waiting for the network.</item>
+        <item quantity="other">%d entries are waiting for the network.</item>
+    </plurals>
+    <plurals name="refused">
+        <item quantity="one">The server refused %d entry: it was cancelled.</item>
+        <item quantity="other">The server refused %d entries: they were cancelled.</item>
+    </plurals>
+    <plurals name="logout_loses">
+        <item quantity="one">%d entry has not been sent yet and will be lost.</item>
+        <item quantity="other">%d entries have not been sent yet and will be lost.</item>
+    </plurals>
 </resources>

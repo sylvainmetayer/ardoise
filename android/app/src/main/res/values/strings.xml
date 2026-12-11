@@ -30,4 +30,53 @@
     <string name="error_storage">Le téléphone n’a pas pu enregistrer la connexion. Réessayez.</string>
     <string name="login_web">Se connecter par le site</string>
     <string name="login_web_help">Ouvre le site dans le navigateur, où vous confirmez, puis revient ici.</string>
+    <string name="ok">OK</string>
+    <string name="logout_local_title">Déconnecté de ce téléphone seulement</string>
+    <string name="logout_local_text">Le serveur n’a pas répondu : la connexion de ce téléphone y reste valable. Retirez-la depuis le site, page « Mon compte ».</string>
+    <string name="back">Retour</string>
+    <string name="cancel">Annuler</string>
+    <string name="save">Enregistrer</string>
+    <string name="bill_add">Ajouter une dépense</string>
+    <string name="tab_bills">Dépenses</string>
+    <string name="tab_balances">Soldes</string>
+    <string name="bills_empty">Aucune dépense pour l’instant.</string>
+    <string name="never_synced">Ce projet n’a pas encore été lu sur ce téléphone. Il le sera dès que le serveur répondra.</string>
+    <string name="bill_line">%1$s, payé par %2$s</string>
+    <string name="bill_reimbursement">Remboursement</string>
+    <string name="bill_waiting">Pas encore envoyée</string>
+    <string name="balance_gets">reçoit</string>
+    <string name="balance_owes">doit</string>
+    <string name="balance_even">à jour</string>
+    <string name="plan_title">Pour équilibrer</string>
+    <string name="plan_empty">Tout le monde est à jour.</string>
+    <string name="plan_line">%1$s doit %2$s à %3$s</string>
+    <string name="offline_copy">Hors ligne : voici la dernière copie connue. Vos saisies partiront au retour du réseau.</string>
+    <string name="sync_failed">La synchronisation a échoué. Réessayez plus tard.</string>
+    <string name="form_new">Nouvelle dépense</string>
+    <string name="form_edit">Modifier la dépense</string>
+    <string name="form_what">Quoi</string>
+    <string name="form_amount">Montant</string>
+    <string name="form_date">Date : %1$s</string>
+    <string name="form_payer">Payé par</string>
+    <string name="form_owers">Pour qui</string>
+    <string name="form_category">Catégorie</string>
+    <string name="form_comment">Commentaire</string>
+    <string name="form_trash">Mettre à la corbeille</string>
+    <string name="form_trash_help">La corbeille se vide ou se restaure depuis le site.</string>
+    <string name="form_error_what">Indiquez ce qui a été payé.</string>
+    <string name="form_error_amount">Indiquez un montant supérieur à zéro.</string>
+    <string name="form_error_payer">Choisissez qui a payé.</string>
+    <string name="form_error_owers">Choisissez au moins une personne concernée.</string>
+    <plurals name="waiting">
+        <item quantity="one">%d saisie attend le retour du réseau.</item>
+        <item quantity="other">%d saisies attendent le retour du réseau.</item>
+    </plurals>
+    <plurals name="refused">
+        <item quantity="one">Le serveur a refusé %d saisie : elle a été annulée.</item>
+        <item quantity="other">Le serveur a refusé %d saisies : elles ont été annulées.</item>
+    </plurals>
+    <plurals name="logout_loses">
+        <item quantity="one">%d saisie n’est pas encore envoyée et sera perdue.</item>
+        <item quantity="other">%d saisies ne sont pas encore envoyées et seront perdues.</item>
+    </plurals>
 </resources>

@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Une connexion en attente du retour du navigateur. */
-data class Pending(val server: String, val state: String, val verifier: String)
+data class Pending(val server: String, val state: String, val verifier: String, val site: Boolean = false)
 
 /**
  * Le serveur et le jeton de la personne. Le jeton est chiffré par une clé du coffre d'Android (Keystore),
@@ -48,12 +48,12 @@ class Session(context: Context) {
             val server = prefs.getString("pending_server", null) ?: return null
             val state = prefs.getString("pending_state", null) ?: return null
             val verifier = prefs.getString("pending_verifier", null) ?: return null
-            return Pending(server, state, verifier)
+            return Pending(server, state, verifier, prefs.getBoolean("pending_site", false))
         }
         set(p) {
             val e = prefs.edit()
-            if (p == null) e.remove("pending_server").remove("pending_state").remove("pending_verifier")
-            else e.putString("pending_server", p.server).putString("pending_state", p.state).putString("pending_verifier", p.verifier)
+            if (p == null) e.remove("pending_server").remove("pending_state").remove("pending_verifier").remove("pending_site")
+            else e.putString("pending_server", p.server).putString("pending_state", p.state).putString("pending_verifier", p.verifier).putBoolean("pending_site", p.site)
             e.apply()
         }
 

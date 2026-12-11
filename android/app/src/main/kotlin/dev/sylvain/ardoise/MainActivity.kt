@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -74,11 +77,12 @@ class MainActivity : ComponentActivity() {
         // À la création seulement : après une rotation, le même retour ne doit pas être rejoué.
         if (savedInstanceState == null) redirect.value = intent?.data
         val session = Session(applicationContext)
+        val base = Base(applicationContext)
         setContent {
             val context = LocalContext.current
             val colors = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             MaterialTheme(colorScheme = colors) {
-                App(session, redirect.value) { redirect.value = null }
+                App(session, base, redirect.value) { redirect.value = null }
             }
         }
     }
@@ -101,20 +105,37 @@ private fun errorText(e: Throwable): Int = when {
 private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching(block) }
 
 @Composable
-private fun App(session: Session, redirect: Uri?, redirectDone: () -> Unit) {
+private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -> Unit) {
     var server by remember { mutableStateOf(session.server) }
     var token by remember { mutableStateOf(session.token) }
     val s = server
     val t = token
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val pid = open
     if (s != null && t != null) {
-        Projects(Api(s, t)) {
+        val api = remember(s, t) { Api(s, t) }
+        // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
+        val lost = {
             session.clear()
+            open = null
             token = null
+        }
+        if (pid != null) {
+            ProjectScreen(api, base, pid, onBack = { open = null }, onSessionLost = lost)
+        } else {
+            Projects(api, base, onOpen = { open = it }, onSessionLost = lost) {
+                session.clear()
+                base.saveProjects(emptyList()) // se déconnecter efface la copie du téléphone
+                token = null
+            }
         }
     } else {
         // Faux : le coffre du téléphone a refusé d'enregistrer le jeton, la personne reste sur la connexion.
         Login(session, redirect, redirectDone) { newServer, newToken ->
-            runCatching { session.save(newServer, newToken) }.onSuccess {
+            runCatching {
+                if (newServer != session.server) base.saveProjects(emptyList()) // la copie d'un autre serveur ne vaut rien ici
+                session.save(newServer, newToken)
+            }.onSuccess {
                 server = newServer
                 token = newToken
             }.isSuccess
@@ -123,7 +144,7 @@ private fun App(session: Session, redirect: Uri?, redirectDone: () -> Unit) {
 }
 
 @Composable
-private fun Loading() {
+internal fun Loading() {
     val label = stringResource(R.string.loading)
     LinearProgressIndicator(
         Modifier.fillMaxWidth().semantics {
@@ -134,7 +155,7 @@ private fun Loading() {
 }
 
 @Composable
-private fun ErrorLine(error: Int) {
+internal fun ErrorLine(error: Int) {
     if (error != 0) {
         Text(
             stringResource(error),
@@ -180,8 +201,8 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
         val pending = session.pending ?: return@LaunchedEffect // déjà traité ou jamais demandé
         // N'importe quelle page peut ouvrir cette adresse : un retour qui ne porte pas notre état est ignoré,
         // sans toucher à la connexion en cours.
-        val site = redirect.path == "/site" // retour de la page « Connecter l'appli » du site, sinon du fournisseur
-        if ((!site && redirect.path != "/oidc") || redirect.getQueryParameter("state") != pending.state) return@LaunchedEffect
+        val site = pending.site // retour de la page « Connecter l'appli » du site, sinon du fournisseur
+        if (redirect.path != (if (site) "/site" else "/oidc") || redirect.getQueryParameter("state") != pending.state) return@LaunchedEffect
         session.pending = null
         val code = redirect.getQueryParameter("code")
         if (code == null) {
@@ -290,7 +311,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                     Button(
                         onClick = {
                             error = 0
-                            val pending = Pending(chosen, randomUrlSafe(), randomUrlSafe())
+                            val pending = Pending(chosen, randomUrlSafe(), randomUrlSafe(), site = true)
                             session.pending = pending
                             val url = webLoginUrl(chosen, web, pending.state, pkceChallenge(pending.verifier), Build.MODEL.orEmpty())
                             try {
@@ -333,26 +354,56 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Projects(api: Api, onLogout: () -> Unit) {
+private fun Projects(api: Api, base: Base, onOpen: (String) -> Unit, onSessionLost: () -> Unit, onLogout: () -> Unit) {
     var projects by remember { mutableStateOf<List<Project>?>(null) }
     var me by remember { mutableStateOf<Me?>(null) }
     var error by remember { mutableIntStateOf(0) }
     var reload by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    var notRevoked by remember { mutableStateOf(false) }
+    var losing by remember { mutableIntStateOf(0) } // saisies pas encore envoyées qu'une déconnexion effacerait
+
+    fun logout() {
+        busy = true
+        scope.launch {
+            // 401 : le jeton était déjà retiré. Autre échec : il reste valable, il faut le dire.
+            val e = io { api.revoke() }.exceptionOrNull()
+            if (e == null || (e is ApiException && e.status == 401)) onLogout() else notRevoked = true
+        }
+    }
+
+    if (losing > 0) {
+        AlertDialog(
+            onDismissRequest = { losing = 0 },
+            confirmButton = { TextButton(onClick = { losing = 0; logout() }) { Text(stringResource(R.string.logout)) } },
+            dismissButton = { TextButton(onClick = { losing = 0 }) { Text(stringResource(R.string.cancel)) } },
+            text = { Text(pluralStringResource(R.plurals.logout_loses, losing, losing)) },
+        )
+    }
+
+    if (notRevoked) {
+        AlertDialog(
+            onDismissRequest = onLogout,
+            confirmButton = { TextButton(onClick = onLogout) { Text(stringResource(R.string.ok)) } },
+            title = { Text(stringResource(R.string.logout_local_title)) },
+            text = { Text(stringResource(R.string.logout_local_text)) },
+        )
+    }
 
     LaunchedEffect(reload) {
         busy = true
-        io { api.me() to api.projects() }
-            .onSuccess { (who, list) ->
+        io { base.projects() }.onSuccess { if (projects == null && it.isNotEmpty()) projects = it } // la copie d'abord
+        io { api.me() to api.projects().also(base::saveProjects) }
+            .onSuccess { (who, _) ->
                 me = who
-                projects = list
                 error = 0
             }
             .onFailure {
-                // Jeton retiré sur le serveur (lien supprimé, mot de passe d'appli révoqué) : retour à la connexion.
-                if (it is ApiException && it.status == 401) onLogout() else error = errorText(it)
+                if (it is ApiException && it.status == 401) return@LaunchedEffect onSessionLost()
+                error = if (it is IOException && projects != null) R.string.offline_copy else errorText(it)
             }
+        io { base.projects() }.onSuccess { if (error == 0 || it.isNotEmpty()) projects = it }
         busy = false
     }
 
@@ -364,11 +415,9 @@ private fun Projects(api: Api, onLogout: () -> Unit) {
                     TextButton(onClick = { reload++ }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
                     TextButton(
                         onClick = {
-                            busy = true
-                            // Le jeton est aussi retiré du serveur ; hors ligne, seul le téléphone l'oublie.
                             scope.launch {
-                                io { api.revoke() }
-                                onLogout()
+                                val n = io { base.waitingCount() }.getOrDefault(0)
+                                if (n > 0) losing = n else logout()
                             }
                         },
                         enabled = !busy,
@@ -395,6 +444,7 @@ private fun Projects(api: Api, onLogout: () -> Unit) {
             }
             items(list.orEmpty(), key = { it.id }) { p ->
                 ListItem(
+                    modifier = Modifier.clickable { onOpen(p.id) },
                     headlineContent = { Text(p.name) },
                     supportingContent = if (p.archived) ({ Text(stringResource(R.string.project_archived)) }) else null,
                 )

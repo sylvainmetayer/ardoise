@@ -1,0 +1,123 @@
+package dev.sylvain.ardoise
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Label(val id: Long, val name: String)
+
+data class SyncAnswer(
+    val nextSince: Long,
+    val project: Project,
+    val members: List<Member>,
+    val categories: List<Label>,
+    val paymentModes: List<Label>,
+    val reimbursementCategory: Long,
+    val bills: List<Bill>,
+    val billIds: Set<Long>,
+)
+
+/** Une modification faite sur le téléphone, à envoyer : au plus une par dépense. */
+data class Op(val seq: Long, val billId: Long, val kind: String, val key: String, val body: String) {
+    companion object {
+        const val CREATE = "create"
+        const val PATCH = "patch"
+        const val DELETE = "delete"
+    }
+}
+
+private fun JSONArray.longs() = (0 until length()).map { getLong(it) }
+private fun <T> JSONArray.objects(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
+
+fun parseBill(o: JSONObject) = Bill(
+    id = o.getLong("id"),
+    what = o.getString("what"),
+    comment = o.optString("comment"),
+    amount = o.getDouble("amount"),
+    timestamp = o.getLong("timestamp"),
+    payerId = o.getLong("payer_id"),
+    owerIds = o.getJSONArray("ower_ids").longs(),
+    categoryId = o.optLong("category_id"),
+    paymentModeId = o.optLong("payment_mode_id"),
+    deleted = o.optBoolean("deleted"),
+)
+
+/** La dépense telle qu'on l'envoie au serveur, et telle qu'on la garde sur le téléphone. */
+fun billJson(b: Bill): JSONObject = JSONObject()
+    .put("id", b.id).put("what", b.what).put("comment", b.comment).put("amount", b.amount)
+    .put("timestamp", b.timestamp).put("payer_id", b.payerId).put("ower_ids", JSONArray(b.owerIds))
+    .put("category_id", b.categoryId).put("payment_mode_id", b.paymentModeId).put("deleted", b.deleted)
+
+private fun parseLabel(o: JSONObject) = Label(o.getLong("id"), if (o.isNull("name")) "" else o.getString("name"))
+
+fun parseSync(json: String): SyncAnswer {
+    val o = JSONObject(json)
+    return SyncAnswer(
+        nextSince = o.getLong("next_since"),
+        project = parseProject(o.getJSONObject("project")),
+        members = o.getJSONArray("members").objects {
+            Member(it.getLong("id"), it.getString("name"), it.getDouble("weight"), it.getBoolean("activated"))
+        },
+        categories = o.getJSONArray("categories").objects(::parseLabel),
+        paymentModes = o.getJSONArray("payment_modes").objects(::parseLabel),
+        reimbursementCategory = o.getLong("reimbursement_category_id"),
+        bills = o.getJSONArray("bills").objects(::parseBill),
+        billIds = o.getJSONArray("bill_ids").longs().toSet(),
+    )
+}
+
+/** Le serveur, vu de la synchronisation. */
+interface Remote {
+    fun sync(pid: String, since: Long?): SyncAnswer
+    fun createBill(pid: String, key: String, body: String): Bill
+    fun patchBill(pid: String, id: Long, body: String): Bill
+    fun deleteBill(pid: String, id: Long)
+}
+
+/** La base du téléphone, vue de la synchronisation. */
+interface Local {
+    fun nextOp(pid: String): Op?
+    /** L'opération est faite. Pour une création, bill remplace la dépense provisoire. */
+    fun done(pid: String, op: Op, bill: Bill?)
+    /** Le serveur n'en veut pas : l'opération est retirée et comptée, pour le dire à la personne. */
+    fun refused(pid: String, op: Op)
+    fun since(pid: String): Long?
+    fun billIds(pid: String): Set<Long>
+    fun applyPull(pid: String, answer: SyncAnswer)
+}
+
+// Refus définitifs : renvoyer la même demande ne changera rien. Le reste (réseau, 401, 429, 5xx) se réessaie.
+private val refusals = setOf(400, 403, 404, 409, 413, 422)
+
+/**
+ * Envoie ce qui attend, dans l'ordre, puis lit ce qui a changé. Une panne de réseau arrête tout par une
+ * exception, sans rien perdre : la file reste, et tant qu'elle n'est pas vide rien n'est lu du serveur,
+ * pour ne pas écraser une saisie pas encore envoyée.
+ */
+fun synchronize(pid: String, local: Local, remote: Remote) {
+    var refused = false
+    while (true) {
+        val op = local.nextOp(pid) ?: break
+        try {
+            when (op.kind) {
+                Op.CREATE -> local.done(pid, op, remote.createBill(pid, op.key, op.body))
+                Op.PATCH -> local.done(pid, op, remote.patchBill(pid, op.billId, op.body))
+                else -> {
+                    remote.deleteBill(pid, op.billId)
+                    local.done(pid, op, null)
+                }
+            }
+        } catch (e: ApiException) {
+            if (e.status !in refusals) throw e
+            local.refused(pid, op)
+            refused = true
+        }
+    }
+    // Après un refus, la dépense du téléphone n'est plus celle du serveur : tout relire.
+    val since = if (refused) null else local.since(pid)
+    var answer = remote.sync(pid, since)
+    if (since != null) {
+        val known = local.billIds(pid) + answer.bills.map { it.id }
+        if (answer.billIds.any { it !in known }) answer = remote.sync(pid, null) // une dépense manquée
+    }
+    local.applyPull(pid, answer)
+}

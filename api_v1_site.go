@@ -23,11 +23,15 @@ import (
 // identifiée par le proxy comme sur tout le site, confirme ; le site renvoie vers l'appli un code à usage unique.
 // L'appli l'échange sur /api/v1/auth/code en montrant le secret : une autre appli qui capterait le retour
 // (même schéma d'adresse) n'a que le code, qui ne vaut rien sans lui. Le même principe que PKCE.
+//
+// Ce qui reste à la charge de la personne : une appli malveillante peut ouvrir elle-même cette page avec son
+// propre défi. Seule la confirmation l'arrête, d'où le texte de la page, qui ne présente pas le nom de
+// l'appareil comme sûr. Les codes vivent en mémoire : un redémarrage dans les deux minutes fait recommencer.
 
 const (
 	appScheme   = "dev.sylvain.ardoise:/site" // retour vers l'appli Android
 	appCodeLife = 120                         // secondes
-	appCodesMax = 1000
+	appCodesMax = 5                           // par compte : le plus ancien cède la place
 )
 
 type appCode struct {
@@ -46,10 +50,18 @@ func (a *appCodes) put(code string, c appCode, now int64) {
 	if a.m == nil {
 		a.m = map[string]appCode{}
 	}
+	mine, oldest := 0, ""
 	for k, v := range a.m {
-		if v.exp < now || len(a.m) >= appCodesMax { // périmés, puis au hasard si la table est pleine
+		if v.exp < now {
 			delete(a.m, k)
+		} else if v.uid == c.uid {
+			if mine++; oldest == "" || v.exp < a.m[oldest].exp {
+				oldest = k
+			}
 		}
+	}
+	if mine >= appCodesMax {
+		delete(a.m, oldest)
 	}
 	a.m[code] = c
 }

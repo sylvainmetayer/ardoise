@@ -8,7 +8,14 @@ import java.net.URL
 class ApiException(val status: Int, message: String) : Exception(message)
 
 data class Oidc(val issuer: String, val clientId: String)
-data class Project(val id: String, val name: String, val archived: Boolean)
+data class Project(
+    val id: String,
+    val name: String,
+    val archived: Boolean,
+    val currency: String = "",
+    val deletionDisabled: Boolean = false,
+    val accessLevel: Int = 1, // 1 lire, 2 saisir des dépenses, plus : gérer
+)
 data class Me(val guest: Boolean, val name: String?)
 
 /** Réponse de /auth : le fournisseur OpenID Connect du serveur, s'il en a un. */
@@ -25,11 +32,13 @@ fun parseWebLogin(json: String): String? =
 
 fun parseProjects(json: String): List<Project> {
     val a = JSONArray(json)
-    return (0 until a.length()).map {
-        val p = a.getJSONObject(it)
-        Project(p.getString("id"), p.getString("name"), !p.isNull("archived_at"))
-    }
+    return (0 until a.length()).map { parseProject(a.getJSONObject(it)) }
 }
+
+fun parseProject(p: JSONObject) = Project(
+    p.getString("id"), p.getString("name"), !p.isNull("archived_at"),
+    if (p.isNull("currency")) "" else p.optString("currency"), p.optBoolean("deletion_disabled"), p.optInt("access_level", 1),
+)
 
 fun parseMe(json: String): Me {
     val o = JSONObject(json)
@@ -46,8 +55,24 @@ fun sameOrigin(a: String, b: String): Boolean {
 }
 
 /** L'API /api/v1 d'un serveur Ardoise. Appels bloquants : à lancer hors du fil de l'interface. */
-class Api(private val server: String, private val token: String? = null) {
+class Api(private val server: String, private val token: String? = null) : Remote {
     fun auth(): Pair<Oidc?, String?> = call("GET", "$server/api/v1/auth", null).let { parseAuth(it) to parseWebLogin(it) }
+
+    private fun project(pid: String) = "$server/api/v1/projects/" + java.net.URLEncoder.encode(pid, "UTF-8").replace("+", "%20")
+
+    override fun sync(pid: String, since: Long?): SyncAnswer =
+        parseSync(call("GET", project(pid) + "/sync" + (since?.let { "?since=$it" } ?: ""), null))
+
+    override fun createBill(pid: String, key: String, body: String): Bill =
+        parseBill(JSONObject(call("POST", project(pid) + "/bills", body, key = key)))
+
+    // PATCH : accepté par le HttpURLConnection d'Android, pas par celui d'un JDK de bureau.
+    override fun patchBill(pid: String, id: Long, body: String): Bill =
+        parseBill(JSONObject(call("PATCH", project(pid) + "/bills/$id", body)))
+
+    override fun deleteBill(pid: String, id: Long) {
+        call("DELETE", project(pid) + "/bills/$id", null)
+    }
 
     /** Retire du serveur le jeton de cette session : la déconnexion. */
     fun revoke() {
@@ -76,7 +101,7 @@ class Api(private val server: String, private val token: String? = null) {
         return url
     }
 
-    private fun call(method: String, url: String, body: String?, withToken: Boolean = true): String {
+    private fun call(method: String, url: String, body: String?, withToken: Boolean = true, key: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
@@ -85,6 +110,7 @@ class Api(private val server: String, private val token: String? = null) {
             c.instanceFollowRedirects = false // un jeton ne suit pas une redirection
             c.setRequestProperty("Accept", "application/json")
             if (withToken && token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            if (key != null) c.setRequestProperty("Idempotency-Key", key)
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")

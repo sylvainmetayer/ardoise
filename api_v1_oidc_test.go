@@ -158,6 +158,20 @@ func TestAPIv1SiteLoginAndRevoke(t *testing.T) {
 	if rec := alice.do("GET", "/compte/appli?challenge=court&state="+state, nil); rec.Code != http.StatusBadRequest {
 		t.Errorf("défi mal formé : %d", rec.Code)
 	}
+	if rec := alice.do("POST", "/compte/appli", url.Values{"challenge": {challenge}, "state": {"court"}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("état trop court : %d", rec.Code)
+	}
+	// Une autre page ne peut pas confirmer à la place de la personne.
+	if rec := alice.do("POST", "/compte/appli", url.Values{"challenge": {challenge}, "state": {state}}, "Sec-Fetch-Site", "cross-site"); rec.Code != http.StatusForbidden {
+		t.Errorf("confirmation venue d'un autre site : %d", rec.Code)
+	}
+	// Au plus appCodesMax codes en attente par compte : le plus ancien cède la place.
+	for i := 0; i < appCodesMax+3; i++ {
+		alice.do("POST", "/compte/appli", url.Values{"challenge": {challenge}, "state": {state}})
+	}
+	if n := len(srv.appCodes.m); n != appCodesMax {
+		t.Errorf("%d codes en attente, attendu %d", n, appCodesMax)
+	}
 	code := func() string {
 		rec := alice.do("POST", "/compte/appli", url.Values{"challenge": {challenge}, "state": {state}, "device": {"Pixel"}})
 		m := regexp.MustCompile(`dev\.sylvain\.ardoise:/site\?code=([0-9a-f]{32})&amp;state=` + state).FindStringSubmatch(rec.Body.String())

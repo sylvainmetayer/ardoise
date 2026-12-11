@@ -1,0 +1,52 @@
+package dev.sylvain.ardoise
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+/** Les mêmes cas que calc_test.go du serveur : les deux calculs doivent rester d'accord. */
+class CalculTest {
+    private fun m(id: Long, w: Double) = Member(id, "m$id", w, true)
+    private fun b(amount: Double, payer: Long, vararg owers: Long) = Bill(0, "x", "", amount, 0, payer, owers.toList(), 0, 0)
+
+    @Test fun soldes() {
+        val got = balances(
+            listOf(m(1, 1.0), m(2, 2.0), m(3, 0.0)),
+            listOf(b(40.0, 1, 1, 2, 3), b(9.0, 2, 1, 99), b(5.0, 99, 3)),
+        )
+        assertEquals(mapOf(1L to 40.0 - 10 - 9, 2L to 9.0 - 20, 3L to -10.0 - 5), got.mapValues { Math.round(it.value * 1e9) / 1e9 })
+    }
+
+    @Test fun tiersNonArrondis() {
+        val got = balances(listOf(m(1, 1.0), m(2, 1.0), m(3, 1.0)), listOf(b(10.0, 1, 1, 2, 3)))
+        assertTrue(abs(got.values.sum()) < 1e-9)
+        assertEquals(-10.0 / 3, got.getValue(2), 1e-9)
+    }
+
+    @Test fun plan() {
+        val got = settle(mapOf(1L to 50.0, 2L to 10.0, 3L to -45.0, 4L to -15.0), listOf(1, 2, 3, 4))
+        assertEquals(listOf(Transfer(3, 1, 45.0), Transfer(4, 2, 10.0), Transfer(4, 1, 5.0)), got)
+        assertTrue(settle(mapOf(1L to 0.0, 2L to 0.0), listOf(1, 2)).isEmpty())
+    }
+
+    @Test fun planAEgalite() {
+        // À égalité, Cospend prend le dernier créditeur et le dernier débiteur de la liste.
+        val got = settle(mapOf(1L to 10.0, 2L to 10.0, 3L to -10.0, 4L to -10.0), listOf(1, 2, 3, 4))
+        assertEquals(listOf(Transfer(3, 2, 10.0), Transfer(4, 1, 10.0)), got)
+    }
+
+    @Test fun montants() {
+        assertEquals(12.5, parseAmount(" 12,50 ")!!, 0.0)
+        assertEquals(0.34, parseAmount("0.335")!!, 1e-9)
+        for (bad in listOf("", "0", "-3", "abc", "1e12")) assertEquals(bad, null, parseAmount(bad))
+        java.util.Locale.setDefault(java.util.Locale.FRANCE)
+        assertEquals("0,00 €", money(-0.001, "€"))
+        assertEquals("-3,50", money(-3.5, ""))
+    }
+
+    @Test fun planSansMiettes() {
+        val bal = balances(listOf(m(1, 1.0), m(2, 1.0), m(3, 1.0)), listOf(b(10.0, 1, 1, 2, 3)))
+        assertEquals(listOf(Transfer(2, 1, 3.33), Transfer(3, 1, 3.33)), settlePlan(bal, listOf(1, 2, 3)).sortedBy { it.from })
+    }
+}

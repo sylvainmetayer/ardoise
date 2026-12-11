@@ -1,0 +1,76 @@
+package dev.sylvain.ardoise
+
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.round
+
+data class Member(val id: Long, val name: String, val weight: Double, val activated: Boolean)
+
+/** Une dépense. id négatif : créée sur ce téléphone, pas encore connue du serveur. */
+data class Bill(
+    val id: Long,
+    val what: String,
+    val comment: String,
+    val amount: Double,
+    val timestamp: Long,
+    val payerId: Long,
+    val owerIds: List<Long>,
+    val categoryId: Long,
+    val paymentModeId: Long,
+    val deleted: Boolean = false,
+)
+
+data class Transfer(val from: Long, val to: Long, val amount: Double)
+
+/**
+ * Le calcul du serveur (calc.go), à garder identique : le payeur est crédité du montant, chaque bénéficiaire
+ * débité de montant ÷ somme des poids × son poids ; un poids nul compte pour 1 ; rien n'est arrondi.
+ * Les dépenses en corbeille sont à écarter par l'appelant.
+ */
+fun balances(members: List<Member>, bills: List<Bill>): Map<Long, Double> {
+    val weight = members.associate { it.id to if (it.weight == 0.0) 1.0 else it.weight }
+    val bal = LinkedHashMap<Long, Double>()
+    members.forEach { bal[it.id] = 0.0 }
+    for (b in bills) {
+        bal[b.payerId]?.let { bal[b.payerId] = it + b.amount }
+        val shares = b.owerIds.sumOf { weight[it] ?: 0.0 } // une personne disparue ne compte pas
+        for (o in b.owerIds) {
+            val w = weight[o] ?: continue
+            bal[o] = bal.getValue(o) - b.amount / shares * w
+        }
+    }
+    return bal
+}
+
+// Range e comme le fait Cospend : croissant, un égal après les égaux ; en sens inverse, décroissant, un égal
+// avant les égaux. L'ordre des égalités décide de qui rembourse qui.
+private fun insertSorted(res: MutableList<Pair<Long, Double>>, e: Pair<Long, Double>, reverse: Boolean) {
+    var i = 0
+    while (i < res.size && ((reverse && e.second < res[i].second) || (!reverse && e.second >= res[i].second))) i++
+    res.add(i, e)
+}
+
+private fun sorted(src: List<Pair<Long, Double>>, reverse: Boolean) =
+    mutableListOf<Pair<Long, Double>>().also { out -> src.forEach { insertSorted(out, it, reverse) } }
+
+/** Le plan de remboursement du serveur : à chaque tour, le plus gros débiteur paie le plus gros créditeur. */
+fun settle(bal: Map<Long, Double>, order: List<Long>): List<Transfer> {
+    var cred = order.filter { (bal[it] ?: 0.0) > 0 }.map { it to bal.getValue(it) }.toMutableList()
+    var deb = order.filter { (bal[it] ?: 0.0) < 0 }.map { it to bal.getValue(it) }.toMutableList()
+    val out = mutableListOf<Transfer>()
+    while (cred.isNotEmpty() && deb.isNotEmpty()) {
+        cred = sorted(cred, false)
+        deb = sorted(deb, true)
+        val d = deb.removeAt(deb.size - 1)
+        val c = cred.removeAt(cred.size - 1)
+        val amount = min(abs(d.second), abs(c.second))
+        out.add(Transfer(d.first, c.first, amount))
+        if (d.second + amount < 0) deb.add(d.first to d.second + amount)
+        if (c.second - amount > 0) cred.add(c.first to c.second - amount)
+    }
+    return out
+}
+
+/** Le plan montré : au centime, sans les miettes du calcul. */
+fun settlePlan(bal: Map<Long, Double>, order: List<Long>): List<Transfer> =
+    settle(bal, order).map { it.copy(amount = round(it.amount * 100) / 100) }.filter { it.amount >= 0.01 }

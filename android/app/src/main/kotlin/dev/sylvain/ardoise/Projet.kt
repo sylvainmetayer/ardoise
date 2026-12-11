@@ -1,0 +1,364 @@
+package dev.sylvain.ardoise
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.round
+
+private fun dateOf(timestamp: Long): LocalDate = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
+private fun showDate(d: LocalDate): String = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** Un montant à deux décimales dans la langue du téléphone, suivi de la devise du projet. */
+fun money(v: Double, currency: String): String {
+    val shown = if (abs(v) < 0.005) 0.0 else v // pas de « -0,00 »
+    return String.format(Locale.getDefault(), "%.2f", shown) + if (currency.isBlank()) "" else " $currency"
+}
+
+/** Le montant saisi, virgule ou point, ou null s'il n'est pas un montant strictement positif. */
+fun parseAmount(text: String): Double? =
+    text.trim().replace(',', '.').toDoubleOrNull()?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it <= 1e9 }
+
+/** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProjectScreen(api: Remote, base: Base, pid: String, onBack: () -> Unit, onSessionLost: () -> Unit) {
+    var data by remember { mutableStateOf<ProjectData?>(null) }
+    var busy by remember { mutableStateOf(true) }
+    var status by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var editing by rememberSaveable { mutableStateOf<Long?>(null) } // 0 : nouvelle dépense
+    val scope = rememberCoroutineScope()
+    val turn = remember { Mutex() } // une synchronisation à la fois
+
+    fun sync() {
+        scope.launch {
+            busy = true
+            val failure = withContext(Dispatchers.IO) { turn.withLock { runCatching { synchronize(pid, base, api) }.exceptionOrNull() } }
+            data = withContext(Dispatchers.IO) { base.load(pid) }
+            busy = false
+            status = when {
+                failure == null -> 0
+                failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
+                failure is ApiException -> R.string.sync_failed
+                else -> R.string.offline_copy
+            }
+        }
+    }
+
+    LaunchedEffect(pid) {
+        data = withContext(Dispatchers.IO) { base.load(pid) }
+        sync()
+    }
+
+    val d = data
+    val edited = editing
+    if (d != null && edited != null) {
+        val bill = d.bills.firstOrNull { it.id == edited }
+        if (edited == 0L || bill != null) {
+            BackHandler { editing = null }
+            BillForm(
+                d, bill,
+                onSave = { b ->
+                    editing = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { base.saveBill(pid, b) }
+                        sync()
+                    }
+                },
+                onTrash = {
+                    editing = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { base.trashBill(pid, edited) }
+                        sync()
+                    }
+                },
+                onCancel = { editing = null },
+            )
+            return
+        }
+    }
+
+    BackHandler(onBack = onBack)
+    val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(d?.project?.name.orEmpty()) },
+                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
+                actions = { TextButton(onClick = { sync() }, enabled = !busy) { Text(stringResource(R.string.refresh)) } },
+            )
+        },
+        floatingActionButton = {
+            if (canWrite) ExtendedFloatingActionButton(onClick = { editing = 0 }) { Text(stringResource(R.string.bill_add)) }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (busy) Loading()
+            if (status != 0) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(status) }
+            if (d == null) return@Column
+            if (d.refused > 0) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(pluralStringResource(R.plurals.refused, d.refused, d.refused), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = {
+                        scope.launch {
+                            data = withContext(Dispatchers.IO) { base.clearRefused(pid); base.load(pid) }
+                        }
+                    }) { Text(stringResource(R.string.ok)) }
+                }
+            }
+            if (d.waiting.isNotEmpty()) {
+                Text(
+                    pluralStringResource(R.plurals.waiting, d.waiting.size, d.waiting.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            PrimaryTabRow(selectedTabIndex = tab) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_bills)) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_balances)) })
+            }
+            if (tab == 0) Bills(d, canWrite) { editing = it } else Balances(d)
+        }
+    }
+}
+
+@Composable
+private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
+    val names = remember(d.members) { d.members.associate { it.id to it.name } }
+    // De la place sous la liste : le bouton « Ajouter » ne cache pas la dernière dépense.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (d.bills.isEmpty()) {
+            item { Text(stringResource(if (d.synced) R.string.bills_empty else R.string.never_synced), Modifier.padding(16.dp)) }
+        }
+        items(d.bills, key = { it.id }) { b ->
+            val payer = names[b.payerId] ?: "?"
+            val line = stringResource(R.string.bill_line, showDate(dateOf(b.timestamp)), payer) +
+                (if (b.categoryId == d.reimbursementCategory) "\n" + stringResource(R.string.bill_reimbursement) else "") +
+                (if (b.id in d.waiting) "\n" + stringResource(R.string.bill_waiting) else "")
+            ListItem(
+                headlineContent = { Text(b.what) },
+                supportingContent = { Text(line) },
+                trailingContent = { Text(money(b.amount, d.project.currency), style = MaterialTheme.typography.bodyLarge) },
+                modifier = if (canWrite) Modifier.clickable { onOpen(b.id) } else Modifier,
+            )
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun Balances(d: ProjectData) {
+    val bal = remember(d.members, d.bills) { balances(d.members, d.bills) }
+    val plan = remember(bal) { settlePlan(bal, d.members.map { it.id }) }
+    val names = remember(d.members) { d.members.associate { it.id to it.name } }
+    val shown = d.members.filter { it.activated || abs(bal[it.id] ?: 0.0) >= 0.005 }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        items(shown, key = { it.id }) { m ->
+            val v = bal[m.id] ?: 0.0
+            val word = stringResource(if (v >= 0.005) R.string.balance_gets else if (v <= -0.005) R.string.balance_owes else R.string.balance_even)
+            ListItem(
+                headlineContent = { Text(m.name) },
+                supportingContent = { Text(word) },
+                trailingContent = {
+                    Text(
+                        money(abs(v), d.project.currency),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (v <= -0.005) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+            )
+            HorizontalDivider()
+        }
+        item {
+            Text(
+                stringResource(R.string.plan_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(16.dp).semantics { heading() },
+            )
+        }
+        if (plan.isEmpty()) item { Text(stringResource(R.string.plan_empty), Modifier.padding(horizontal = 16.dp)) }
+        items(plan) { t ->
+            Text(
+                stringResource(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?"),
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+/** La saisie d'une dépense, nouvelle (bill nul) ou existante. Rien ne part au serveur d'ici : onSave la met en file. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun BillForm(d: ProjectData, bill: Bill?, onSave: (Bill) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
+    // Les personnes actives, et celles déjà sur la dépense même désactivées depuis.
+    val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
+    var what by rememberSaveable { mutableStateOf(bill?.what.orEmpty()) }
+    var amount by rememberSaveable { mutableStateOf(bill?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty()) }
+    var day by rememberSaveable { mutableStateOf((bill?.let { dateOf(it.timestamp) } ?: LocalDate.now()).toEpochDay()) }
+    var payer by rememberSaveable { mutableStateOf(bill?.payerId ?: 0L) }
+    var owers by rememberSaveable { mutableStateOf(bill?.owerIds ?: people.map { it.id }) }
+    var category by rememberSaveable { mutableStateOf(bill?.categoryId ?: 0L) }
+    var comment by rememberSaveable { mutableStateOf(bill?.comment.orEmpty()) }
+    var picking by remember { mutableStateOf(false) }
+    var error by remember { mutableIntStateOf(0) }
+
+    fun save() {
+        val value = parseAmount(amount)
+        error = when {
+            what.isBlank() -> R.string.form_error_what
+            value == null -> R.string.form_error_amount
+            payer == 0L -> R.string.form_error_payer
+            owers.isEmpty() -> R.string.form_error_owers
+            else -> 0
+        }
+        if (error != 0 || value == null) return
+        val date = LocalDate.ofEpochDay(day)
+        // Le jour d'origine garde son heure ; un autre jour est daté de midi, aujourd'hui de maintenant.
+        val timestamp = when {
+            bill != null && dateOf(bill.timestamp) == date -> bill.timestamp
+            date == LocalDate.now() -> Instant.now().epochSecond
+            else -> date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toEpochSecond()
+        }
+        onSave(Bill(bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, bill?.paymentModeId ?: 0))
+    }
+
+    if (picking) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.ofEpochDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { day = it / 86_400_000 }
+                    picking = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.cancel)) } },
+        ) { DatePicker(state) }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(if (bill == null) R.string.form_new else R.string.form_edit)) },
+                navigationIcon = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+                actions = { TextButton(onClick = { save() }) { Text(stringResource(R.string.save)) } },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ErrorLine(error)
+            OutlinedTextField(
+                value = what, onValueChange = { what = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.form_what)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            OutlinedTextField(
+                value = amount, onValueChange = { amount = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.form_amount)) },
+                suffix = { Text(d.project.currency) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.form_date, showDate(LocalDate.ofEpochDay(day))))
+            }
+            Text(stringResource(R.string.form_payer), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                people.forEach { m -> FilterChip(selected = payer == m.id, onClick = { payer = m.id }, label = { Text(m.name) }) }
+            }
+            Text(stringResource(R.string.form_owers), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                people.forEach { m ->
+                    FilterChip(
+                        selected = m.id in owers,
+                        onClick = { owers = if (m.id in owers) owers - m.id else owers + m.id },
+                        label = { Text(m.name) },
+                    )
+                }
+            }
+            val categories = d.categories.filter { it.name.isNotBlank() }
+            if (categories.isNotEmpty()) {
+                Text(stringResource(R.string.form_category), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categories.forEach { c ->
+                        FilterChip(selected = category == c.id, onClick = { category = if (category == c.id) 0 else c.id }, label = { Text(c.name) })
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = comment, onValueChange = { comment = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
+                label = { Text(stringResource(R.string.form_comment)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
+            if (bill != null && !d.project.deletionDisabled) {
+                TextButton(onClick = onTrash) { Text(stringResource(R.string.form_trash), color = MaterialTheme.colorScheme.error) }
+                Text(stringResource(R.string.form_trash_help), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
