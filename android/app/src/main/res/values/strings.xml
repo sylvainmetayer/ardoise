@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ardoise</string>
+    <string name="server_label">Adresse du serveur</string>
+    <string name="server_hint">ardoise.exemple.fr</string>
+    <string name="server_or_link_help">Ou collez ici le lien d’invité que vous avez reçu.</string>
+    <string name="continue_button">Continuer</string>
+    <string name="change_server">Changer de serveur</string>
+    <string name="login_title">Se connecter à %1$s</string>
+    <string name="login_oidc">Se connecter avec mon compte</string>
+    <string name="login_oidc_help">Ouvre la page de connexion dans le navigateur, puis revient ici.</string>
+    <string name="login_password_label">Mot de passe d’appli</string>
+    <string name="login_password_help">À créer sur le site, page « Mon compte ».</string>
+    <string name="login_password_button">Se connecter</string>
+    <string name="projects_title">Projets</string>
+    <string name="projects_empty">Aucun projet pour l’instant.</string>
+    <string name="project_archived">Archivé</string>
+    <string name="refresh">Actualiser</string>
+    <string name="logout">Se déconnecter</string>
+    <string name="signed_in_as">Connecté : %1$s</string>
+    <string name="guest">invité</string>
+    <string name="loading">Chargement…</string>
+    <string name="error_server">Cette adresse n’est pas valable. Exemple : ardoise.exemple.fr</string>
+    <string name="error_not_ardoise">Ce serveur ne répond pas comme un serveur Ardoise.</string>
+    <string name="error_network">Le serveur ne répond pas. Vérifiez la connexion et l’adresse.</string>
+    <string name="error_token">Ce mot de passe d’appli ou ce lien n’est pas reconnu.</string>
+    <string name="error_too_many">Trop d’essais. Réessayez dans dix minutes.</string>
+    <string name="error_oidc">La connexion n’a pas abouti. Réessayez.</string>
+    <string name="error_no_browser">Aucun navigateur pour ouvrir la page de connexion.</string>
+    <string name="error_session">La session n’est plus valable. Reconnectez-vous.</string>
+</resources>

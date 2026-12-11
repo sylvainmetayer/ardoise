@@ -1,9 +1,12 @@
 name: CI
 
 on:
+  # L'appli Android (android/) a son propre workflow : elle ne change ni les tests Go ni l'image.
   push:
     branches: [main]
+    paths-ignore: ["android/**", ".github/workflows/android.yml"]
   pull_request:
+    paths-ignore: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
