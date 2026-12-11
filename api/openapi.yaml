@@ -370,9 +370,12 @@ paths:
           description: The provider refused the code.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "403":
-          description: The provider gave no usable username.
+          description: The provider gave no usable username (empty, over 64 characters, or holding a space or a colon).
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "404":
           description: This server has no OpenID Connect login.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "502":
+          description: The provider could not be reached, or refused the request for another reason than the code (wrong client, redirect_uri not registered).
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "429": { $ref: "#/components/responses/TooManyRequests" }

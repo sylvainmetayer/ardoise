@@ -30,6 +30,9 @@ func TestAPIv1OIDC(t *testing.T) {
 
 	// Faux fournisseur : n'accepte que le code « bon », pour notre client, avec le bon vérificateur.
 	username := "alice"
+	elsewhere := 0
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere++ }))
+	defer other.Close()
 	var idp *httptest.Server
 	idp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -37,6 +40,17 @@ func TestAPIv1OIDC(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]string{"issuer": idp.URL, "token_endpoint": idp.URL + "/token", "userinfo_endpoint": idp.URL + "/userinfo"})
 		case "/token":
 			r.ParseForm()
+			switch r.Form.Get("code") {
+			case "ailleurs":
+				http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+				return
+			case "sature":
+				http.Error(w, `{"error":"slow_down"}`, http.StatusTooManyRequests)
+				return
+			case "reglage":
+				http.Error(w, `{"error":"invalid_client"}`, http.StatusBadRequest)
+				return
+			}
 			if r.Form.Get("code") != "bon" || r.Form.Get("client_id") != "ardoise-appli" || r.Form.Get("code_verifier") != "v" ||
 				r.Form.Get("redirect_uri") != "app:/x" || r.Form.Get("grant_type") != "authorization_code" {
 				http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
@@ -59,7 +73,10 @@ func TestAPIv1OIDC(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"client_id":"ardoise-appli"`) || !strings.Contains(rec.Body.String(), idp.URL) {
 		t.Errorf("auth avec OIDC : %s", rec.Body)
 	}
-	code, out := post(`{"code":"bon","code_verifier":"v","redirect_uri":"app:/x","device":"Pixel"}`)
+	code, out := post(`{"code":"bon","code_verifier":"v","redirect_uri":"app:/x","device":"Pi\u202exel"}`)
+	if pws, _ := srv.st.AppPasswords("alice"); code == 200 && !strings.HasSuffix(pws[len(pws)-1].Label, "(Pixel)") {
+		t.Errorf("nom de l'appareil : %q", pws[len(pws)-1].Label)
+	}
 	if code != 200 || out["user"] != "alice" {
 		t.Fatalf("échange : %d %v", code, out)
 	}
@@ -76,9 +93,36 @@ func TestAPIv1OIDC(t *testing.T) {
 	if code, out := post(`{"code":"bon","code_verifier":"v","redirect_uri":"app:/x"}`); code != 200 || out["user"] != "nouvelle" {
 		t.Errorf("compte créé : %d %v", code, out)
 	}
-	username = ""
-	if code, _ := post(`{"code":"bon","code_verifier":"v","redirect_uri":"app:/x"}`); code != http.StatusForbidden {
-		t.Errorf("sans nom d'utilisateur : %d", code)
+	for _, bad := range []string{"", "a b", "a:b", "a\u202eb", strings.Repeat("x", 65)} {
+		username = bad
+		if code, _ := post(`{"code":"bon","code_verifier":"v","redirect_uri":"app:/x"}`); code != http.StatusForbidden {
+			t.Errorf("nom d'utilisateur %q : %d", bad, code)
+		}
+	}
+	// Une redirection du fournisseur n'est pas suivie (le code partirait ailleurs) ; une panne ou un mauvais
+	// réglage ne compte pas comme un essai raté.
+	for i := 0; i < 45; i++ {
+		for _, c := range []string{"ailleurs", "sature", "reglage"} {
+			if code, _ := post(`{"code":"` + c + `","code_verifier":"v","redirect_uri":"app:/x"}`); code != http.StatusBadGateway {
+				t.Fatalf("code %q, essai %d : %d", c, i, code)
+			}
+		}
+	}
+	if elsewhere != 0 {
+		t.Errorf("%d appels partis vers un autre hôte", elsewhere)
+	}
+	for issuer, ok := range map[string]bool{"https://id.example": true, "http://127.0.0.1:9": true, "http://id.example": false, "id.example": false} {
+		if err := checkIssuer(issuer); (err == nil) != ok {
+			t.Errorf("checkIssuer(%q) : %v", issuer, err)
+		}
+	}
+	// Un fournisseur qui annonce ses adresses chez un autre hôte est refusé.
+	lying := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"issuer": "http://" + r.Host, "token_endpoint": other.URL + "/token", "userinfo_endpoint": other.URL + "/userinfo"})
+	}))
+	defer lying.Close()
+	if _, err := newOIDC(lying.URL, "x").user("bon", "v", "app:/x"); err == nil || elsewhere != 0 {
+		t.Errorf("découverte vers un autre hôte : %v, %d appels", err, elsewhere)
 	}
 	if code, _ := post(`{"code":"bon"}`); code != http.StatusBadRequest {
 		t.Errorf("demande incomplète : %d", code)

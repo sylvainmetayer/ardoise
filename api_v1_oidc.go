@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -31,7 +33,18 @@ func newOIDC(issuer, clientID string) *oidc {
 	if issuer == "" || clientID == "" {
 		return nil
 	}
-	return &oidc{issuer: strings.TrimRight(issuer, "/"), clientID: clientID, client: &http.Client{Timeout: 10 * time.Second}}
+	// Aucune redirection suivie : un 307 du fournisseur renverrait le code et son vérificateur ailleurs.
+	return &oidc{issuer: strings.TrimRight(issuer, "/"), clientID: clientID, client: &http.Client{Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+// checkIssuer refuse un fournisseur en clair : le code et le jeton y passeraient lisibles. Un poste local sert aux essais.
+func checkIssuer(issuer string) error {
+	u, err := url.Parse(issuer)
+	if err != nil || u.Host == "" || u.RawQuery != "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"))) {
+		return fmt.Errorf("-oidc-issuer %q : une adresse https est attendue", issuer)
+	}
+	return nil
 }
 
 func (o *oidc) getJSON(req *http.Request, v any) error {
@@ -53,8 +66,10 @@ func (o *oidc) getJSON(req *http.Request, v any) error {
 
 func (o *oidc) endpoints() (string, string, error) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.tokenURL == "" {
+	tokenURL, userURL := o.tokenURL, o.userURL
+	o.mu.Unlock()
+	// Lu hors du verrou : un fournisseur lent ne met pas les demandes en file. Deux lectures en même temps sont sans effet.
+	if tokenURL == "" {
 		var d struct {
 			Issuer   string `json:"issuer"`
 			Token    string `json:"token_endpoint"`
@@ -67,12 +82,16 @@ func (o *oidc) endpoints() (string, string, error) {
 		if err := o.getJSON(req, &d); err != nil {
 			return "", "", err
 		}
-		if strings.TrimRight(d.Issuer, "/") != o.issuer || d.Token == "" || d.Userinfo == "" {
-			return "", "", errors.New("découverte OIDC : émetteur différent ou adresses manquantes")
+		// Les adresses du fournisseur restent chez lui : pas d'appel vers un autre hôte sur la foi de sa réponse.
+		if strings.TrimRight(d.Issuer, "/") != o.issuer || !strings.HasPrefix(d.Token, o.issuer+"/") || !strings.HasPrefix(d.Userinfo, o.issuer+"/") {
+			return "", "", errors.New("découverte OIDC : émetteur différent ou adresses hors de l'émetteur")
 		}
-		o.tokenURL, o.userURL = d.Token, d.Userinfo
+		tokenURL, userURL = d.Token, d.Userinfo
+		o.mu.Lock()
+		o.tokenURL, o.userURL = tokenURL, userURL
+		o.mu.Unlock()
 	}
-	return o.tokenURL, o.userURL, nil
+	return tokenURL, userURL, nil
 }
 
 var errOIDCRefused = errors.New("refusé par le fournisseur d'identité")
@@ -98,16 +117,26 @@ func (o *oidc) user(code, verifier, redirect string) (string, error) {
 	defer res.Body.Close()
 	var tok struct {
 		AccessToken string `json:"access_token"`
+		Error       string `json:"error"`
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil {
 		return "", err
 	}
-	if res.StatusCode >= 400 && res.StatusCode < 500 {
+	json.Unmarshal(body, &tok)
+	if len(tok.Error) > 60 {
+		tok.Error = tok.Error[:60]
+	}
+	// 400 : le code ne vaut rien (ou plus), c'est un essai raté. Sauf quand le fournisseur nomme un réglage
+	// (client inconnu, demande mal formée) : comme une panne, noté ici et jamais compté contre l'appelant.
+	// shortcut: les fournisseurs ne nomment pas tous leurs erreurs comme la RFC 6749 ; à affiner au premier qui diffère.
+	config := tok.Error == "invalid_client" || tok.Error == "unauthorized_client" || tok.Error == "invalid_request"
+	if res.StatusCode == http.StatusBadRequest && !config {
+		log.Printf("connexion OIDC : code refusé par le fournisseur (%q)", tok.Error)
 		return "", errOIDCRefused
 	}
-	if res.StatusCode != http.StatusOK || json.Unmarshal(body, &tok) != nil || tok.AccessToken == "" {
-		return "", fmt.Errorf("jeton OIDC : réponse %d inattendue", res.StatusCode)
+	if res.StatusCode != http.StatusOK || tok.AccessToken == "" {
+		return "", fmt.Errorf("jeton OIDC : réponse %d (%q) du fournisseur", res.StatusCode, tok.Error)
 	}
 	if req, err = http.NewRequest("GET", userURL, nil); err != nil {
 		return "", err
@@ -160,16 +189,25 @@ func (s *server) apiAuthOIDC(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusUnauthorized, "the identity provider refused this code")
 		return
 	} else if err != nil {
-		serverError(w, err)
+		log.Printf("connexion OIDC : %v", err)
+		apiError(w, http.StatusBadGateway, "the identity provider could not be reached or refused the request")
 		return
 	}
-	// Le nom d'utilisateur du fournisseur est le compte Ardoise, comme l'en-tête du proxy sur le web.
-	if user == "" || utf8.RuneCountInString(user) > 64 {
+	// Le nom d'utilisateur du fournisseur est le compte Ardoise, comme l'en-tête du proxy sur le web : pris tel
+	// quel, casse comprise, pour désigner le même compte. Ni espace ni « : » (identifiant de MoneyBuster).
+	if user == "" || utf8.RuneCountInString(user) > 64 || strings.ContainsFunc(user, func(r rune) bool { return r == ':' || !unicode.IsGraphic(r) || unicode.IsSpace(r) }) {
 		apiError(w, http.StatusForbidden, "the identity provider gave no usable username")
 		return
 	}
 	label := "Appli Ardoise"
-	if d := strings.TrimSpace(in.Device); d != "" {
+	// Le nom de l'appareil s'affiche dans « Mon compte » : rien d'invisible qui maquillerait la liste.
+	keep := func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}
+	if d := strings.TrimSpace(strings.Map(keep, in.Device)); d != "" {
 		if r := []rune(d); len(r) > 40 {
 			d = string(r[:40])
 		}

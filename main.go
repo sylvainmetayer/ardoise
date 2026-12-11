@@ -62,6 +62,11 @@ func main() {
 		if (*oidcIssuer == "") != (*oidcClient == "") {
 			log.Fatal("-oidc-issuer et -oidc-client-id vont ensemble")
 		}
+		if *oidcIssuer != "" {
+			if err := checkIssuer(*oidcIssuer); err != nil {
+				log.Fatal(err)
+			}
+		}
 		srv.oidc = newOIDC(*oidcIssuer, *oidcClient)
 		st.sweepPieces()
 		go srv.repeatLoop()
