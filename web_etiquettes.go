@@ -122,7 +122,7 @@ func (s *server) webSaveLabel(seg, table string) whandler {
 			if err := s.st.touchProject(pid, s.now()); err != nil {
 				return err
 			}
-			return done(w, r, c.page.Base+"/reglages", "label-added&ouvert="+seg)
+			return done(w, r, c.page.Base+"/reglages", "label-added&ouvert="+seg+"#liste-"+seg)
 		}
 		ok, err := s.st.UpdateLabel(pid, table, id, name, icon, s.now())
 		if err != nil {
@@ -131,7 +131,7 @@ func (s *server) webSaveLabel(seg, table string) whandler {
 		if !ok {
 			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
 		}
-		return done(w, r, c.page.Base+"/reglages", "label-saved&ouvert="+seg)
+		return done(w, r, c.page.Base+"/reglages", "label-saved&ouvert="+seg+"#liste-"+seg)
 	}
 }
 
@@ -145,7 +145,7 @@ func (s *server) webDeleteLabel(seg, table string) whandler {
 		if !ok {
 			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
 		}
-		return done(w, r, c.page.Base+"/reglages", "label-removed&ouvert="+seg)
+		return done(w, r, c.page.Base+"/reglages", "label-removed&ouvert="+seg+"#liste-"+seg)
 	}
 }
 

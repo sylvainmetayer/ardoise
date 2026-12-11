@@ -71,7 +71,7 @@
 </section>
 {{end}}
 {{range $l := .Lists}}
-<details class="more"{{if or $.Error (eq $.Open $l.Seg)}} open{{end}}>
+<details class="more" id="liste-{{$l.Seg}}"{{if or $.Error (eq $.Open $l.Seg)}} open{{end}}>
   <summary>{{$.T $l.Title}}</summary>
   <div class="stack">
   {{range $l.Rows}}
