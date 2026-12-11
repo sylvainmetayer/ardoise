@@ -415,6 +415,9 @@ func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error
 	refuse := func(status int, msg string) error {
 		return s.billFormPage(w, r, c, b, status, c.page.T(msg))
 	}
+	if s.demo { // avant de lire le fichier : un envoi refusé ne doit coûter ni mémoire ni place dans la file
+		return refuse(http.StatusForbidden, "Les pièces jointes sont désactivées sur ce serveur de démonstration.")
+	}
 	if c.page.P.DeletionDisabled {
 		// Remplacer détruit l'ancienne pièce : interdit comme la suppression d'une dépense.
 		if cur, err := s.st.Attachment(c.page.P.ID, b.ID); err != nil {

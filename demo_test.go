@@ -1,7 +1,11 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -20,5 +24,33 @@ func TestDemo(t *testing.T) {
 	}
 	if ids, _ := srv.st.ProjectIDsOf("alice"); len(ids) != 0 {
 		t.Errorf("projet créé par l'import : %v", ids)
+	}
+}
+
+// Base pleine : la démonstration se lit encore mais n'écrit plus rien.
+func TestDemoGuard(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "demo.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(path); err != nil || st.size() < fi.Size() || st.size() == 0 {
+		t.Fatalf("taille lue : %d (%v)", st.size(), err)
+	}
+	srv := newServer(st)
+	hits := 0
+	h := srv.demoGuard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
+	do := func(method string) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, "/projets", nil))
+		return rec.Code
+	}
+	srv.demoMax = 1 // déjà dépassée
+	if do("GET") != 200 || do("POST") != http.StatusInsufficientStorage || do("DELETE") != http.StatusInsufficientStorage || hits != 1 {
+		t.Errorf("base pleine : %d requête(s) passée(s)", hits)
+	}
+	srv.demoMax = demoMaxBytes
+	if do("POST") != 200 {
+		t.Error("écriture refusée sous la limite")
 	}
 }

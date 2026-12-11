@@ -20,7 +20,7 @@ func usage() {
 	fmt.Fprint(os.Stderr, `usage :
   ardoise serve [-db fichier] [-addr :8080] [-client-ip-header nom]
   ardoise import-cospend [-db fichier] [-replace] <dossier d'export>
-  ardoise import-project [-db fichier] <compte> <export.json ou .csv>
+  ardoise import-project [-db fichier] <compte> <export.json ou .csv>   (base vide : un projet déjà présent est doublé)
   ardoise app-password [-db fichier] <compte> [libellé]
   ardoise version
 `)
@@ -61,7 +61,10 @@ func main() {
 		srv.userHeader, srv.devUser = *userHeader, *devUser
 		srv.ntfyURL, srv.ntfyToken, srv.publicURL = *ntfyURL, os.Getenv("ARDOISE_NTFY_TOKEN"), strings.TrimRight(*publicURL, "/")
 		srv.ntfyLang = *ntfyLang
-		srv.demo = *demo
+		srv.demo, srv.demoMax = *demo, demoMaxBytes
+		if *demo && *ntfyURL != "" {
+			log.Fatal("-demo et -ntfy-url ne vont pas ensemble : n'importe quel visiteur ferait partir des notifications")
+		}
 		if (*oidcIssuer == "") != (*oidcClient == "") {
 			log.Fatal("-oidc-issuer et -oidc-client-id vont ensemble")
 		}
@@ -72,12 +75,17 @@ func main() {
 		}
 		srv.oidc = newOIDC(*oidcIssuer, *oidcClient)
 		st.sweepPieces()
-		go srv.repeatLoop()
+		handler := srv.routes()
+		if *demo {
+			handler = srv.demoGuard(handler)
+		} else {
+			go srv.repeatLoop() // pas en démonstration : chaque dépense répétée en créerait jusqu'à mille par heure
+		}
 		if *devUser != "" {
 			log.Printf("ATTENTION : -dev-user ouvre le web sans authentification, en tant que %s", *devUser)
 		}
 		log.Printf("ardoise écoute sur %s", *addr)
-		log.Fatal((&http.Server{Addr: *addr, Handler: srv.routes(), ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
+		log.Fatal((&http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
 	case "import-cospend":
 		replace := fs.Bool("replace", false, "remplacer les projets déjà présents")
 		fs.Parse(os.Args[2:])

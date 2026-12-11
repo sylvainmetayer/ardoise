@@ -537,6 +537,10 @@ func (s *server) apiPutPiece(w http.ResponseWriter, r *http.Request, c apiCtx) e
 	if !ok || err != nil {
 		return err
 	}
+	if s.demo { // avant de lire le corps
+		apiError(w, http.StatusForbidden, "attachments are turned off on this demonstration server")
+		return nil
+	}
 	if p.DeletionDisabled {
 		// Remplacer détruit l'ancienne pièce : interdit comme la suppression d'une dépense.
 		if cur, err := s.st.Attachment(p.ID, b.ID); err != nil {

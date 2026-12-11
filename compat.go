@@ -53,6 +53,7 @@ type server struct {
 	ntfyURL, ntfyToken, publicURL string
 	fails                         *limiter
 	demo                          bool   // serveur de démonstration ouvert à tous : ni pièce jointe ni import de fichier
+	demoMax                       int64  // taille de la base au-delà de laquelle la démonstration refuse d'écrire
 	ntfyLang                      string // langue des notifications : elles n'ont pas de lecteur connu, donc pas de langue de page
 }
 

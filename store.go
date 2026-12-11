@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS shares(
 type Store struct {
 	db        *sql.DB
 	piecesDir string // dossier des pièces jointes (voir pieces.go) ; vide : pas de pièces, la base est en mémoire
+	path      string // fichier de la base, pour en lire la taille (demo.go)
 }
 
 func Open(path string) (*Store, error) {
@@ -79,7 +80,7 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
-	st := &Store{db: db}
+	st := &Store{db: db, path: path}
 	if path != ":memory:" {
 		st.piecesDir = filepath.Join(filepath.Dir(path), "pieces") // dans le même volume que la base : sauvegardé avec elle
 	}
