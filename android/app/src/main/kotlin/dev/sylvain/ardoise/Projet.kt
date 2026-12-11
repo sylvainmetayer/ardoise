@@ -7,7 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,8 +28,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -114,7 +119,7 @@ private const val PIECES = "dev.sylvain.ardoise.pieces" // l'autorité du FilePr
 /** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: Uri?, sharedDone: () -> Unit, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
+fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: Uri?, sharedDone: () -> Unit, add: Boolean, addDone: () -> Unit, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
     val context = LocalContext.current
     val ui by vm.uiState.collectAsStateWithLifecycle()
     val busy = ui.busy
@@ -200,6 +205,13 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 
     BackHandler(onBack = onBack)
     val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
+    // Le raccourci de l'icône « Ajouter une dépense » : le formulaire s'ouvre dès que le projet est lu.
+    LaunchedEffect(add, d != null) {
+        if (add && d != null) {
+            if (canWrite) editing = 0
+            addDone()
+        }
+    }
     val t = settling
     if (d != null && t != null && !canWrite) settling = null // archivé entre-temps
     if (d != null && t != null && canWrite) {
@@ -270,7 +282,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
                     Bills(d, canWrite, shared != null, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
-                    }) { editing = it }
+                    }, onBulk = { vm.saveBills(it) }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
@@ -286,7 +298,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 @Composable
 private fun Bills(
     d: ProjectData, canWrite: Boolean, shared: Boolean,
-    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onOpen: (Long) -> Unit,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
@@ -314,6 +326,46 @@ private fun Bills(
     var trash by rememberSaveable { mutableStateOf(false) }
     val bills = remember(d.bills, texts, query) { d.bills.filter { found(query.trim(), texts[it.id].orEmpty()) } }
 
+    // Sélection multiple : un appui long (ou le bouton sous la recherche) l'ouvre, un appui coche ensuite.
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf(setOf<Long>()) }
+    var bulk by rememberSaveable { mutableIntStateOf(0) } // le champ à changer : 1 catégorie, 2 moyen de paiement, 3 payeur
+    var menu by remember { mutableStateOf(false) }
+    fun leave() { picking = false; picked = emptySet(); bulk = 0 }
+    if (picking && !canWrite) leave() // projet archivé entre-temps
+    BackHandler(enabled = picking) { leave() }
+    if (bulk != 0) {
+        val chosen = d.bills.filter { it.id in picked }
+        val options = when (bulk) {
+            1 -> listOf(0L to stringResource(R.string.bulk_no_category)) + d.categories.filter { it.name.isNotBlank() }.map { it.id to it.name }
+            2 -> listOf(0L to stringResource(R.string.bulk_no_mode)) + d.paymentModes.filter { it.name.isNotBlank() }.map { it.id to it.name }
+            else -> d.members.filter { it.activated }.map { it.id to it.name }
+        }
+        val kept = if (bulk == 2) 0 else chosen.count { d.isReimbursement(it) }
+        AlertDialog(
+            onDismissRequest = { bulk = 0 },
+            title = { Text(stringResource(when (bulk) { 1 -> R.string.form_category; 2 -> R.string.form_mode; else -> R.string.form_payer })) },
+            text = {
+                LazyColumn {
+                    item { Text(pluralStringResource(R.plurals.bulk_picked, chosen.size, chosen.size)) }
+                    if (kept > 0) item { Text(pluralStringResource(R.plurals.bulk_kept, kept, kept), style = MaterialTheme.typography.bodySmall) }
+                    items(options, key = { it.first }) { (id, name) ->
+                        ListItem(
+                            headlineContent = { Text(name) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable {
+                                onBulk(bulkChange(chosen, d.reimbursementCategory, id.takeIf { bulk == 1 }, id.takeIf { bulk == 2 }, id.takeIf { bulk == 3 }))
+                                leave()
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { bulk = 0 }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     d.bills.firstOrNull { it.id == detail }?.let { b ->
         val part = remember(d.members, b) { shares(d.members, b) }
         AlertDialog(
@@ -340,7 +392,8 @@ private fun Bills(
                         Text(stringResource(R.string.piece_later)) // pas encore connue du serveur
                     } else {
                         fun act(action: () -> Unit) { detail = null; target = b.id; action() }
-                        if (b.hasAttachment) TextButton(onClick = { act { onView(b.id) } }) { Text(stringResource(R.string.piece_view)) }
+                        // Le détail reste ouvert : on y revient en quittant la visionneuse.
+                        if (b.hasAttachment) TextButton(onClick = { onView(b.id) }) { Text(stringResource(R.string.piece_view)) }
                         if (canWrite) {
                             if (b.hasAttachment) Text(stringResource(R.string.piece_replaces), style = MaterialTheme.typography.bodySmall)
                             if (shared) TextButton(onClick = { act { onAttach(b.id, null) } }) { Text(stringResource(R.string.piece_attach_shared)) }
@@ -384,6 +437,23 @@ private fun Bills(
     }
 
     // De la place sous la liste : le bouton « Ajouter » ne cache pas la dernière dépense.
+    Column(Modifier.fillMaxSize()) {
+    if (picking) {
+        Text(pluralStringResource(R.plurals.bulk_picked, picked.size, picked.size), Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
+        FlowRow(Modifier.padding(horizontal = 4.dp)) {
+            TextButton(onClick = { picked = bills.map { it.id }.toSet() }) { Text(stringResource(R.string.bulk_all)) }
+            Box {
+                TextButton(onClick = { menu = true }, enabled = picked.isNotEmpty()) { Text(stringResource(R.string.bulk_edit)) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    listOf(R.string.form_category, R.string.form_mode, R.string.form_payer).forEachIndexed { i, label ->
+                        DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; bulk = i + 1 })
+                    }
+                }
+            }
+            TextButton(onClick = { leave() }) { Text(stringResource(R.string.cancel)) }
+        }
+        HorizontalDivider()
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         if (d.bills.isEmpty()) {
             item { Text(stringResource(if (d.synced) R.string.bills_empty else R.string.never_synced), Modifier.padding(16.dp)) }
@@ -397,6 +467,7 @@ private fun Bills(
                 )
             }
             if (bills.isEmpty()) item { Text(stringResource(R.string.search_none), Modifier.padding(16.dp)) }
+            else if (canWrite && !picking) item(key = "pick") { TextButton(onClick = { picking = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.bulk_start)) } }
         }
         items(bills, key = { it.id }) { b ->
             val payer = names[b.payerId] ?: "?"
@@ -404,11 +475,19 @@ private fun Bills(
                 (if (d.isReimbursement(b)) "\n" + reimbursement else "") +
                 (if (b.hasAttachment) "\n" + stringResource(R.string.piece_title) else "") +
                 (if (b.id in d.waiting) "\n" + stringResource(R.string.bill_waiting) else "")
+            val on = b.id in picked
+            val start = stringResource(R.string.bulk_start)
             ListItem(
                 headlineContent = { Text(b.what) },
                 supportingContent = { Text(line) },
+                // Sans action propre : la case suit la ligne, qui porte l'appui et son état pour le lecteur d'écran.
+                leadingContent = if (picking) { { Checkbox(checked = on, onCheckedChange = null) } } else null,
                 trailingContent = { Text(money(b.amount, d.project.currency), style = MaterialTheme.typography.bodyLarge) },
-                modifier = Modifier.clickable(onClickLabel = stringResource(R.string.detail_open)) { detail = b.id },
+                modifier = Modifier.combinedClickable(
+                    onClickLabel = stringResource(if (picking) R.string.bulk_toggle else R.string.detail_open),
+                    onLongClickLabel = start.takeIf { canWrite && !picking },
+                    onLongClick = if (canWrite && !picking) { { picking = true; picked = picked + b.id } } else null,
+                ) { if (picking) picked = if (on) picked - b.id else picked + b.id else detail = b.id },
             )
             HorizontalDivider()
         }
@@ -416,6 +495,7 @@ private fun Bills(
             item(key = "trash") { TextButton(onClick = { trash = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.trash_open, d.trashed.size)) } }
         }
     }
+}
 }
 
 @Composable

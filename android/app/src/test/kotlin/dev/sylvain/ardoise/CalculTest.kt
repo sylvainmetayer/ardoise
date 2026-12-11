@@ -16,6 +16,16 @@ class CalculTest {
         assertEquals(mapOf(1L to 17.0, 2L to 4.0), s.byPayer)
     }
 
+    @Test fun modificationEnMasse() {
+        fun b(id: Long, payer: Long, cat: Long, mode: Long) = Bill(id, "x", "", 1.0, 0, payer, listOf(1, 2), cat, mode)
+        val bills = listOf(b(1, 1, 5, 0), b(2, 1, 7, 3), b(3, 2, -11, 0))
+        // Seules les dépenses qui changent reviennent ; le remboursement garde sa catégorie et son payeur.
+        assertEquals(listOf(b(1, 1, 7, 0)), bulkChange(bills, -11, 7, null, null))
+        assertEquals(listOf(b(1, 2, 5, 0), b(2, 2, 7, 3)), bulkChange(bills, -11, null, null, 2))
+        assertEquals(listOf(b(1, 1, 5, 3), b(3, 2, -11, 3)), bulkChange(bills, -11, null, 3, null))
+        assertEquals(listOf(b(2, 1, 0, 3)), bulkChange(bills.drop(1), -11, 0, null, null))
+    }
+
     @Test fun recherche() {
         val text = fold("Restó du midi Zoé Courses")
         assertTrue(found("resto zoe", text))

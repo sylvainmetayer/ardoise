@@ -23,6 +23,19 @@ data class Bill(
     val repeatUntil: String? = null, // AAAA-MM-JJ
 )
 
+/**
+ * Modification en masse : rend les seules dépenses qui changent. Nul : ne pas toucher à ce champ.
+ * Un remboursement garde sa catégorie et son payeur, comme sur le site : les changer fausserait soldes et stats.
+ */
+fun bulkChange(bills: List<Bill>, reimbursement: Long, category: Long?, mode: Long?, payer: Long?): List<Bill> = bills.mapNotNull { b ->
+    val keep = reimbursement != 0L && b.categoryId == reimbursement
+    b.copy(
+        categoryId = if (keep) b.categoryId else category ?: b.categoryId,
+        payerId = if (keep) b.payerId else payer ?: b.payerId,
+        paymentModeId = mode ?: b.paymentModeId,
+    ).takeIf { it != b }
+}
+
 data class Transfer(val from: Long, val to: Long, val amount: Double)
 
 /**

@@ -163,4 +163,19 @@
         <item quantity="other">%d saisies ne sont pas encore envoyées et seront perdues.</item>
     </plurals>
     <string name="form_mode">Moyen de paiement</string>
+    <string name="bulk_start">Sélectionner des dépenses</string>
+    <string name="bulk_toggle">Cocher ou décocher</string>
+    <string name="bulk_all">Tout cocher</string>
+    <string name="bulk_edit">Modifier</string>
+    <string name="bulk_no_category">Aucune catégorie</string>
+    <string name="bulk_no_mode">Aucun moyen de paiement</string>
+    <plurals name="bulk_picked">
+        <item quantity="one">%d dépense sélectionnée</item>
+        <item quantity="other">%d dépenses sélectionnées</item>
+    </plurals>
+    <plurals name="bulk_kept">
+        <item quantity="one">%d remboursement garde sa catégorie et son payeur.</item>
+        <item quantity="other">%d remboursements gardent leur catégorie et leur payeur.</item>
+    </plurals>
+    <string name="shortcut_add">Dépense</string>
 </resources>

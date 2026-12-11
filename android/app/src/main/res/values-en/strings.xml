@@ -162,4 +162,19 @@
         <item quantity="other">%d entries have not been sent yet and will be lost.</item>
     </plurals>
     <string name="form_mode">Payment method</string>
+    <string name="bulk_start">Select expenses</string>
+    <string name="bulk_toggle">Tick or untick</string>
+    <string name="bulk_all">Tick all</string>
+    <string name="bulk_edit">Change</string>
+    <string name="bulk_no_category">No category</string>
+    <string name="bulk_no_mode">No payment method</string>
+    <plurals name="bulk_picked">
+        <item quantity="one">%d expense selected</item>
+        <item quantity="other">%d expenses selected</item>
+    </plurals>
+    <plurals name="bulk_kept">
+        <item quantity="one">%d reimbursement keeps its category and its payer.</item>
+        <item quantity="other">%d reimbursements keep their category and their payer.</item>
+    </plurals>
+    <string name="shortcut_add">Expense</string>
 </resources>

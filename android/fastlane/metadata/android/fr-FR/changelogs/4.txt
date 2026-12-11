@@ -1,0 +1,4 @@
+Sélection multiple : un appui long sur une dépense permet d'en cocher plusieurs, puis de changer d'un coup leur catégorie, leur moyen de paiement ou qui a payé. Fonctionne aussi hors ligne.
+Raccourci : un appui long sur l'icône d'Ardoise ouvre « Ajouter une dépense » dans le dernier projet.
+Après avoir ouvert une pièce jointe, on revient au détail de la dépense.
+Le lien « Vie privée » ouvre la page dans la langue de l'appli.

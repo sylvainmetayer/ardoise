@@ -134,9 +134,14 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
     // Le bouton « Appli » d'une notification ntfy : dev.sylvain.ardoise:/p/<projet>. Retenu à part : hors
     // connexion, le retour du navigateur remplace ce lien avant que le projet ne puisse s'ouvrir.
     var wanted by rememberSaveable { mutableStateOf<String?>(null) }
+    // Le raccourci de l'icône, dev.sylvain.ardoise:/ajouter : gardé jusqu'à ce qu'un projet soit à l'écran.
+    var adding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(redirect) {
         if (redirect?.path?.startsWith("/p/") == true) {
             wanted = redirect.lastPathSegment
+            redirectDone()
+        } else if (redirect?.path == "/ajouter") {
+            adding = true
             redirectDone()
         }
     }
@@ -161,7 +166,7 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
         if (pid != null) {
             // key : une notification peut changer de projet sans repasser par la liste ; l'écran repart de zéro.
             key(pid) {
-                ProjectScreen(model(screens.project, "projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, onBack = { open = null; leave() }, onGone = { session.lastProject = null; open = null; leave() }, onSessionLost = lost)
+                ProjectScreen(model(screens.project, "projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, adding, { adding = false }, onBack = { open = null; leave() }, onGone = { session.lastProject = null; open = null; leave() }, onSessionLost = lost)
             }
         } else {
             Projects(model(activity.viewModelStore, "projets") { ProjectsViewModel(depot) }, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
@@ -219,7 +224,7 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
 
     LaunchedEffect(redirect) {
         // Le lien d'une notification n'est pas un retour de connexion : App le retient.
-        if (redirect == null || redirect.path?.startsWith("/p/") == true) return@LaunchedEffect
+        if (redirect == null || redirect.path?.startsWith("/p/") == true || redirect.path == "/ajouter") return@LaunchedEffect
         redirectDone()
         vm.returned(redirect.path, redirect.getQueryParameter("state"), redirect.getQueryParameter("code"))
     }

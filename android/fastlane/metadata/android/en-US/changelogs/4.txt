@@ -1,0 +1,4 @@
+Multiple selection: long-press an expense to tick several, then change their category, payment method or payer in one go. Also works offline.
+Shortcut: long-press the Ardoise icon to open "Add an expense" in the last project.
+After opening an attachment, you come back to the expense details.
+The "Privacy" link opens the page in the language of the app.

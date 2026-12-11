@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="ajouter"
+        android:shortcutLongLabel="@string/bill_add"
+        android:shortcutShortLabel="@string/shortcut_add">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="dev.sylvain.ardoise:/ajouter"
+            android:targetClass="dev.sylvain.ardoise.MainActivity"
+            android:targetPackage="dev.sylvain.ardoise" />
+    </shortcut>
+</shortcuts>

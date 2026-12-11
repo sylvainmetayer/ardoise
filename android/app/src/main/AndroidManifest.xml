@@ -32,6 +32,10 @@
                 <!-- Sans hôte, Android ne filtre pas le chemin : MainActivity vérifie /oidc et l'état. -->
                 <data android:scheme="dev.sylvain.ardoise" />
             </intent-filter>
+            <!-- Appui long sur l'icône : « Ajouter une dépense » dans le dernier projet ouvert. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <!-- Une photo ou un PDF partagé par une autre appli, à joindre à une dépense. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
