@@ -36,7 +36,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,11 +134,15 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
                 // La copie et ses saisies en attente ne servent qu'au même compte du même serveur (jeton
                 // révoqué puis reconnexion) ; pour tout autre, et pour un invité, elles sont effacées.
                 val who = if (me.guest) null else me.name
-                if (newServer != session.server || who == null || who != session.who) base.clear()
+                if (newServer != session.server || who == null || who != session.who) {
+                    base.clear()
+                    session.lastProject = null // le dernier projet d'un autre compte ne se rouvre pas
+                }
                 session.save(newServer, newToken)
                 session.who = who
                 session.guestMember = if (me.guest) me.memberId else 0
             }.onSuccess {
+                open = session.lastProject
                 server = newServer
                 token = newToken
             }.isSuccess

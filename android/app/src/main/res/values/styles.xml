@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- La fenêtre s'ouvre couleur d'ardoise, avant que l'appli ne dessine. -->
-    <style name="Ardoise" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/ic_launcher_background</item>
+    <!-- La fenêtre a la couleur du papier avant que l'appli ne dessine, et pendant ses animations. -->
+    <style name="Ardoise" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
     </style>
 </resources>

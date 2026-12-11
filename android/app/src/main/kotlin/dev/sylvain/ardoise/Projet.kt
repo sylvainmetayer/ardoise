@@ -108,7 +108,8 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                 failure == null -> 0
                 failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
                 // Le projet n'existe plus, ou n'est plus partagé avec ce compte : retour à la liste.
-                failure is ApiException && failure.status == 404 && failure.fromApi -> return@launch onGone()
+                // Sauf si des saisies viennent d'y être refusées : la personne doit d'abord le lire.
+                failure is ApiException && failure.status == 404 && failure.fromApi && (data?.refused ?: 0) == 0 -> return@launch onGone()
                 failure is ApiException -> R.string.sync_failed
                 else -> R.string.offline_copy
             }
@@ -169,6 +170,13 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            // Les onglets prolongent le bandeau d'ardoise.
+            OnBoard {
+                PrimaryTabRow(selectedTabIndex = tab, containerColor = Board.background, contentColor = Board.Ink) {
+                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_bills)) })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_balances)) })
+                }
+            }
             if (busy) Loading()
             if (status != 0) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(status) }
             if (d == null) return@Column
@@ -188,13 +196,6 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-            }
-            // Les onglets prolongent le bandeau d'ardoise.
-            OnBoard {
-                PrimaryTabRow(selectedTabIndex = tab, containerColor = Board.background, contentColor = Board.Ink) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_bills)) })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_balances)) })
-                }
             }
             if (tab == 0) Bills(d, canWrite) { editing = it } else Balances(d)
         }
