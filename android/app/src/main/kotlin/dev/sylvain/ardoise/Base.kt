@@ -152,8 +152,18 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
         // et envoyée entre-temps est retrouvée sous celui du serveur.
         val b = if (bill.id == 0L) bill.copy(id = -System.currentTimeMillis()) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
         // Modifiée juste après sa sortie de la corbeille, avant l'envoi : la restauration part avec la modification.
-        val restoring = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=?", pid, b.id.toString()) { it.getString(0) }.any { it == RESTORE }
-        val body = billJson(b).apply { remove("id"); remove("deleted"); if (restoring) put("deleted", false) }.toString()
+        val queued = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=?", pid, b.id.toString()) { it.getString(0) }
+            .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
+        val restoring = queued.any { it.has("deleted") }
+        // La répétition ne part que si la personne l'a changée : le serveur la déplace d'une échéance à la
+        // suivante, et la copie du téléphone peut retarder.
+        val stored = db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, b.id.toString()) { parseBill(JSONObject(it.getString(0))) }.firstOrNull()
+        val sameRepeat = stored != null && stored.repeat == b.repeat && stored.repeatUntil == b.repeatUntil && queued.none { it.has("repeat") }
+        val body = billJson(b).apply {
+            remove("id"); remove("deleted")
+            if (restoring) put("deleted", false)
+            if (sameRepeat) { remove("repeat"); remove("repeat_until") }
+        }.toString()
         db.putBill(pid, b)
         val set = ContentValues().apply { put("body", body) }
         if (db.update("outbox", set, "pid=? AND bill_id=?", arrayOf(pid, b.id.toString())) == 0) {

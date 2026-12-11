@@ -105,6 +105,7 @@ internal val syncTurn = Mutex()
 private class Unreadable : Exception()
 
 /** Les répétitions du serveur, dans l'ordre du site. */
+private val NO_REPEAT = setOf("n", "")
 private val REPEATS = linkedMapOf(
     "n" to R.string.repeat_n, "d" to R.string.repeat_d, "w" to R.string.repeat_w, "b" to R.string.repeat_b,
     "s" to R.string.repeat_s, "m" to R.string.repeat_m, "y" to R.string.repeat_y,
@@ -407,7 +408,8 @@ private fun Bills(
         )
     }
 
-    if (trash && d.trashed.isNotEmpty()) {
+    if (d.trashed.isEmpty()) trash = false // sinon elle se rouvrirait seule à la prochaine dépense jetée
+    if (trash) {
         AlertDialog(
             onDismissRequest = { trash = false },
             title = { Text(stringResource(R.string.trash_title)) },
@@ -535,7 +537,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
     var comment by rememberSaveable { mutableStateOf(bill?.comment.orEmpty()) }
     // La personne liée au compte n'est connue qu'après la première lecture du serveur : proposée dès qu'elle arrive.
     LaunchedEffect(self) { if (bill == null && payer == 0L) payer = self }
-    var repeat by rememberSaveable { mutableStateOf(bill?.repeat ?: "n") }
+    // Vide : répétition inconnue (copie d'une ancienne version), aucun choix coché, rien n'est envoyé.
+    var repeat by rememberSaveable { mutableStateOf(if (bill == null) "n" else bill.repeat.orEmpty()) }
     // Le jour de fin de la répétition, 0 : sans fin.
     var until by rememberSaveable { mutableStateOf(bill?.repeatUntil?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() } ?: 0L) }
     var picking by remember { mutableStateOf(0) } // 1 : la date de la dépense, 2 : la fin de la répétition
@@ -562,9 +565,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
             Bill(
                 bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
                 hasAttachment = bill?.hasAttachment ?: false,
-                // Inconnue et laissée sur « Jamais » : rien n'est envoyé, celle du serveur reste.
-                repeat = if (bill != null && bill.repeat == null && repeat == "n") null else repeat,
-                repeatUntil = if (repeat != "n" && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
+                repeat = repeat.ifEmpty { null },
+                repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
             ),
         )
     }
@@ -647,7 +649,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 REPEATS.forEach { (code, label) -> FilterChip(selected = repeat == code, onClick = { repeat = code }, label = { Text(stringResource(label)) }) }
             }
-            if (repeat != "n") {
+            if (repeat !in NO_REPEAT) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = { picking = 2 }, modifier = Modifier.weight(1f)) {
                         Text(if (until == 0L) stringResource(R.string.form_until_none) else stringResource(R.string.form_until, showDate(LocalDate.ofEpochDay(until))))
