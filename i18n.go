@@ -3,6 +3,7 @@ package main
 // en : la traduction anglaise, indexée par la phrase française écrite dans le code et les gabarits.
 // Une phrase absente reste en français ; TestEnglishCoverage échoue si une phrase des gabarits manque.
 var en = map[string]string{
+	"Les pièces jointes sont désactivées sur ce serveur.": "Attachments are turned off on this server.",
 	"Modifier plusieurs dépenses": "Change several expenses", "Dépenses modifiées.": "Expenses changed.",
 	"Ce choix n’existe plus dans ce projet.":                                              "This choice no longer exists in this project.",
 	"Choisis au moins un changement : catégorie, moyen de paiement ou payeur.":            "Pick at least one change: category, payment method or payer.",

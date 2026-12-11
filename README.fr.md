@@ -101,6 +101,7 @@ Options de `serve` :
 | `-ntfy-lang` | langue des notifications ntfy, `fr` ou `en` | `fr` |
 | `-ntfy-url` | adresse du sujet ntfy à prévenir (jeton dans `ARDOISE_NTFY_TOKEN`) | aucune |
 | `-oidc-issuer`, `-oidc-client-id` | fournisseur OpenID Connect et client public (PKCE, sans secret) pour la connexion de l'appli ; son nom d'utilisateur est le compte Ardoise | aucun |
+| `-no-attachments` | refuser les pièces jointes : pour un serveur de démonstration ouvert à tous | pièces acceptées |
 | `-dev-user` | compte utilisé pour le web sans proxy : **aucune authentification**, sur son propre poste seulement | aucun |
 
 **Mise à jour** : sauvegarder la base, tirer la nouvelle image, recréer le conteneur. Le

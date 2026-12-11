@@ -20,6 +20,7 @@ func usage() {
 	fmt.Fprint(os.Stderr, `usage :
   ardoise serve [-db fichier] [-addr :8080] [-client-ip-header nom]
   ardoise import-cospend [-db fichier] [-replace] <dossier d'export>
+  ardoise import-project [-db fichier] <compte> <export.json ou .csv>
   ardoise app-password [-db fichier] <compte> [libellé]
   ardoise version
 `)
@@ -44,6 +45,7 @@ func main() {
 		oidcIssuer := fs.String("oidc-issuer", "", "fournisseur OpenID Connect pour la connexion de l'appli (ex. https://id.example) ; avec -oidc-client-id")
 		oidcClient := fs.String("oidc-client-id", "", "identifiant du client public (PKCE, sans secret) déclaré chez ce fournisseur ; son nom d'utilisateur est le compte Ardoise")
 		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
+		noPieces := fs.Bool("no-attachments", false, "refuser les pièces jointes : pour un serveur de démonstration ouvert à tous")
 		fs.Parse(os.Args[2:])
 		loc, err := time.LoadLocation(*tz)
 		if err != nil {
@@ -59,6 +61,7 @@ func main() {
 		srv.userHeader, srv.devUser = *userHeader, *devUser
 		srv.ntfyURL, srv.ntfyToken, srv.publicURL = *ntfyURL, os.Getenv("ARDOISE_NTFY_TOKEN"), strings.TrimRight(*publicURL, "/")
 		srv.ntfyLang = *ntfyLang
+		srv.noPieces = *noPieces
 		if (*oidcIssuer == "") != (*oidcClient == "") {
 			log.Fatal("-oidc-issuer et -oidc-client-id vont ensemble")
 		}
@@ -118,6 +121,29 @@ func main() {
 		if _, err := st.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 			log.Fatal(err)
 		}
+	case "import-project":
+		// Le même fichier que « Importer un projet » du web : pour préparer une base sans serveur lancé.
+		fs.Parse(os.Args[2:])
+		if fs.NArg() != 2 {
+			usage()
+		}
+		data, err := os.ReadFile(fs.Arg(1))
+		if err != nil {
+			log.Fatal(err)
+		}
+		f, ierr := decodeUpload(data, fs.Arg(1))
+		if ierr != nil {
+			log.Fatalf("import : %v", ierr)
+		}
+		st := mustOpen(*dbPath)
+		if err := st.EnsureUser(fs.Arg(0)); err != nil {
+			log.Fatal(err)
+		}
+		pid, err := st.ImportProject(f, fs.Arg(0), time.Now().Unix())
+		if err != nil {
+			log.Fatalf("import : %v", err)
+		}
+		fmt.Println(pid)
 	case "app-password":
 		fs.Parse(os.Args[2:])
 		if fs.NArg() < 1 {

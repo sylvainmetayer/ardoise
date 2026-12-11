@@ -363,6 +363,9 @@ func uploadSlot(w http.ResponseWriter, r *http.Request) (func(), bool) {
 // savePiece vérifie le type et la place du projet, écrit le fichier et l'attache à la dépense, qui est marquée
 // modifiée pour que les applis la relisent. Rend 0 si c'est fait, sinon le code HTTP et le message (à traduire).
 func (s *server) savePiece(pid string, billID int64, data []byte, filename string) (int, string, error) {
+	if s.noPieces {
+		return http.StatusForbidden, "Les pièces jointes sont désactivées sur ce serveur.", nil
+	}
 	typ, ext := sniffPiece(data[:min(len(data), 512)])
 	if typ == "" {
 		return http.StatusUnsupportedMediaType, "Ce type de fichier n’est pas accepté : envoie une photo (JPEG, PNG, WebP, HEIC) ou un PDF.", nil
