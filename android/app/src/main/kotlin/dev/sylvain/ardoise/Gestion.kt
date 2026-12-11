@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -212,7 +213,7 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
             ListItem(
                 headlineContent = { Text(m.name) },
                 supportingContent = { Text(stringResource(if (m.activated) R.string.manage_parts else R.string.manage_parts_inactive, parts)) },
-                modifier = if (maintainer) Modifier.clickable { person = m } else Modifier,
+                modifier = if (maintainer) Modifier.clickable(onClickLabel = stringResource(R.string.manage_edit_person)) { person = m } else Modifier,
             )
             HorizontalDivider()
         }
@@ -227,8 +228,10 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
                         Text(l.label)
                         Text(stringResource(if (l.level >= 2) R.string.manage_link_write else R.string.manage_link_read), style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { share(l.url) }) { Text(stringResource(R.string.manage_link_share)) }
-                    TextButton(enabled = !busy, onClick = { vm.deleteLink(l.id) }) {
+                    val send = stringResource(R.string.manage_link_share)
+                    val remove = stringResource(R.string.manage_link_remove)
+                    TextButton(onClick = { share(l.url) }, modifier = Modifier.semantics { contentDescription = "$send, ${l.label}" }) { Text(send) }
+                    TextButton(enabled = !busy, onClick = { vm.deleteLink(l.id) }, modifier = Modifier.semantics { contentDescription = "$remove, ${l.label}" }) {
                         Text(stringResource(R.string.manage_link_remove), color = MaterialTheme.colorScheme.error)
                     }
                 }

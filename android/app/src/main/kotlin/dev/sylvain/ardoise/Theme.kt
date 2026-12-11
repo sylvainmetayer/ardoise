@@ -12,8 +12,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -129,7 +132,7 @@ fun OnBoard(content: @Composable () -> Unit) = MaterialTheme(
 @Composable
 fun BoardBar(title: String, navigation: @Composable () -> Unit = {}, actions: @Composable () -> Unit = {}) = OnBoard {
     TopAppBar(
-        title = { androidx.compose.material3.Text(title, fontFamily = Chalk, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+        title = { androidx.compose.material3.Text(title, Modifier.semantics { heading() }, fontFamily = Chalk, fontWeight = FontWeight.SemiBold, maxLines = 1) },
         navigationIcon = navigation,
         actions = { actions() },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Board.background, titleContentColor = Board.Ink),

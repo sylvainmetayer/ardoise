@@ -53,6 +53,7 @@
     <string name="search">Rechercher</string>
     <string name="search_none">Aucune dépense ne correspond.</string>
     <string name="detail_field">%1$s : %2$s</string>
+    <string name="detail_open">voir le détail</string>
     <string name="detail_edit">Modifier</string>
     <string name="close">Fermer</string>
     <string name="piece_title">Pièce jointe</string>

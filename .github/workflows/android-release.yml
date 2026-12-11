@@ -1,0 +1,54 @@
+name: Android release
+
+# Une étiquette android-vX.Y.Z poussée publie une release GitHub avec l'APK de publication, signé par la
+# clé des secrets du dépôt. Les étiquettes vX.Y.Z restent celles du serveur (release.yml).
+on:
+  push:
+    tags: ["android-v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # L'étiquette et la version écrite dans l'APK doivent dire la même chose.
+          version=${TAG#android-v}
+          grep -q "versionName = \"$version\"" app/build.gradle.kts || { echo "::error::versionName n'est pas $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::clé de signature absente des secrets"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ardoise.p12"
+          echo "ARDOISE_KEYSTORE=$RUNNER_TEMP/ardoise.p12" >> "$GITHUB_ENV"
+          echo "ARDOISE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+      - run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+      - name: APK
+        run: |
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/ardoise-$VERSION.apk"
+          # Un APK non signé ne s'installe pas : mieux vaut échouer ici.
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "dist/ardoise-$VERSION.apk"
+          cd dist && sha256sum -- * > checksums.txt
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Ardoise Android $VERSION" --generate-notes --verify-tag --latest dist/*

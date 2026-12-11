@@ -52,6 +52,7 @@
     <string name="search">Search</string>
     <string name="search_none">No expense matches.</string>
     <string name="detail_field">%1$s: %2$s</string>
+    <string name="detail_open">see the details</string>
     <string name="detail_edit">Edit</string>
     <string name="close">Close</string>
     <string name="piece_title">Attachment</string>

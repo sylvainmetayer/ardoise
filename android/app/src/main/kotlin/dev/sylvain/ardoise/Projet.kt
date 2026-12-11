@@ -408,7 +408,7 @@ private fun Bills(
                 headlineContent = { Text(b.what) },
                 supportingContent = { Text(line) },
                 trailingContent = { Text(money(b.amount, d.project.currency), style = MaterialTheme.typography.bodyLarge) },
-                modifier = Modifier.clickable { detail = b.id },
+                modifier = Modifier.clickable(onClickLabel = stringResource(R.string.detail_open)) { detail = b.id },
             )
             HorizontalDivider()
         }

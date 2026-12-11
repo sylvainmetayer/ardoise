@@ -247,6 +247,26 @@ its guest links, set its caps per category. Sharing a project with another accou
 changing an access level stay on the website. An ntfy notification carries an "Appli" button
 that opens the project in the Android app.
 
+### The Android app
+
+The app (`android/` folder, Android 13 or later) keeps a copy of the projects on the phone: it
+reads and takes entries without a network, and sends them when the connection is back. It only
+talks to an Ardoise server over HTTPS.
+
+Each version is a GitHub release named "Ardoise Android X.Y.Z" (tag `android-vX.Y.Z`) with its
+signed APK `ardoise-X.Y.Z.apk` and a `checksums.txt`. To install it and keep it up to date with
+[Obtainium](https://obtainium.imranr.dev/):
+
+1. "Add app", address `https://github.com/sylvainmetayer/ardoise`.
+2. In "Filter release titles by regular expression", enter `^Ardoise Android`: the server
+   releases (`vX.Y.Z`) are then ignored.
+3. Add, then install. Obtainium will offer the next versions.
+
+Without Obtainium, download the APK from the release and open it. Every version is signed with
+the same key: a new one installs over the old one and loses nothing.
+
+On first launch, give the server address, then pick the sign-in it offers, or paste a guest link.
+
 ## Development
 
 ```sh

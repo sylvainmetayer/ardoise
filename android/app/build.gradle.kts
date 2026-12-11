@@ -18,16 +18,33 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    // L'APK d'essai du workflow est signé par une clé fixe (secrets du dépôt) : il s'installe par-dessus le
-    // précédent. Sans elle (poste de travail, PR d'un fork), la clé d'essai du SDK.
-    System.getenv("ARDOISE_KEYSTORE")?.takeIf { it.isNotEmpty() }?.let { store ->
-        signingConfigs.getByName("debug") {
+    // La clé fixe des secrets du dépôt signe l'APK d'essai et celui de publication : chacun s'installe
+    // par-dessus le précédent. Sans elle (poste de travail, PR d'un fork), l'essai prend la clé du SDK et
+    // la publication n'est pas signée.
+    val publication = System.getenv("ARDOISE_KEYSTORE")?.takeIf { it.isNotEmpty() }?.let { store ->
+        signingConfigs.create("publication") {
             storeFile = file(store)
             storeType = "pkcs12"
             storePassword = System.getenv("ARDOISE_KEYSTORE_PASSWORD")
             keyAlias = "ardoise"
             keyPassword = System.getenv("ARDOISE_KEYSTORE_PASSWORD")
         }
+    }
+    buildTypes {
+        debug { publication?.let { signingConfig = it } }
+        release {
+            // R8 : code inutile retiré, APK plus petit et plus rapide. L'appli n'a ni réflexion ni sérialisation.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = publication
+        }
+    }
+    // -PessaiR8 : la publication accepte le HTTP du poste comme la version d'essai, pour dérouler l'appli
+    // passée par R8 dans l'émulateur. Jamais publié ainsi.
+    if (providers.gradleProperty("essaiR8").isPresent) {
+        buildTypes.getByName("release").isDebuggable = true
+        sourceSets.getByName("release").res.srcDir("src/debug/res")
     }
     buildFeatures { compose = true }
     lint {

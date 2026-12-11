@@ -246,6 +246,27 @@ ses liens d'invité, régler ses plafonds par catégorie. Partager un projet ave
 et changer un niveau d'accès restent sur le site. Une notification ntfy porte un bouton
 « Appli » qui ouvre le projet dans l'appli Android.
 
+### L'appli Android
+
+L'appli (dossier `android/`, Android 13 au moins) garde une copie des projets sur le téléphone :
+elle se lit et se remplit sans réseau, et envoie les saisies au retour de la connexion. Elle ne
+parle qu'à un serveur Ardoise en HTTPS.
+
+Chaque version est une release GitHub nommée « Ardoise Android X.Y.Z » (étiquette
+`android-vX.Y.Z`) avec son APK signé `ardoise-X.Y.Z.apk` et un `checksums.txt`. Pour l'installer
+et la tenir à jour avec [Obtainium](https://obtainium.imranr.dev/) :
+
+1. « Ajouter une appli », adresse `https://github.com/sylvainmetayer/ardoise`.
+2. Dans « Filtrer les titres de release par expression régulière », mettre `^Ardoise Android` :
+   les releases du serveur (`vX.Y.Z`) sont ainsi ignorées.
+3. Ajouter, puis installer. Obtainium proposera les versions suivantes.
+
+Sans Obtainium, télécharger l'APK de la release et l'ouvrir. Toutes les versions sont signées par
+la même clé : une nouvelle s'installe par-dessus l'ancienne, sans rien perdre.
+
+Au premier lancement, donner l'adresse du serveur, puis choisir la connexion qu'il propose, ou
+coller un lien d'invité.
+
 ## Développement
 
 ```sh
