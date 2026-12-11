@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -128,6 +129,7 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
     fun share(url: String) = context.startActivity(
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null),
     )
+    DisposableEffect(vm) { onDispose { vm.manageLeft() } }
     // Un lien tout juste créé part aussitôt par le partage d'Android.
     ui.share?.let { url ->
         LaunchedEffect(url) {

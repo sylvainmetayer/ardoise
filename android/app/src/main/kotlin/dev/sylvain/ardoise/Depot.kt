@@ -70,7 +70,7 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun logout() = io {
         // 401 : le jeton était déjà retiré.
         val e = runCatching { api.revoke() }.exceptionOrNull()
-        base.clear()
+        syncTurn.withLock { base.clear() } // jamais au milieu d'une synchronisation, qui réécrirait la copie
         if (e != null && !(e is ApiException && e.status == 401)) throw e
     }
 

@@ -143,13 +143,18 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     }
     ui.piece?.let { p ->
         LaunchedEffect(p) {
-            val shown = runCatching {
+            val failed = try {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(context, PIECES, p.file), p.type)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
-            }.isSuccess
-            vm.pieceShown(shown)
+                0
+            } catch (e: ActivityNotFoundException) {
+                R.string.piece_no_viewer
+            } catch (e: RuntimeException) {
+                R.string.sync_failed
+            }
+            vm.pieceShown(failed)
         }
     }
 
@@ -158,10 +163,11 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     // uri nul : le fichier partagé par une autre appli.
     fun attachPiece(id: Long, uri: Uri?) {
         val from = uri ?: shared ?: return
-        vm.attachPiece(id, uri == null) {
-            context.contentResolver.openInputStream(from)!!.use { it.readNBytes(PIECE_MAX + 1) }
-                .also { File(context.cacheDir, "pieces/photo.jpg").delete() } // la photo tout juste prise est lue
-        }
+        vm.attachPiece(
+            id, uri == null,
+            read = { context.contentResolver.openInputStream(from)!!.use { it.readNBytes(PIECE_MAX + 1) } },
+            sent = { File(context.cacheDir, "pieces/photo.jpg").delete() },
+        )
     }
 
     fun removePiece(id: Long) = vm.removePiece(id)

@@ -1,9 +1,11 @@
 package dev.sylvain.ardoise
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +27,13 @@ internal fun errorText(e: Throwable): Int = when {
 
 private fun Throwable.lostSession() = this is ApiException && status == 401
 
+/** Tient les ViewModel de l'écran d'un projet le temps d'une visite : en sortir les efface, une rotation non. */
+class Screens : ViewModel() {
+    val project = ViewModelStore()
+
+    override fun onCleared() = project.clear()
+}
+
 data class ProjectsUi(
     val projects: List<Project>? = null,
     val me: Me? = null,
@@ -41,9 +50,10 @@ class ProjectsViewModel(private val depot: Depot) : ViewModel() {
     private val _uiState = MutableStateFlow(ProjectsUi())
     val uiState: StateFlow<ProjectsUi> = _uiState.asStateFlow()
     private var loading: Job? = null
+    private var leaving = false // déconnexion en cours : plus rien ne s'écrit dans la copie du téléphone
 
     fun reload() {
-        if (loading?.isActive == true) return
+        if (loading?.isActive == true || leaving) return
         loading = viewModelScope.launch {
             _uiState.update { it.copy(busy = true) }
             // La copie d'abord.
@@ -91,7 +101,9 @@ class ProjectsViewModel(private val depot: Depot) : ViewModel() {
 
     fun logout() {
         _uiState.update { it.copy(losing = 0, busy = true) }
+        leaving = true
         viewModelScope.launch {
+            loading?.join()
             val e = runCatching { depot.logout() }.exceptionOrNull()
             _uiState.update { if (e == null) it.copy(loggedOut = true) else it.copy(notRevoked = true) }
         }
@@ -118,6 +130,8 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     val uiState: StateFlow<ProjectUi> = _uiState.asStateFlow()
     private var syncing: Job? = null
     private var piecing: Job? = null
+    private var extras: Job? = null
+    private var again = false
 
     val site get() = depot.webProject(pid)
 
@@ -125,34 +139,48 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
         viewModelScope.launch { show() }
     }
 
+    // Une lecture ratée garde ce qui est à l'écran.
     private suspend fun show() {
-        val d = runCatching { depot.load(pid) }.getOrNull()
-        _uiState.update { it.copy(data = d) }
+        runCatching { depot.load(pid) }.onSuccess { d -> _uiState.update { it.copy(data = d) } }
     }
 
-    /** Synchronise, sauf si une synchronisation tourne déjà. */
+    /** Synchronise ; demandée pendant une synchronisation, elle la fait suivre d'une autre, qui verra le changement. */
     fun refresh() {
-        if (syncing?.isActive == true) return
+        if (syncing?.isActive == true) return run { again = true }
         syncing = viewModelScope.launch {
-            _uiState.update { it.copy(busy = true) }
-            val failure = runCatching { depot.synchronize(pid) }.exceptionOrNull()
-            show()
-            val d = _uiState.value.data
-            _uiState.update {
-                when {
-                    failure == null -> it.copy(busy = false, status = 0)
-                    failure.lostSession() -> it.copy(busy = false, sessionLost = true)
-                    // Le projet n'existe plus, ou n'est plus partagé avec ce compte : retour à la liste.
-                    // Sauf si des saisies viennent d'y être refusées : la personne doit d'abord le lire.
-                    failure is ApiException && failure.status == 404 && failure.fromApi && (d?.refused ?: 0) == 0 -> it.copy(busy = false, gone = true)
-                    failure is ApiException -> it.copy(busy = false, status = R.string.sync_failed)
-                    else -> it.copy(busy = false, status = R.string.offline_copy)
-                }
+            do {
+                again = false
+                syncOnce()
+            } while (again)
+        }
+    }
+
+    private suspend fun syncOnce() {
+        _uiState.update { it.copy(busy = true) }
+        val failure = runCatching { depot.synchronize(pid) }.exceptionOrNull()
+        show()
+        val d = _uiState.value.data
+        _uiState.update {
+            when {
+                failure == null -> it.copy(busy = piecing?.isActive == true, status = 0)
+                failure.lostSession() -> it.copy(busy = false, sessionLost = true)
+                // Le projet n'existe plus, ou n'est plus partagé avec ce compte : retour à la liste.
+                // Sauf si des saisies viennent d'y être refusées : la personne doit d'abord le lire.
+                failure is ApiException && failure.status == 404 && failure.fromApi && (d?.refused ?: 0) == 0 -> it.copy(busy = false, gone = true)
+                failure is ApiException -> it.copy(busy = false, status = R.string.sync_failed)
+                else -> it.copy(busy = false, status = R.string.offline_copy)
             }
-            if (failure != null || d == null) return@launch
-            // Hors de la copie du téléphone : relus après chaque synchronisation réussie.
+        }
+        if (failure != null || d == null) return
+        // Hors de la copie du téléphone, et hors de la synchronisation : une saisie n'attend pas ces lectures.
+        extras?.cancel()
+        extras = viewModelScope.launch {
             runCatching { depot.budgets(pid) }.onSuccess { b -> _uiState.update { it.copy(budgets = b) } }
-            if (d.project.accessLevel >= 4) runCatching { depot.links(pid) }.onSuccess { l -> _uiState.update { it.copy(links = l) } }
+            if (d.project.accessLevel >= 4) {
+                runCatching { depot.links(pid) }
+                    .onSuccess { l -> _uiState.update { it.copy(links = l) } }
+                    .onFailure { e -> if (e !is CancellationException) _uiState.update { it.copy(manageError = R.string.error_network) } }
+            }
         }
     }
 
@@ -161,7 +189,6 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
         viewModelScope.launch {
             runCatching { work() }
             show()
-            syncing?.join() // une synchronisation en cours a peut-être déjà vidé la file : la suivante envoie la saisie
             refresh()
         }
     }
@@ -178,48 +205,47 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     }
 
     // Les pièces jointes passent par le réseau, sans file d'attente : hors ligne, l'erreur s'affiche.
-    private fun piece(work: suspend () -> Unit) {
+    private fun piece(work: suspend () -> Unit, then: () -> Unit = {}) {
         if (piecing?.isActive == true) return // une pièce à la fois : elles partagent le dossier du cache
         piecing = viewModelScope.launch {
             _uiState.update { it.copy(busy = true) }
             val failure = runCatching { work() }.exceptionOrNull()
             _uiState.update {
+                val idle = it.copy(busy = syncing?.isActive == true)
                 when {
-                    failure == null -> it.copy(busy = false, status = 0)
-                    failure.lostSession() -> it.copy(busy = false, sessionLost = true)
-                    failure is ApiException && failure.status == 413 -> it.copy(busy = false, status = R.string.piece_too_big)
-                    failure is ApiException && failure.status == 415 -> it.copy(busy = false, status = R.string.piece_type)
-                    failure is ApiException && failure.status == 403 -> it.copy(busy = false, status = R.string.piece_forbidden)
-                    failure is Unreadable -> it.copy(busy = false, status = R.string.piece_unreadable)
-                    failure is ApiException -> it.copy(busy = false, status = R.string.sync_failed)
-                    else -> it.copy(busy = false, status = R.string.error_network)
+                    failure == null -> idle.copy(status = 0)
+                    failure.lostSession() -> idle.copy(sessionLost = true)
+                    failure is ApiException && failure.status == 413 -> idle.copy(status = R.string.piece_too_big)
+                    failure is ApiException && failure.status == 415 -> idle.copy(status = R.string.piece_type)
+                    failure is ApiException && failure.status == 403 -> idle.copy(status = R.string.piece_forbidden)
+                    failure is Unreadable -> idle.copy(status = R.string.piece_unreadable)
+                    failure is ApiException -> idle.copy(status = R.string.sync_failed)
+                    else -> idle.copy(status = R.string.error_network)
                 }
             }
+            if (failure == null) then()
         }
     }
 
     /** Télécharge la pièce dans dir ; l'écran la montre puis appelle pieceShown. */
-    fun viewPiece(id: Long, dir: File) = piece {
+    fun viewPiece(id: Long, dir: File) = piece({
         val p = depot.attachment(pid, id, dir)
         _uiState.update { it.copy(piece = p) }
-    }
+    })
 
-    /** viewer faux : aucune appli du téléphone n'ouvre ce type de fichier. */
-    fun pieceShown(viewer: Boolean) = _uiState.update { it.copy(piece = null, status = if (viewer) it.status else R.string.piece_no_viewer) }
+    /** status : 0, ou le message si le téléphone n'a pas pu ouvrir la pièce. */
+    fun pieceShown(status: Int) = _uiState.update { it.copy(piece = null, status = if (status == 0) it.status else status) }
 
-    /** read rend le contenu du fichier ; fromShare : c'est le fichier reçu d'une autre appli. */
-    fun attachPiece(id: Long, fromShare: Boolean, read: () -> ByteArray) = piece {
-        depot.putAttachment(pid, id, read)
+    /** read rend le contenu du fichier ; fromShare : c'est le fichier reçu d'une autre appli ; sent : une fois la pièce envoyée. */
+    fun attachPiece(id: Long, fromShare: Boolean, read: () -> ByteArray, sent: () -> Unit = {}) = piece({ depot.putAttachment(pid, id, read) }) {
+        sent()
         if (fromShare) _uiState.update { it.copy(sharedUsed = true) }
         refresh()
     }
 
     fun sharedCleared() = _uiState.update { it.copy(sharedUsed = false) }
 
-    fun removePiece(id: Long) = piece {
-        depot.deleteAttachment(pid, id)
-        refresh()
-    }
+    fun removePiece(id: Long) = piece({ depot.deleteAttachment(pid, id) }) { refresh() }
 
     // L'onglet Projet : par le réseau, une action à la fois.
     private fun manage(work: suspend () -> Unit) {
@@ -247,6 +273,9 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
 
     /** Une saisie que l'écran a refusée avant tout envoi. */
     fun refuse() = _uiState.update { it.copy(manageError = R.string.manage_refused) }
+
+    /** L'onglet Projet est quitté : son message ne se remontre pas au retour. */
+    fun manageLeft() = _uiState.update { it.copy(manageError = 0) }
 
     fun addMember(name: String, weight: Double) = manage { depot.addMember(pid, name, weight) }
     fun patchMember(id: Long, name: String?, weight: Double?, activated: Boolean?) = manage { depot.patchMember(pid, id, name, weight, activated) }

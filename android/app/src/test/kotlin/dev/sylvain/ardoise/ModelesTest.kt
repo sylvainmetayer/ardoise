@@ -158,14 +158,20 @@ class ModelesTest {
         depot.failure = null
         vm.viewPiece(3, File("cache"))
         assertEquals("application/pdf", vm.uiState.value.piece?.type)
-        vm.pieceShown(viewer = false)
+        vm.pieceShown(R.string.piece_no_viewer)
         assertNull(vm.uiState.value.piece)
         assertEquals(R.string.piece_no_viewer, vm.uiState.value.status)
-        vm.attachPiece(3, fromShare = true) { ByteArray(4) }
+        var sent = 0
+        vm.attachPiece(3, fromShare = true, read = { ByteArray(4) }) { sent++ }
         assertTrue(vm.uiState.value.sharedUsed)
+        assertEquals(1, sent)
         assertEquals("put 4", depot.calls.last())
         depot.failure = ApiException(413, "trop gros")
-        vm.removePiece(3)
+        vm.attachPiece(3, fromShare = false, read = { ByteArray(4) }) { sent++ }
         assertEquals(R.string.piece_too_big, vm.uiState.value.status)
+        assertEquals(1, sent) // la photo n'est effacée qu'une fois envoyée
+        vm.refuse()
+        vm.manageLeft()
+        assertEquals(0, vm.uiState.value.manageError)
     }
 }

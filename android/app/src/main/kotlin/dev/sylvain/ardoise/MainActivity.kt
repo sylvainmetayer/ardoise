@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -113,13 +114,12 @@ class MainActivity : ComponentActivity() {
 
 private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching(block) }
 
-/** Le ViewModel d'un écran, gardé par l'activité : il survit à une rotation. */
+/** Le ViewModel d'un écran, gardé par store : il survit à une rotation. */
 @Composable
-private inline fun <reified T : ViewModel> model(key: String, crossinline make: () -> T): T {
-    val owner = LocalActivity.current as ComponentActivity
-    return remember(key) {
+private inline fun <reified T : ViewModel> model(store: ViewModelStore, key: String, crossinline make: () -> T): T {
+    return remember(store, key) {
         ViewModelProvider(
-            owner.viewModelStore,
+            store,
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <V : ViewModel> create(modelClass: Class<V>): V = make() as V
@@ -150,8 +150,11 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
         val activity = LocalActivity.current as ComponentActivity
         val app = LocalContext.current.applicationContext
         val depot = remember(s, t) { DefaultDepot(base, Api(s, t)) { Envoi.schedule(app) } }
+        val screens = model(activity.viewModelStore, "ecrans") { Screens() }
+        // Quitter un projet oublie l'état de son écran : y revenir repart de la copie du téléphone.
+        val leave = { screens.project.clear() }
         LaunchedEffect(wanted) {
-            wanted?.let { session.lastProject = it; open = it; wanted = null }
+            wanted?.let { if (it != open) leave(); session.lastProject = it; open = it; wanted = null }
         }
         // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
         val lost = {
@@ -164,10 +167,10 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
         if (pid != null) {
             // key : une notification peut changer de projet sans repasser par la liste ; l'écran repart de zéro.
             key(pid) {
-                ProjectScreen(model("projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
+                ProjectScreen(model(screens.project, "projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, onBack = { open = null; leave() }, onGone = { session.lastProject = null; open = null; leave() }, onSessionLost = lost)
             }
         } else {
-            Projects(model("projets") { ProjectsViewModel(depot) }, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
+            Projects(model(activity.viewModelStore, "projets") { ProjectsViewModel(depot) }, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
                 activity.viewModelStore.clear()
                 session.clear()
                 session.lastProject = null // la copie du téléphone vient d'être effacée par l'écran
