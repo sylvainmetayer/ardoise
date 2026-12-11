@@ -68,24 +68,31 @@ class MainActivity : ComponentActivity() {
     // Le retour du navigateur après la connexion chez le fournisseur d'identité.
     private val redirect = mutableStateOf<Uri?>(null)
 
+    // Un fichier partagé par une autre appli, en attente d'une dépense à laquelle le joindre.
+    private val shared = mutableStateOf<Uri?>(null)
+
+    private fun read(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND) shared.value = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else redirect.value = intent?.data
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // La barre du haut est une ardoise sombre dans les deux modes : icônes d'état claires.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // À la création seulement : après une rotation, le même retour ne doit pas être rejoué.
-        if (savedInstanceState == null) redirect.value = intent?.data
+        if (savedInstanceState == null) read(intent)
         val session = Session(applicationContext)
         val base = Base.get(applicationContext)
         setContent {
             ArdoiseTheme {
-                App(session, base, redirect.value) { redirect.value = null }
+                App(session, base, redirect.value, { redirect.value = null }, shared.value) { shared.value = null }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        redirect.value = intent.data
+        read(intent)
     }
 }
 
@@ -101,7 +108,7 @@ private fun errorText(e: Throwable): Int = when {
 private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching(block) }
 
 @Composable
-private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -> Unit) {
+private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -> Unit, shared: Uri?, sharedDone: () -> Unit) {
     var server by remember { mutableStateOf(session.server) }
     var token by remember { mutableStateOf(session.token) }
     val s = server
@@ -119,9 +126,9 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             token = null
         }
         if (pid != null) {
-            ProjectScreen(api, base, pid, session.who, session.guestMember, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
+            ProjectScreen(api, base, pid, session.who, session.guestMember, shared, sharedDone, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
         } else {
-            Projects(api, base, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
+            Projects(api, base, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
                 session.clear()
                 session.lastProject = null // la copie du téléphone vient d'être effacée par l'écran
                 token = null
@@ -362,7 +369,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Projects(api: Api, base: Base, onOpen: (String) -> Unit, onSessionLost: () -> Unit, onLogout: () -> Unit) {
+private fun Projects(api: Api, base: Base, shared: Boolean, onOpen: (String) -> Unit, onSessionLost: () -> Unit, onLogout: () -> Unit) {
     var projects by remember { mutableStateOf<List<Project>?>(null) }
     var me by remember { mutableStateOf<Me?>(null) }
     var error by remember { mutableIntStateOf(0) }
@@ -434,6 +441,7 @@ private fun Projects(api: Api, base: Base, onOpen: (String) -> Unit, onSessionLo
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             if (busy) item { Loading() }
+            if (shared) item { Text(stringResource(R.string.piece_shared), Modifier.padding(16.dp)) }
             if (error != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(error) } }
             me?.let { who ->
                 item {

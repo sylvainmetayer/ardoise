@@ -1,6 +1,11 @@
 package dev.sylvain.ardoise
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,7 +65,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -95,9 +103,15 @@ fun parseAmount(text: String): Double? =
 internal val syncTurn = Mutex()
 
 /** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
+private class Unreadable : Exception()
+
+private const val PIECES = "dev.sylvain.ardoise.pieces" // l'autorité du FileProvider du manifeste
+private const val PIECE_MAX = 10 shl 20 // la limite du serveur
+private val PIECE_TYPES = arrayOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember: Long, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
+fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: Long, shared: Uri?, sharedDone: () -> Unit, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
     val context = LocalContext.current
     var data by remember { mutableStateOf<ProjectData?>(null) }
     var busy by remember { mutableStateOf(true) }
@@ -133,6 +147,52 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
         onPauseOrDispose {}
     }
     var settling by remember { mutableStateOf<Transfer?>(null) }
+
+    // Les pièces jointes passent par le réseau, sans file d'attente : hors ligne, l'erreur s'affiche.
+    fun piece(work: () -> Unit, then: () -> Unit = {}) {
+        scope.launch {
+            busy = true
+            val failure = withContext(Dispatchers.IO) { runCatching(work).exceptionOrNull() }
+            busy = false
+            status = when {
+                failure == null -> 0
+                failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
+                failure is ApiException && failure.status == 413 -> R.string.piece_too_big
+                failure is ApiException && failure.status == 415 -> R.string.piece_type
+                failure is ActivityNotFoundException -> R.string.piece_no_viewer
+                failure is Unreadable -> R.string.piece_unreadable
+                failure is ApiException -> R.string.sync_failed
+                else -> R.string.error_network
+            }
+            if (failure == null) then()
+        }
+    }
+
+    fun viewPiece(id: Long) = piece({
+        val dir = File(context.cacheDir, "pieces").apply { deleteRecursively(); mkdirs() }
+        val raw = File(dir, "piece")
+        val type = api.attachment(pid, id, raw)
+        val ext = mapOf("application/pdf" to "pdf", "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/heic" to "heic", "image/heif" to "heif")[type] ?: "bin"
+        val file = File(dir, "piece.$ext").also { raw.renameTo(it) }
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(context, PIECES, file), type)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    })
+
+    // uri nul : le fichier partagé par une autre appli.
+    fun attachPiece(id: Long, uri: Uri?) = piece({
+        // Un fichier que le téléphone ne laisse pas lire n'est pas une panne de réseau.
+        val bytes = runCatching { context.contentResolver.openInputStream(uri ?: shared!!)!!.use { it.readNBytes(PIECE_MAX + 1) } }
+            .getOrElse { throw Unreadable() }
+        if (bytes.size > PIECE_MAX) throw ApiException(413, "trop gros", false)
+        api.putAttachment(pid, id, bytes)
+    }) {
+        if (uri == null) sharedDone()
+        sync()
+    }
+
+    fun removePiece(id: Long) = piece({ api.deleteAttachment(pid, id) }) { sync() }
 
     val d = data
     val edited = editing
@@ -228,6 +288,12 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                     }) { Text(stringResource(R.string.ok)) }
                 }
             }
+            if (shared != null) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.piece_shared_here), Modifier.weight(1f))
+                    TextButton(onClick = sharedDone) { Text(stringResource(R.string.cancel)) }
+                }
+            }
             if (d.waiting.isNotEmpty()) {
                 Text(
                     pluralStringResource(R.plurals.waiting, d.waiting.size, d.waiting.size),
@@ -237,14 +303,24 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
             }
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
             PullToRefreshBox(isRefreshing = false, onRefresh = { if (running[0]?.isActive != true) sync() }, modifier = Modifier.fillMaxSize()) {
-                if (tab == 0) Bills(d, canWrite) { editing = it } else Balances(d, canWrite) { settling = it }
+                if (tab == 0) Bills(d, canWrite, shared != null, ::viewPiece, ::attachPiece, ::removePiece) { editing = it } else Balances(d, canWrite) { settling = it }
             }
         }
     }
 }
 
 @Composable
-private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
+private fun Bills(
+    d: ProjectData, canWrite: Boolean, shared: Boolean,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onOpen: (Long) -> Unit,
+) {
+    val context = LocalContext.current
+    // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
+    var target by rememberSaveable { mutableStateOf(0L) }
+    val photo = remember { FileProvider.getUriForFile(context, PIECES, File(context.cacheDir, "pieces/photo.jpg")) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) onAttach(target, photo) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onAttach(target, uri) }
+
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
     val categories = remember(d.categories) { d.categories.associate { it.id to it.name } }
     val modes = remember(d.paymentModes) { d.paymentModes.associate { it.id to it.name } }
@@ -280,6 +356,22 @@ private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
                     modes[b.paymentModeId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_mode), it)) }
                     if (b.comment.isNotEmpty()) Text(b.comment, Modifier.padding(top = 12.dp))
                     if (b.id in d.waiting) Text(stringResource(R.string.bill_waiting), Modifier.padding(top = 12.dp))
+                    Text(stringResource(R.string.piece_title), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                    if (b.id <= 0) {
+                        Text(stringResource(R.string.piece_later)) // pas encore connue du serveur
+                    } else {
+                        fun act(action: () -> Unit) { detail = null; target = b.id; action() }
+                        if (b.hasAttachment) TextButton(onClick = { act { onView(b.id) } }) { Text(stringResource(R.string.piece_view)) }
+                        if (canWrite) {
+                            if (b.hasAttachment) Text(stringResource(R.string.piece_replaces), style = MaterialTheme.typography.bodySmall)
+                            if (shared) TextButton(onClick = { act { onAttach(b.id, null) } }) { Text(stringResource(R.string.piece_attach_shared)) }
+                            TextButton(onClick = { act { File(context.cacheDir, "pieces").mkdirs(); camera.launch(photo) } }) { Text(stringResource(R.string.piece_photo)) }
+                            TextButton(onClick = { act { picker.launch(PIECE_TYPES) } }) { Text(stringResource(R.string.piece_pick)) }
+                            if (b.hasAttachment) TextButton(onClick = { act { onRemove(b.id) } }) { Text(stringResource(R.string.piece_remove)) }
+                        } else if (!b.hasAttachment) {
+                            Text(stringResource(R.string.piece_none))
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -308,6 +400,7 @@ private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
             val payer = names[b.payerId] ?: "?"
             val line = stringResource(R.string.bill_line, showDate(dateOf(b.timestamp)), payer) +
                 (if (d.isReimbursement(b)) "\n" + reimbursement else "") +
+                (if (b.hasAttachment) "\n" + stringResource(R.string.piece_title) else "") +
                 (if (b.id in d.waiting) "\n" + stringResource(R.string.bill_waiting) else "")
             ListItem(
                 headlineContent = { Text(b.what) },

@@ -102,6 +102,44 @@ class Api(private val server: String, private val token: String? = null) : Remot
         return url
     }
 
+    /** Télécharge la pièce jointe d'une dépense dans un fichier, et rend son type. */
+    fun attachment(pid: String, id: Long, into: java.io.File): String = binary("GET", "${project(pid)}/bills/$id/attachment", null, into)
+
+    /** Joint un fichier à une dépense, à la place du précédent. Le serveur lit le type dans le contenu. */
+    fun putAttachment(pid: String, id: Long, file: ByteArray) {
+        binary("PUT", "${project(pid)}/bills/$id/attachment", file, null)
+    }
+
+    fun deleteAttachment(pid: String, id: Long) {
+        binary("DELETE", "${project(pid)}/bills/$id/attachment", null, null)
+    }
+
+    private fun binary(method: String, url: String, body: ByteArray?, into: java.io.File?): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method
+            c.connectTimeout = 10_000
+            c.readTimeout = 60_000
+            c.instanceFollowRedirects = false
+            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/octet-stream")
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+            }
+            val status = c.responseCode
+            if (status !in 200..299) {
+                val said = runCatching { JSONObject(c.errorStream.bufferedReader().use { it.readText() }).getString("error") }.getOrNull()
+                throw ApiException(status, said ?: "HTTP $status", said != null)
+            }
+            if (into != null) c.inputStream.use { i -> into.outputStream().use { i.copyTo(it) } }
+            return c.contentType.orEmpty().substringBefore(';').trim()
+        } finally {
+            c.disconnect()
+        }
+    }
+
     private fun call(method: String, url: String, body: String?, withToken: Boolean = true, key: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {

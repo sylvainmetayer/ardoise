@@ -32,7 +32,24 @@
                 <!-- Sans hôte, Android ne filtre pas le chemin : MainActivity vérifie /oidc et l'état. -->
                 <data android:scheme="dev.sylvain.ardoise" />
             </intent-filter>
+            <!-- Une photo ou un PDF partagé par une autre appli, à joindre à une dépense. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
         </activity>
+        <!-- Prête à la visionneuse la pièce jointe téléchargée, et à l'appareil photo le fichier à remplir. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="dev.sylvain.ardoise.pieces"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/pieces" />
+        </provider>
         <service
             android:name=".Envoi"
             android:exported="false"

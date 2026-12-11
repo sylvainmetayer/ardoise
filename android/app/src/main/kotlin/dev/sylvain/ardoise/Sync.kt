@@ -39,6 +39,7 @@ fun parseBill(o: JSONObject) = Bill(
     categoryId = o.optLong("category_id"),
     paymentModeId = o.optLong("payment_mode_id"),
     deleted = o.optBoolean("deleted"),
+    hasAttachment = o.optBoolean("has_attachment"),
 )
 
 /** La dépense telle qu'on l'envoie au serveur, et telle qu'on la garde sur le téléphone. */
@@ -46,6 +47,7 @@ fun billJson(b: Bill): JSONObject = JSONObject()
     .put("id", b.id).put("what", b.what).put("comment", b.comment).put("amount", b.amount)
     .put("timestamp", b.timestamp).put("payer_id", b.payerId).put("ower_ids", JSONArray(b.owerIds))
     .put("category_id", b.categoryId).put("payment_mode_id", b.paymentModeId).put("deleted", b.deleted)
+    .put("has_attachment", b.hasAttachment) // gardé pour la copie du téléphone ; le serveur l'ignore en entrée
 
 private fun parseLabel(o: JSONObject) = Label(o.getLong("id"), if (o.isNull("name")) "" else o.getString("name"))
 

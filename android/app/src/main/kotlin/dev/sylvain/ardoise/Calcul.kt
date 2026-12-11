@@ -18,6 +18,7 @@ data class Bill(
     val categoryId: Long,
     val paymentModeId: Long,
     val deleted: Boolean = false,
+    val hasAttachment: Boolean = false,
 )
 
 data class Transfer(val from: Long, val to: Long, val amount: Double)
