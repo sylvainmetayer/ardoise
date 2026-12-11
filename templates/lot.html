@@ -1,0 +1,19 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Modifier plusieurs dépenses"}}</h1></div>
+{{if .Error}}
+<p class="notice" role="alert">{{.Error}}</p>
+<p><a class="btn" href="{{.Back}}">{{.T "Retour à la sélection"}}</a></p>
+{{else}}
+<div class="stack">
+  <p><strong>{{if eq .Count 1}}{{.T "1 dépense sera modifiée."}}{{else}}{{.Tf "%d dépenses seront modifiées." .Count}}{{end}}</strong></p>
+  <ul>{{range .Changes}}<li>{{.}}</li>{{end}}</ul>
+  {{if .Kept}}<p>{{if eq .Kept 1}}{{.T "1 remboursement garde sa catégorie et son payeur."}}{{else}}{{.Tf "%d remboursements gardent leur catégorie et leur payeur." .Kept}}{{end}}</p>{{end}}
+  <form class="inline" method="post" action="{{.Base}}/lot">
+    {{range .Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
+    <input type="hidden" name="confirm" value="1">
+    <button class="btn btn-primary" type="submit">{{.T "Oui, modifier"}}</button>
+    <a class="btn btn-quiet" href="{{.Back}}">{{.T "Annuler"}}</a>
+  </form>
+</div>
+{{end}}
+{{template "foot" .}}

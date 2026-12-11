@@ -47,6 +47,7 @@ type server struct {
 	oidc                *oidc    // nil : pas de connexion OpenID Connect pour l'appli
 	appCodes            appCodes // codes à usage unique de la connexion de l'appli par le site
 	seen                sync.Map // comptes web déjà créés en base
+	lastEdit            sync.Map // dernière notification « a modifié » par projet et personne, voir quietEdit
 	// ntfyURL : adresse complète du sujet ntfy ; publicURL : adresse d'Ardoise vue du dehors, pour les liens.
 	ntfyURL, ntfyToken, publicURL string
 	fails                         *limiter

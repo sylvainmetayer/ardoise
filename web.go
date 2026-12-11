@@ -132,7 +132,7 @@ func (p page) Cur(tab string) template.HTMLAttr {
 // notices : les messages de réussite que ?ok= peut afficher. Une valeur absente de la liste n'affiche rien,
 // et jamais un texte venu de l'adresse.
 var notices = map[string]string{
-	"created": "Projet créé.", "added": "Dépense enregistrée.", "edited": "Dépense modifiée.", "trashed": "Dépense mise à la corbeille.",
+	"created": "Projet créé.", "added": "Dépense enregistrée.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "trashed": "Dépense mise à la corbeille.",
 	"settled": "Remboursement noté.", "member-added": "Personne ajoutée.", "member-saved": "Personne enregistrée.",
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
@@ -378,6 +378,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, "/d/{bid}", levelViewer, s.webBillForm)
 	both(post, "/d/{bid}", levelParticipant, s.webSaveBill)
 	both(post, "/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
+	both(post, "/lot", levelParticipant, s.webBulk)
 	both(get, pieceSuffix, levelViewer, s.webPiece)
 	both(post, pieceSuffix, levelParticipant, s.webAttach)
 	both(post, pieceSuffix+"/supprimer", levelParticipant, s.webDetach)
@@ -661,6 +662,35 @@ func (s *server) webState(w http.ResponseWriter, r *http.Request, c wctx) error 
 	return err
 }
 
+// billFilterOf lit la recherche et les filtres de la liste, dans l'adresse ou dans un formulaire.
+func billFilterOf(v url.Values) (BillFilter, url.Values) {
+	zero := int64(0)
+	filter := BillFilter{Deleted: &zero, Search: strings.TrimSpace(v.Get("q")), Reverse: true}
+	picked := url.Values{}
+	for name, dst := range map[string]**int64{"payer": &filter.PayerID, "cat": &filter.CategoryID, "pm": &filter.PaymentModeID} {
+		if id, err := strconv.ParseInt(v.Get(name), 10, 64); err == nil && id != 0 {
+			*dst = &id
+			picked.Set(name, strconv.FormatInt(id, 10))
+		}
+	}
+	return filter, picked
+}
+
+// listQuery rend les paramètres d'adresse de la liste : recherche, filtres, mode sélection.
+func listQuery(q string, picked url.Values, sel bool) url.Values {
+	v := url.Values{}
+	for k := range picked {
+		v.Set(k, picked.Get(k))
+	}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if sel {
+		v.Set("sel", "1")
+	}
+	return v
+}
+
 func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error {
 	pid := c.page.P.ID
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -668,15 +698,10 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	if pg < 0 {
 		pg = 0
 	}
-	zero := int64(0)
-	filter := BillFilter{Deleted: &zero, Search: q, Reverse: true, Limit: pageSize + 1, Offset: pg * pageSize}
-	picked := url.Values{}
-	for name, dst := range map[string]**int64{"payer": &filter.PayerID, "cat": &filter.CategoryID, "pm": &filter.PaymentModeID} {
-		if id, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64); err == nil && id != 0 {
-			*dst = &id
-			picked.Set(name, strconv.FormatInt(id, 10))
-		}
-	}
+	filter, picked := billFilterOf(r.URL.Query())
+	filter.Limit, filter.Offset = pageSize+1, pg*pageSize
+	// Mode sélection : des cases à cocher à la place des liens, pour modifier plusieurs dépenses d'un coup.
+	sel := r.URL.Query().Get("sel") == "1" && c.page.Level >= levelParticipant
 	bills, err := s.st.Bills(pid, filter)
 	if err != nil {
 		return err
@@ -700,24 +725,20 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Query, Prev, Next        string
 		Days                     []billDay
 		Found                    int64 // nombre de dépenses qui répondent à la recherche ou aux filtres
-	}{page: c.page, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
+		Select                   bool  // mode sélection
+		SelectURL                string
+	}{page: c.page, Select: sel, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
 	data.Title, data.Tab = c.page.P.Name, "depenses"
 	if data.State, err = s.st.State(pid); err != nil {
 		return err
 	}
-	if q != "" || len(picked) > 0 {
+	if q != "" || len(picked) > 0 || sel {
 		if data.Found, err = s.st.CountFound(pid, filter); err != nil {
 			return err
 		}
 	}
 	link := func(n int64) string {
-		v := url.Values{}
-		for k := range picked {
-			v.Set(k, picked.Get(k))
-		}
-		if q != "" {
-			v.Set("q", q)
-		}
+		v := listQuery(q, picked, sel)
 		if n > 0 {
 			v.Set("page", strconv.FormatInt(n, 10))
 		}
@@ -731,6 +752,11 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	if pg > 0 {
 		data.Prev = link(pg - 1)
+	}
+	// Le bouton passe d'un mode à l'autre en gardant la recherche ; il repart de la première page.
+	data.SelectURL = c.page.Base
+	if v := listQuery(q, picked, !sel); len(v) > 0 {
+		data.SelectURL += "?" + v.Encode()
 	}
 	idx, active := map[int64]Member{}, 0
 	for _, m := range c.members {

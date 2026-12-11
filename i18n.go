@@ -3,6 +3,21 @@ package main
 // en : la traduction anglaise, indexée par la phrase française écrite dans le code et les gabarits.
 // Une phrase absente reste en français ; TestEnglishCoverage échoue si une phrase des gabarits manque.
 var en = map[string]string{
+	"Modifier plusieurs dépenses": "Change several expenses", "Dépenses modifiées.": "Expenses changed.",
+	"Ce choix n’existe plus dans ce projet.":                                              "This choice no longer exists in this project.",
+	"Choisis au moins un changement : catégorie, moyen de paiement ou payeur.":            "Pick at least one change: category, payment method or payer.",
+	"Coche au moins une dépense.":                                                         "Tick at least one expense.",
+	"Rien à modifier : ces dépenses ont déjà ces valeurs, ou ce sont des remboursements.": "Nothing to change: these expenses already have these values, or they are reimbursements.",
+	"%s a modifié %d dépenses dans %s":                                                    "%s changed %d expenses in %s",
+	"Retour à la sélection":                                                               "Back to the selection", "1 dépense sera modifiée.": "1 expense will be changed.",
+	"%d dépenses seront modifiées.":                            "%d expenses will be changed.",
+	"1 remboursement garde sa catégorie et son payeur.":        "1 reimbursement keeps its category and its payer.",
+	"%d remboursements gardent leur catégorie et leur payeur.": "%d reimbursements keep their category and their payer.",
+	"Oui, modifier": "Yes, change them", "Quitter la sélection": "Leave the selection",
+	"Sélectionner des dépenses": "Select expenses", "Tout cocher sur cette page": "Tick all on this page",
+	"Modifier la sélection": "Change the selection", "Ne pas changer": "Do not change", "Continuer": "Continue",
+	"Toutes les dépenses de la liste (%d), sur toutes les pages": "Every expense in the list (%d), on all pages",
+	"Rien n’est modifié avant la page de confirmation.":          "Nothing changes before the confirmation page.",
 	"Pièce jointe": "Attachment", "Aucune pièce jointe.": "No attachment.", "Ouvrir la pièce jointe : %s": "Open the attachment: %s",
 	"Remplacer la pièce jointe": "Replace the attachment", "Joindre une photo ou un PDF": "Attach a photo or a PDF",
 	"JPEG, PNG, WebP, HEIC ou PDF, 10 Mo au plus.": "JPEG, PNG, WebP, HEIC or PDF, 10 MB at most.",

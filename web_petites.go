@@ -283,3 +283,170 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	s.checkBudget(&dest, nb)
 	return done(w, r, "/p/"+url.PathEscape(toID), "moved")
 }
+
+// webBulk applique une même catégorie, un même moyen de paiement ou un même payeur à plusieurs dépenses :
+// celles cochées, ou toutes celles de la recherche. Le premier envoi montre ce qui va changer, le second écrit.
+func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if err := r.ParseForm(); err != nil {
+		s.errorPage(w, c.page, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
+		return nil
+	}
+	pid, f := c.page.P.ID, r.PostForm
+	filter, picked := billFilterOf(f)
+	all := f.Get("all") == "1"
+	data := struct {
+		page
+		Error, Back string
+		Count, Kept int
+		Changes     []string
+		Fields      [][2]string // le formulaire reçu, renvoyé tel quel avec la confirmation
+	}{page: c.page, Back: c.page.Base + "?" + listQuery(filter.Search, picked, true).Encode()}
+	data.Title, data.Tab, data.Sub = c.page.T("Modifier plusieurs dépenses"), "depenses", true
+	fail := func(msg string) error {
+		data.Error = msg
+		return s.render(w, http.StatusUnprocessableEntity, "lot.html", data)
+	}
+	gone := func() error { return fail(c.page.T("Ce choix n’existe plus dans ce projet.")) }
+	// Champ vide : ne pas changer. Zéro : aucune catégorie, aucun moyen de paiement.
+	target := func(name string) (*int64, bool) {
+		if f.Get(name) == "" {
+			return nil, true
+		}
+		id, err := strconv.ParseInt(f.Get(name), 10, 64)
+		return &id, err == nil && id >= 0
+	}
+	label := func(id *int64, table, title, none string) (Label, bool, error) {
+		if id == nil {
+			return Label{}, true, nil
+		}
+		if *id == 0 {
+			data.Changes = append(data.Changes, title+" : "+none)
+			return Label{}, true, nil
+		}
+		labels, err := s.st.Labels(pid, table, "a")
+		for _, l := range labels {
+			if l.ID == *id {
+				name := ""
+				if l.Name != nil {
+					name = *l.Name
+				}
+				data.Changes = append(data.Changes, title+" : "+name)
+				return l, true, err
+			}
+		}
+		return Label{}, false, err
+	}
+	cat, okCat := target("to-cat")
+	pm, okPm := target("to-pm")
+	payer, okPayer := target("to-payer")
+	if !okCat || !okPm || !okPayer {
+		return gone()
+	}
+	if _, ok, err := label(cat, "categories", c.page.T("Catégorie"), c.page.T("Aucune")); err != nil {
+		return err
+	} else if !ok {
+		return gone()
+	}
+	mode, ok, err := label(pm, "payment_modes", c.page.T("Moyen de paiement"), c.page.T("Aucun"))
+	if err != nil {
+		return err
+	} else if !ok {
+		return gone()
+	}
+	letter := "n" // la lettre des anciens clients de Cospend suit le moyen de paiement
+	if mode.OldID != nil && *mode.OldID != "" {
+		letter = *mode.OldID
+	}
+	if payer != nil {
+		m, ok := memberByID(c.members, *payer)
+		if !ok || !m.Activated {
+			return gone()
+		}
+		data.Changes = append(data.Changes, c.page.T("Payé par")+" : "+m.Name)
+	}
+	if cat == nil && pm == nil && payer == nil {
+		return fail(c.page.T("Choisis au moins un changement : catégorie, moyen de paiement ou payeur."))
+	}
+	var bills []Bill
+	if all {
+		if bills, err = s.st.Bills(pid, filter); err != nil {
+			return err
+		}
+	} else {
+		seen := map[int64]bool{}
+		for _, v := range f["id"] {
+			id, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || seen[id] {
+				continue
+			}
+			seen[id] = true
+			b, err := s.st.Bill(pid, id)
+			if errors.Is(err, errNotFound) {
+				continue // supprimée entre-temps
+			} else if err != nil {
+				return err
+			}
+			if b.Deleted == 0 {
+				bills = append(bills, b)
+			}
+		}
+	}
+	if len(bills) == 0 {
+		return fail(c.page.T("Coche au moins une dépense."))
+	}
+	now := s.now()
+	var changed []*Bill
+	for i := range bills {
+		b := &bills[i]
+		oldCat, oldPayer, oldPm := b.CategoryID, b.PayerID, b.PaymentModeID
+		// Un remboursement garde sa catégorie et son payeur : les changer fausserait les soldes et les stats.
+		if b.CategoryID == categoryReimburse {
+			if cat != nil || payer != nil {
+				data.Kept++
+			}
+		} else {
+			if cat != nil {
+				b.CategoryID = *cat
+			}
+			if payer != nil {
+				b.PayerID = *payer
+			}
+		}
+		if pm != nil && b.PaymentModeID != *pm {
+			b.PaymentModeID, b.PaymentMode = *pm, letter
+		}
+		if b.CategoryID != oldCat || b.PayerID != oldPayer || b.PaymentModeID != oldPm {
+			b.LastChanged = now
+			changed = append(changed, b)
+		}
+	}
+	data.Count = len(changed)
+	if data.Count == 0 {
+		return fail(c.page.T("Rien à modifier : ces dépenses ont déjà ces valeurs, ou ce sont des remboursements."))
+	}
+	if f.Get("confirm") != "1" {
+		for _, k := range []string{"q", "payer", "cat", "pm", "all", "to-cat", "to-pm", "to-payer", "id"} {
+			for _, v := range f[k] {
+				data.Fields = append(data.Fields, [2]string{k, v})
+			}
+		}
+		return s.render(w, http.StatusOK, "lot.html", data)
+	}
+	// nil pour chacune : les personnes concernées ne changent pas.
+	if err := s.st.SaveBills(changed, make([][]int64, len(changed))); err != nil {
+		return err
+	}
+	for _, b := range changed {
+		s.record(c.page.P, c.actor, "edit", billLine(*b), false)
+		if cat != nil {
+			s.checkBudget(c.page.P, *b)
+		}
+	}
+	// Une seule notification pour tout le lot.
+	if len(changed) == 1 {
+		s.notify(c.page.P, c.actor, "edit")
+	} else {
+		s.push(c.page.P, page{Lang: s.ntfyLang}.Tf("%s a modifié %d dépenses dans %s", c.actor, len(changed), c.page.P.Name))
+	}
+	return done(w, r, c.page.Base, "bulk")
+}

@@ -35,16 +35,36 @@
   </details>
 </form>
 {{if .Found}}<p role="status">{{if eq .Found 1}}{{.T "1 dépense trouvée"}}{{else}}{{.Tf "%d dépenses trouvées" .Found}}{{end}}</p>{{end}}
-{{if .Days}}<div>
+{{if .Days}}{{if .Can 2}}<p><a class="btn btn-quiet" href="{{.SelectURL}}">{{if .Select}}{{.T "Quitter la sélection"}}{{else}}{{.T "Sélectionner des dépenses"}}{{end}}</a></p>{{end}}
+{{if .Select}}<form class="stack" method="post" action="{{.Base}}/lot">
+<input type="hidden" name="q" value="{{.Query}}">{{range $k, $v := .Picked}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
+<p data-needs-js hidden><button class="btn" type="button" data-check-all>{{.T "Tout cocher sur cette page"}}</button></p>{{end}}
+<div>
   {{range .Days}}<h2 class="day">{{.Label}}</h2>
   <ul class="rows">
-    {{range .Rows}}<li><a class="row" href="{{$.Base}}/d/{{.ID}}">
-      <span class="row-icon" aria-hidden="true">{{.Icon}}</span>
-      <span class="row-what">{{.What}}</span><span class="row-amount">{{money .Amount}}</span>
-      <span class="row-meta">{{.Meta}}{{if .Piece}} · {{$.T "Pièce jointe"}}{{end}}</span><span class="row-meta num">{{.Share}}</span>
-    </a></li>{{end}}
+    {{range .Rows}}<li>{{if $.Select}}<label class="row pick"><input type="checkbox" name="id" value="{{.ID}}">{{template "row-body" dict "R" . "P" $}}</label>{{else}}<a class="row" href="{{$.Base}}/d/{{.ID}}">{{template "row-body" dict "R" . "P" $}}</a>{{end}}</li>{{end}}
   </ul>{{end}}
 </div>
+{{if .Select}}<fieldset class="stack lot">
+  <legend>{{.T "Modifier la sélection"}}</legend>
+  <label class="check"><input type="checkbox" name="all" value="1"> {{.Tf "Toutes les dépenses de la liste (%d), sur toutes les pages" .Found}}</label>
+  <div class="field"><label for="to-cat">{{.T "Catégorie"}}</label><select class="select" id="to-cat" name="to-cat">
+    <option value="">{{.T "Ne pas changer"}}</option><option value="0">{{.T "Aucune"}}</option>
+    {{range .Categories}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+  </select></div>
+  <div class="field"><label for="to-pm">{{.T "Moyen de paiement"}}</label><select class="select" id="to-pm" name="to-pm">
+    <option value="">{{.T "Ne pas changer"}}</option><option value="0">{{.T "Aucun"}}</option>
+    {{range .PaymentModes}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+  </select></div>
+  <div class="field"><label for="to-payer">{{.T "Payé par"}}</label><select class="select" id="to-payer" name="to-payer">
+    <option value="">{{.T "Ne pas changer"}}</option>
+    {{range .Members}}{{if .Activated}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+  </select></div>
+  <p>{{.T "Rien n’est modifié avant la page de confirmation."}}</p>
+  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Continuer"}}</button></div>
+</fieldset>
+</form>
+<script src="/static/lot.js" defer></script>{{end}}
 {{else if or .Query .Picked}}
 <p>{{.T "Aucune dépense ne correspond à cette recherche."}}</p>
 {{else}}
@@ -57,6 +77,9 @@
   {{if .Prev}}<a class="btn" href="{{.Prev}}">{{.T "Plus récentes"}}</a>{{else}}<span></span>{{end}}
   {{if .Next}}<a class="btn" href="{{.Next}}">{{.T "Plus anciennes"}}</a>{{end}}
 </nav>{{end}}
-{{if .Can 2}}<div class="addbar"><a class="btn btn-primary btn-wide" href="{{.Base}}/ajouter">{{.T "Ajouter une dépense"}}</a></div>{{end}}
+{{if and (.Can 2) (not .Select)}}<div class="addbar"><a class="btn btn-primary btn-wide" href="{{.Base}}/ajouter">{{.T "Ajouter une dépense"}}</a></div>{{end}}
 {{end}}
 {{template "foot" .}}
+{{define "row-body"}}<span class="row-icon" aria-hidden="true">{{.R.Icon}}</span>
+      <span class="row-what">{{.R.What}}</span><span class="row-amount">{{money .R.Amount}}</span>
+      <span class="row-meta">{{.R.Meta}}{{if .R.Piece}} · {{.P.T "Pièce jointe"}}{{end}}</span><span class="row-meta num">{{.R.Share}}</span>{{end}}

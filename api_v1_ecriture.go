@@ -373,11 +373,22 @@ func (s *server) apiRecord(c apiCtx, p *Project, action string, b Bill) error {
 	if who == "" {
 		who = pc.actor
 	}
-	s.record(p, who, action, billLine(b), actions[action][1] != "")
+	s.record(p, who, action, billLine(b), actions[action][1] != "" && !(action == "edit" && s.quietEdit(p.ID, who)))
 	if (action == "add" || action == "edit") && b.Deleted == 0 {
 		s.checkBudget(p, b)
 	}
 	return nil
+}
+
+// quietEdit dit si cette personne a déjà fait notifier une modification dans ce projet depuis moins d'une minute :
+// l'appli envoie une modification en masse dépense par dépense, une seule notification suffit.
+func (s *server) quietEdit(pid, who string) bool {
+	key, now := pid+"\x00"+who, s.now()
+	if last, ok := s.lastEdit.Load(key); ok && now-last.(int64) < 60 {
+		return true
+	}
+	s.lastEdit.Store(key, now)
+	return false
 }
 
 // apiEditBill : le dernier enregistrement gagne. Seuls les champs envoyés changent ; deleted:false sort de la corbeille.
