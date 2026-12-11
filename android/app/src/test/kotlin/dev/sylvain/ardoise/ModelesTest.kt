@@ -223,6 +223,14 @@ class ModelesTest {
         assertEquals(listOf("https://ardoise.example bon false", "https://ardoise.example invite-0123456789abcdef true"), gate.entered)
     }
 
+    @Test fun copieGardeeOuEffacee() {
+        assertTrue(keepsCopy("https://a", "alice", "https://a", "alice"))
+        assertFalse(keepsCopy("https://a", "bob", "https://a", "alice"))
+        assertFalse(keepsCopy("https://b", "alice", "https://a", "alice"))
+        assertFalse(keepsCopy("https://a", null, "https://a", null)) // un invité
+        assertFalse(keepsCopy("https://a", "alice", null, null))
+    }
+
     @Test fun connexionParLeNavigateur() {
         val gate = FakeGate()
         val vm = LoginViewModel(gate, "tel")
@@ -260,5 +268,24 @@ class ModelesTest {
         other.returned("/site", gate.pending!!.state, "c")
         assertEquals(R.string.error_too_many, other.uiState.value.error)
         assertNull(other.uiState.value.entered)
+
+        // Changer de serveur oublie la connexion partie dans le navigateur.
+        gate.failure = null
+        other.web()
+        other.browsed(true)
+        other.changeServer()
+        assertNull(gate.pending)
+
+        // Appli arrêtée pendant le passage au navigateur : l'échec se lit sur l'écran du serveur demandé.
+        gate.pending = Pending("https://ardoise.example", "etat", "v")
+        gate.failure = null
+        val reborn = LoginViewModel(gate, "tel")
+        gate.storage = false
+        reborn.returned("/oidc", "etat", "c")
+        reborn.uiState.value.let {
+            assertEquals("https://ardoise.example", it.server)
+            assertEquals(R.string.error_storage, it.error)
+            assertFalse(it.busy)
+        }
     }
 }

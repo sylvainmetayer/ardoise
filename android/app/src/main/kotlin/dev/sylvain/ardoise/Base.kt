@@ -49,6 +49,7 @@ internal fun schema(from: Int): List<String> = buildList {
         add("CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, bill_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL)")
         return@buildList
     }
+    // Avant la 3, aucune version publiée : ces deux étapes ne sont pas dans SchemaTest.
     if (from < 2) { // compte lié à chaque personne, moyens de paiement ; remplis à la prochaine lecture
         add("ALTER TABLE member ADD COLUMN user_id TEXT")
         add(modes)

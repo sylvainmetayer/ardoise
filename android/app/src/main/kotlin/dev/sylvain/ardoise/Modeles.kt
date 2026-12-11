@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONException
 
 // L'état des écrans. Un écran lit uiState et appelle les méthodes ; ce qu'il doit faire une
@@ -49,15 +51,23 @@ class LoginViewModel(private val gate: Gate, private val device: String, private
     private val _uiState = MutableStateFlow(LoginUi())
     val uiState: StateFlow<LoginUi> = _uiState.asStateFlow()
 
+    private val turn = Mutex() // un travail à la fois : deux connexions ne se croisent pas
+    private var running = 0
+
     // Pas de garde « déjà occupé » : l'écran désactive ses boutons, et un retour du navigateur ne se perd jamais.
     private fun work(failed: (Throwable) -> Int = ::errorText, block: suspend () -> Unit) {
+        running++
         _uiState.update { it.copy(busy = true, error = 0) }
         viewModelScope.launch {
-            runCatching { block() }.onFailure { e ->
-                if (e is CancellationException) throw e
+            try {
+                turn.withLock { block() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 _uiState.update { it.copy(error = failed(e)) }
             }
-            _uiState.update { it.copy(busy = false) }
+            running--
+            _uiState.update { it.copy(busy = running > 0) }
         }
     }
 
@@ -82,7 +92,11 @@ class LoginViewModel(private val gate: Gate, private val device: String, private
         }
     }
 
-    fun changeServer() = _uiState.update { LoginUi() }
+    /** Oublie aussi la connexion partie dans le navigateur : son retour tardif ne connectera pas à l'ancien serveur. */
+    fun changeServer() {
+        gate.pending = null
+        _uiState.update { LoginUi() }
+    }
 
     fun password(candidate: String) {
         val server = _uiState.value.server ?: return
@@ -128,6 +142,13 @@ class LoginViewModel(private val gate: Gate, private val device: String, private
         gate.pending = null
         if (code == null) return _uiState.update { it.copy(error = R.string.error_oidc) } // refus ou abandon
         work({ if (it is ApiException && it.status == 429) R.string.error_too_many else R.string.error_oidc }) {
+            // L'appli a été arrêtée pendant le passage au navigateur : en cas d'échec, l'écran doit retrouver
+            // le serveur et ses boutons de connexion.
+            if (_uiState.value.server == null) {
+                runCatching { gate.auth(pending.server) }
+                    .onSuccess { (oidc, web) -> _uiState.update { it.copy(server = pending.server, oidc = oidc, webLogin = web) } }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
             enter(pending.server, gate.exchange(pending, code, device))
         }
     }

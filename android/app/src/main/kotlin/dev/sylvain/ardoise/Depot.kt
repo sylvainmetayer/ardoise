@@ -129,6 +129,13 @@ interface Gate {
     suspend fun enter(server: String, token: String, me: Me)
 }
 
+/**
+ * La copie du téléphone et ses saisies en attente ne servent qu'au même compte du même serveur (jeton
+ * révoqué puis reconnexion) ; pour tout autre, et pour un invité (who nul), elles sont effacées.
+ */
+internal fun keepsCopy(server: String, who: String?, lastServer: String?, lastWho: String?) =
+    server == lastServer && who != null && who == lastWho
+
 class DefaultGate(private val session: Session, private val base: Base) : Gate {
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
@@ -144,10 +151,8 @@ class DefaultGate(private val session: Session, private val base: Base) : Gate {
         if (pending.site) api.exchangeSite(code, pending.verifier) else api.exchangeOidc(code, pending.verifier, device)
     }
     override suspend fun enter(server: String, token: String, me: Me) = io {
-        // La copie et ses saisies en attente ne servent qu'au même compte du même serveur (jeton
-        // révoqué puis reconnexion) ; pour tout autre, et pour un invité, elles sont effacées.
         val who = if (me.guest) null else me.name
-        if (server != session.server || who == null || who != session.who) {
+        if (!keepsCopy(server, who, session.server, session.who)) {
             syncTurn.withLock { base.clear() } // jamais au milieu d'un envoi en arrière-plan
             session.lastProject = null // le dernier projet d'un autre compte ne se rouvre pas
         }
