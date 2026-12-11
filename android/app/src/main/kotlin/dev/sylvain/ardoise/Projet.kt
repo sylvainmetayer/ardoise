@@ -30,6 +30,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.AlertDialog
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -116,10 +121,13 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
         }
     }
 
-    LaunchedEffect(pid) {
-        data = withContext(Dispatchers.IO) { base.load(pid) }
+    LaunchedEffect(pid) { data = withContext(Dispatchers.IO) { base.load(pid) } }
+    // À l'ouverture, et à chaque retour dans l'appli.
+    LifecycleResumeEffect(pid) {
         sync()
+        onPauseOrDispose {}
     }
+    var settling by remember { mutableStateOf<Transfer?>(null) }
 
     val d = data
     val edited = editing
@@ -156,6 +164,30 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
     }
 
     BackHandler(onBack = onBack)
+    val t = settling
+    if (d != null && t != null) {
+        val names = d.members.associate { it.id to it.name }
+        val from = names[t.from] ?: "?"
+        val to = names[t.to] ?: "?"
+        AlertDialog(
+            onDismissRequest = { settling = null },
+            title = { Text(stringResource(R.string.settle_title)) },
+            text = { Text(stringResource(R.string.plan_line, from, money(t.amount, d.project.currency), to)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    settling = null
+                    // Comme le site : une dépense « de → à » payée par qui rembourse, pour qui reçoit seul.
+                    val b = Bill(0, "$from → $to", "", round(t.amount * 100) / 100, System.currentTimeMillis() / 1000, t.from, listOf(t.to), d.reimbursementCategory, 0)
+                    scope.launch {
+                        data = withContext(Dispatchers.IO) { base.saveBill(pid, b); base.load(pid) }
+                        Envoi.schedule(context)
+                        sync()
+                    }
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { settling = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
     Scaffold(
         topBar = {
@@ -197,7 +229,10 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            if (tab == 0) Bills(d, canWrite) { editing = it } else Balances(d)
+            // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
+            PullToRefreshBox(isRefreshing = false, onRefresh = { sync() }, modifier = Modifier.fillMaxSize()) {
+                if (tab == 0) Bills(d, canWrite) { editing = it } else Balances(d, canWrite) { settling = it }
+            }
         }
     }
 }
@@ -227,7 +262,7 @@ private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
 }
 
 @Composable
-private fun Balances(d: ProjectData) {
+private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> Unit) {
     val bal = remember(d.members, d.bills) { balances(d.members, d.bills) }
     val plan = remember(bal) { settlePlan(bal, d.members.map { it.id }) }
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
@@ -267,11 +302,14 @@ private fun Balances(d: ProjectData) {
                 }
                 if (plan.isEmpty()) item { Text(stringResource(R.string.plan_empty), Modifier.padding(horizontal = 16.dp)) }
                 items(plan) { t ->
-                    Text(
-                        stringResource(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?"),
-                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                    Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?"),
+                            Modifier.weight(1f).padding(vertical = 6.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        if (canWrite) TextButton(onClick = { onSettle(t) }) { Text(stringResource(R.string.plan_settle)) }
+                    }
                 }
             }
         }

@@ -18,6 +18,17 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    // L'APK d'essai du workflow est signé par une clé fixe (secrets du dépôt) : il s'installe par-dessus le
+    // précédent. Sans elle (poste de travail, PR d'un fork), la clé d'essai du SDK.
+    System.getenv("ARDOISE_KEYSTORE")?.takeIf { it.isNotEmpty() }?.let { store ->
+        signingConfigs.getByName("debug") {
+            storeFile = file(store)
+            storeType = "pkcs12"
+            storePassword = System.getenv("ARDOISE_KEYSTORE_PASSWORD")
+            keyAlias = "ardoise"
+            keyPassword = System.getenv("ARDOISE_KEYSTORE_PASSWORD")
+        }
+    }
     buildFeatures { compose = true }
     lint {
         // Typos lit le français comme de l'anglais ; UseKtx demanderait une bibliothèque de plus ;
