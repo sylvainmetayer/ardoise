@@ -312,3 +312,67 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+  /auth:
+    get:
+      summary: How a client can log in on this server
+      security: []
+      responses:
+        "200":
+          description: oidc is null when the server has no OpenID Connect login.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [oidc]
+                properties:
+                  oidc:
+                    type: [object, "null"]
+                    required: [issuer, client_id]
+                    properties:
+                      issuer: { type: string, format: uri }
+                      client_id: { type: string }
+  /auth/oidc:
+    post:
+      summary: Exchange an OpenID Connect authorization code for an Ardoise token
+      description: >
+        The client runs the authorization code flow with PKCE against the issuer of
+        /auth, as the public client client_id, scope "openid profile". It sends the
+        code here; the server redeems it itself at the provider, reads the username
+        (preferred_username), which is the Ardoise account, and returns an app
+        password. That token is the Bearer token of every other route, never expires
+        and is revoked from the account page. Nothing from the provider is kept.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, code_verifier, redirect_uri]
+              properties:
+                code: { type: string }
+                code_verifier: { type: string }
+                redirect_uri: { type: string, description: the one used in the authorization request }
+                device: { type: string, description: "shown beside the token in the account page, 40 characters kept" }
+      responses:
+        "200":
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, user]
+                properties:
+                  token: { type: string }
+                  user: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: The provider refused the code.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "403":
+          description: The provider gave no usable username.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "404":
+          description: This server has no OpenID Connect login.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/TooManyRequests" }

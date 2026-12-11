@@ -100,6 +100,7 @@ repeated. Options of `serve`:
 | `-tz` | time zone of the dates shown and entered | `Europe/Paris` |
 | `-ntfy-lang` | language of the ntfy notifications, `fr` or `en` | `fr` |
 | `-ntfy-url` | address of the ntfy topic to notify (token in `ARDOISE_NTFY_TOKEN`) | none |
+| `-oidc-issuer`, `-oidc-client-id` | OpenID Connect provider and public client (PKCE, no secret) for the app's login; its username is the Ardoise account | none |
 | `-dev-user` | account used for the web with no proxy: **no authentication at all**, your own machine only | none |
 
 **Update**: back up the database, pull the new image, recreate the container. The
@@ -229,6 +230,12 @@ creating and changing an expense, its attachment. It will serve the Android app
 (`Authorization: Bearer …`) is an app password or the token of a guest link that has no
 password. Behind an authentication proxy, `/api/v1/*` must reach Ardoise without going
 through the proxy's sign-in.
+
+With `-oidc-issuer` and `-oidc-client-id` (a public client, PKCE, no secret, declared at an
+OpenID Connect provider), the app can also sign in through that provider: it hands its code
+to `/api/v1/auth/oidc`, the server redeems it itself and returns an app password. The
+provider's username is the Ardoise account, like the proxy's header on the web: both must
+give the same name.
 
 ## Development
 

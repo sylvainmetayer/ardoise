@@ -44,6 +44,7 @@ type server struct {
 	ipHeader string
 	// userHeader : en-tête où le proxy d'authentification écrit l'identifiant ; devUser : compte forcé, pour un poste.
 	userHeader, devUser string
+	oidc                *oidc    // nil : pas de connexion OpenID Connect pour l'appli
 	seen                sync.Map // comptes web déjà créés en base
 	// ntfyURL : adresse complète du sujet ntfy ; publicURL : adresse d'Ardoise vue du dehors, pour les liens.
 	ntfyURL, ntfyToken, publicURL string

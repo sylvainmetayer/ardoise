@@ -100,6 +100,7 @@ Options de `serve` :
 | `-tz` | fuseau des dates affichées et saisies | `Europe/Paris` |
 | `-ntfy-lang` | langue des notifications ntfy, `fr` ou `en` | `fr` |
 | `-ntfy-url` | adresse du sujet ntfy à prévenir (jeton dans `ARDOISE_NTFY_TOKEN`) | aucune |
+| `-oidc-issuer`, `-oidc-client-id` | fournisseur OpenID Connect et client public (PKCE, sans secret) pour la connexion de l'appli ; son nom d'utilisateur est le compte Ardoise | aucun |
 | `-dev-user` | compte utilisé pour le web sans proxy : **aucune authentification**, sur son propre poste seulement | aucun |
 
 **Mise à jour** : sauvegarder la base, tirer la nouvelle image, recréer le conteneur. Le
@@ -228,6 +229,12 @@ création et modification d'une dépense, pièce jointe. Elle servira à l'appli
 (`Authorization: Bearer …`) est un mot de passe d'appli ou le jeton d'un lien d'invité sans
 mot de passe. Derrière un proxy d'authentification, `/api/v1/*` doit atteindre Ardoise sans
 passer par sa page de connexion.
+
+Avec `-oidc-issuer` et `-oidc-client-id` (un client public, PKCE, sans secret, déclaré chez
+un fournisseur OpenID Connect), l'appli peut aussi se connecter par ce fournisseur : elle
+donne son code à `/api/v1/auth/oidc`, le serveur l'échange lui-même et rend un mot de passe
+d'appli. Le nom d'utilisateur du fournisseur est le compte Ardoise, comme l'en-tête du
+proxy sur le web : les deux doivent donner le même nom.
 
 ## Développement
 

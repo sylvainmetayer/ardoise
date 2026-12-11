@@ -41,6 +41,8 @@ func main() {
 		ntfyURL := fs.String("ntfy-url", "", "adresse du sujet ntfy à prévenir (ex. https://ntfy.example/ardoise) ; le jeton vient de ARDOISE_NTFY_TOKEN")
 		ntfyLang := fs.String("ntfy-lang", "fr", "langue des phrases des notifications ntfy : fr ou en (les montants gardent le format français)")
 		publicURL := fs.String("public-url", "", "adresse d'Ardoise vue du dehors, pour les liens d'invité et de notification")
+		oidcIssuer := fs.String("oidc-issuer", "", "fournisseur OpenID Connect pour la connexion de l'appli (ex. https://id.example) ; avec -oidc-client-id")
+		oidcClient := fs.String("oidc-client-id", "", "identifiant du client public (PKCE, sans secret) déclaré chez ce fournisseur ; son nom d'utilisateur est le compte Ardoise")
 		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
 		fs.Parse(os.Args[2:])
 		loc, err := time.LoadLocation(*tz)
@@ -57,6 +59,10 @@ func main() {
 		srv.userHeader, srv.devUser = *userHeader, *devUser
 		srv.ntfyURL, srv.ntfyToken, srv.publicURL = *ntfyURL, os.Getenv("ARDOISE_NTFY_TOKEN"), strings.TrimRight(*publicURL, "/")
 		srv.ntfyLang = *ntfyLang
+		if (*oidcIssuer == "") != (*oidcClient == "") {
+			log.Fatal("-oidc-issuer et -oidc-client-id vont ensemble")
+		}
+		srv.oidc = newOIDC(*oidcIssuer, *oidcClient)
 		st.sweepPieces()
 		go srv.repeatLoop()
 		if *devUser != "" {
