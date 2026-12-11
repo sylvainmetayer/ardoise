@@ -325,12 +325,51 @@ paths:
                 type: object
                 required: [oidc]
                 properties:
+                  web_login: { type: string, description: "path of the website page that connects the app, see /auth/code" }
                   oidc:
                     type: [object, "null"]
                     required: [issuer, client_id]
                     properties:
                       issuer: { type: string, format: uri }
                       client_id: { type: string }
+  /auth/code:
+    post:
+      summary: Exchange the code of the website's "connect the app" page for an Ardoise token
+      description: >
+        Without a password to copy. The client opens web_login (from /auth) in the
+        browser with challenge (base64url SHA-256 of a secret it keeps, 43 characters),
+        state and device. The person, signed in as on the rest of the website,
+        confirms; the page sends the browser to dev.sylvain.ardoise:/site?code=…&state=….
+        The code is valid 2 minutes and once, and only with the secret behind the challenge.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, code_verifier]
+              properties:
+                code: { type: string }
+                code_verifier: { type: string }
+      responses:
+        "200":
+          description: the token and the account
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { type: string }
+        "401": { description: "unknown, expired or already used code, or wrong code_verifier" }
+        "429": { description: too many failed tries }
+  /token:
+    delete:
+      summary: Sign out
+      description: Removes the app password used for this call. A guest link is left as it is.
+      responses:
+        "204": { description: done }
   /auth/oidc:
     post:
       summary: Exchange an OpenID Connect authorization code for an Ardoise token

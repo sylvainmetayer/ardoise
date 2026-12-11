@@ -158,7 +158,8 @@ func (s *server) apiAuthInfo(w http.ResponseWriter, _ *http.Request) {
 	if s.oidc != nil {
 		o = map[string]string{"issuer": s.oidc.issuer, "client_id": s.oidc.clientID}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"oidc": o})
+	// web_login : la page du site, derrière sa propre connexion, qui confie un code à l'appli (api_v1_site.go).
+	writeJSON(w, http.StatusOK, map[string]any{"oidc": o, "web_login": "/compte/appli"})
 }
 
 func (s *server) apiAuthOIDC(w http.ResponseWriter, r *http.Request) {
@@ -199,20 +200,7 @@ func (s *server) apiAuthOIDC(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusForbidden, "the identity provider gave no usable username")
 		return
 	}
-	label := "Appli Ardoise"
-	// Le nom de l'appareil s'affiche dans « Mon compte » : rien d'invisible qui maquillerait la liste.
-	keep := func(r rune) rune {
-		if !unicode.IsPrint(r) {
-			return -1
-		}
-		return r
-	}
-	if d := strings.TrimSpace(strings.Map(keep, in.Device)); d != "" {
-		if r := []rune(d); len(r) > 40 {
-			d = string(r[:40])
-		}
-		label += " (" + d + ")"
-	}
+	label := appLabel(in.Device)
 	token, err := s.st.NewAppPassword(user, label, now)
 	if err != nil {
 		serverError(w, err)

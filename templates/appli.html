@@ -1,0 +1,20 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Connecter l’appli Ardoise"}}</h1></div>
+{{if .Bad}}
+<p class="notice" role="alert">{{.T "Cette demande de connexion n’est pas valable. Relance la connexion depuis l’appli."}}</p>
+{{else if .Link}}
+<div class="notice notice-ok" role="status">
+  <p>{{.T "L’appli va s’ouvrir. Si rien ne se passe, touche « Ouvrir l’appli »."}}</p>
+  <p><a class="btn btn-primary" href="{{.Link}}">{{.T "Ouvrir l’appli"}}</a></p>
+</div>
+{{else}}
+<form class="stack" method="post" action="/compte/appli">
+  <input type="hidden" name="challenge" value="{{.Challenge}}">
+  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="device" value="{{.Device}}">
+  <p>{{.Tf "Connecter l’appli Ardoise de « %s » au compte %s ?" .Device .User}}</p>
+  <p class="small muted">{{.T "L’appli reçoit un mot de passe d’appli propre à ce téléphone, que tu peux retirer à tout moment depuis Mon compte. Ne continue que si tu viens de lancer cette connexion depuis l’appli."}}</p>
+  <button class="btn btn-primary" type="submit">{{.T "Connecter"}}</button>
+</form>
+{{end}}
+{{template "foot" .}}

@@ -62,6 +62,11 @@ class LiensTest {
             assertTrue(other, !sameOrigin(other, "https://id.fr"))
         }
         assertNull(parseAuth("""{"oidc":null}"""))
+        assertEquals("/compte/appli", parseWebLogin("""{"oidc":null,"web_login":"/compte/appli"}"""))
+        for (bad in listOf("""{"oidc":null}""", """{"web_login":"//evil.example/x"}""", """{"web_login":"https://evil.example"}""")) {
+            assertNull(bad, parseWebLogin(bad))
+        }
+        assertEquals("https://a.fr/compte/appli?challenge=C&state=S&device=Pixel+9", webLoginUrl("https://a.fr", "/compte/appli", "S", "C", "Pixel 9"))
         assertEquals(Oidc("https://id.fr", "c"), parseAuth("""{"oidc":{"issuer":"https://id.fr/","client_id":"c"}}"""))
         assertTrue(runCatching { parseAuth("""{"version":"31"}""") }.isFailure) // pas un serveur Ardoise
 

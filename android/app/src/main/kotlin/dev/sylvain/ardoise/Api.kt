@@ -19,6 +19,10 @@ fun parseAuth(json: String): Oidc? {
     return Oidc(o.getString("issuer").trimEnd('/'), o.getString("client_id"))
 }
 
+/** Réponse de /auth : le chemin de la page du site qui connecte l'appli, si le serveur en a une. */
+fun parseWebLogin(json: String): String? =
+    JSONObject(json).optString("web_login").takeIf { it.startsWith("/") && !it.startsWith("//") }
+
 fun parseProjects(json: String): List<Project> {
     val a = JSONArray(json)
     return (0 until a.length()).map {
@@ -43,7 +47,17 @@ fun sameOrigin(a: String, b: String): Boolean {
 
 /** L'API /api/v1 d'un serveur Ardoise. Appels bloquants : à lancer hors du fil de l'interface. */
 class Api(private val server: String, private val token: String? = null) {
-    fun auth(): Oidc? = parseAuth(call("GET", "$server/api/v1/auth", null))
+    fun auth(): Pair<Oidc?, String?> = call("GET", "$server/api/v1/auth", null).let { parseAuth(it) to parseWebLogin(it) }
+
+    /** Retire du serveur le jeton de cette session : la déconnexion. */
+    fun revoke() {
+        call("DELETE", "$server/api/v1/token", null)
+    }
+
+    /** Donne au serveur le code reçu de sa page « Connecter l'appli », avec le secret du défi. */
+    fun exchangeSite(code: String, verifier: String): String =
+        JSONObject(call("POST", "$server/api/v1/auth/code", JSONObject().put("code", code).put("code_verifier", verifier).toString()))
+            .getString("token")
     fun me(): Me = parseMe(call("GET", "$server/api/v1/me", null))
     fun projects(): List<Project> = parseProjects(call("GET", "$server/api/v1/projects", null))
 

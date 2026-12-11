@@ -410,6 +410,8 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	get("/index.php/login/flow", 0, s.webLoginFlow)
 	post("/index.php/login/flow", 0, s.webLoginFlowDone)
 	get("/compte", 0, s.webAccount)
+	get("/compte/appli", 0, s.webAppLogin)
+	post("/compte/appli", 0, s.webAppLoginDone)
 	post("/langue", 0, s.webSetLang)
 	post("/compte/mots-de-passe", 0, s.webNewAppPassword)
 	post("/compte/mots-de-passe/{id}/supprimer", 0, s.webDeleteAppPassword)

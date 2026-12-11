@@ -236,6 +236,11 @@ donne son code à `/api/v1/auth/oidc`, le serveur l'échange lui-même et rend u
 d'appli. Le nom d'utilisateur du fournisseur est le compte Ardoise, comme l'en-tête du
 proxy sur le web : les deux doivent donner le même nom.
 
+Sans fournisseur, l'appli propose « Se connecter par le site » : elle ouvre `/compte/appli`
+dans le navigateur, la personne s'y identifie comme sur le site et confirme, et l'appli
+reçoit un code à usage unique qu'elle échange sur `/api/v1/auth/code`. Se déconnecter dans
+l'appli retire son mot de passe d'appli du serveur (`DELETE /api/v1/token`).
+
 ## Développement
 
 ```sh

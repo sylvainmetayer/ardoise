@@ -46,6 +46,10 @@ fun pkceChallenge(verifier: String): String =
     Base64.getUrlEncoder().withoutPadding()
         .encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
 
+/** L'adresse de la page du site qui connecte l'appli : la personne s'y identifie comme sur le site. */
+fun webLoginUrl(server: String, path: String, state: String, challenge: String, device: String): String =
+    server + path + "?challenge=" + challenge + "&state=" + state + "&device=" + URLEncoder.encode(device, "UTF-8")
+
 /** L'adresse à ouvrir dans le navigateur pour se connecter chez le fournisseur. */
 fun authorizeUrl(endpoint: String, clientId: String, state: String, challenge: String): String {
     fun enc(v: String) = URLEncoder.encode(v, "UTF-8")

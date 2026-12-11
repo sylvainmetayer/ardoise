@@ -28,4 +28,6 @@
     <string name="error_oidc">La connexion n’a pas abouti. Réessayez.</string>
     <string name="error_no_browser">Aucun navigateur pour ouvrir la page de connexion.</string>
     <string name="error_storage">Le téléphone n’a pas pu enregistrer la connexion. Réessayez.</string>
+    <string name="login_web">Se connecter par le site</string>
+    <string name="login_web_help">Ouvre le site dans le navigateur, où vous confirmez, puis revient ici.</string>
 </resources>

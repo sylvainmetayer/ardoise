@@ -157,6 +157,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
     var server by rememberSaveable { mutableStateOf<String?>(null) } // choisi : on montre les moyens de connexion
     var oidcIssuer by rememberSaveable { mutableStateOf<String?>(null) }
     var oidcClient by rememberSaveable { mutableStateOf<String?>(null) }
+    var webLogin by rememberSaveable { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") } // un secret : jamais dans l'état sauvegardé
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
@@ -179,7 +180,8 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
         val pending = session.pending ?: return@LaunchedEffect // déjà traité ou jamais demandé
         // N'importe quelle page peut ouvrir cette adresse : un retour qui ne porte pas notre état est ignoré,
         // sans toucher à la connexion en cours.
-        if (redirect.path != "/oidc" || redirect.getQueryParameter("state") != pending.state) return@LaunchedEffect
+        val site = redirect.path == "/site" // retour de la page « Connecter l'appli » du site, sinon du fournisseur
+        if ((!site && redirect.path != "/oidc") || redirect.getQueryParameter("state") != pending.state) return@LaunchedEffect
         session.pending = null
         val code = redirect.getQueryParameter("code")
         if (code == null) {
@@ -189,7 +191,10 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
         busy = true
         // Dans scope et non ici : redirectDone() vient de changer la clé de cet effet, qui est annulé.
         scope.launch {
-            io { Api(pending.server).exchangeOidc(code, pending.verifier, Build.MODEL.orEmpty()) }
+            io {
+                val api = Api(pending.server)
+                if (site) api.exchangeSite(code, pending.verifier) else api.exchangeOidc(code, pending.verifier, Build.MODEL.orEmpty())
+            }
                 .onSuccess { if (!onDone(pending.server, it)) error = R.string.error_storage }
                 .onFailure { error = if (it is ApiException && it.status == 429) R.string.error_too_many else R.string.error_oidc }
             busy = false
@@ -216,8 +221,9 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                         scope.launch {
                             io { Api(entry.server).auth() }
                                 .onSuccess {
-                                    oidcIssuer = it?.issuer
-                                    oidcClient = it?.clientId
+                                    oidcIssuer = it.first?.issuer
+                                    oidcClient = it.first?.clientId
+                                    webLogin = it.second
                                     server = entry.server
                                 }
                                 .onFailure { error = errorText(it) }
@@ -278,6 +284,28 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                     Text(stringResource(R.string.login_oidc_help), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                 }
+                val web = webLogin
+                // Avec un fournisseur d'identité, le bouton du dessus fait déjà la même chose.
+                if (web != null && issuer == null) {
+                    Button(
+                        onClick = {
+                            error = 0
+                            val pending = Pending(chosen, randomUrlSafe(), randomUrlSafe())
+                            session.pending = pending
+                            val url = webLoginUrl(chosen, web, pending.state, pkceChallenge(pending.verifier), Build.MODEL.orEmpty())
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (_: ActivityNotFoundException) {
+                                session.pending = null
+                                error = R.string.error_no_browser
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.login_web)) }
+                    Text(stringResource(R.string.login_web_help), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                }
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it.trim() },
@@ -311,6 +339,7 @@ private fun Projects(api: Api, onLogout: () -> Unit) {
     var error by remember { mutableIntStateOf(0) }
     var reload by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(reload) {
         busy = true
@@ -333,7 +362,17 @@ private fun Projects(api: Api, onLogout: () -> Unit) {
                 title = { Text(stringResource(R.string.projects_title)) },
                 actions = {
                     TextButton(onClick = { reload++ }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
-                    TextButton(onClick = onLogout) { Text(stringResource(R.string.logout)) }
+                    TextButton(
+                        onClick = {
+                            busy = true
+                            // Le jeton est aussi retiré du serveur ; hors ligne, seul le téléphone l'oublie.
+                            scope.launch {
+                                io { api.revoke() }
+                                onLogout()
+                            }
+                        },
+                        enabled = !busy,
+                    ) { Text(stringResource(R.string.logout)) }
                 },
             )
         },

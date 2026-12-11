@@ -115,6 +115,8 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiDeletePiece))
 	mux.HandleFunc("GET "+apiV1+"/auth", s.apiAuthInfo)
 	mux.HandleFunc("POST "+apiV1+"/auth/oidc", s.apiAuthOIDC)
+	mux.HandleFunc("POST "+apiV1+"/auth/code", s.apiAuthCode)
+	mux.HandleFunc("DELETE "+apiV1+"/token", s.api(s.apiRevoke))
 	// Une adresse inconnue de l'API répond en JSON, pas par la page 404 du web.
 	mux.HandleFunc(apiV1+"/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "unknown route") })
 }

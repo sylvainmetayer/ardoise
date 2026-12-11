@@ -1,9 +1,13 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -137,5 +141,75 @@ func TestAPIv1OIDC(t *testing.T) {
 	}
 	if last != http.StatusTooManyRequests {
 		t.Errorf("après 40 mauvais codes : %d", last)
+	}
+}
+
+func TestAPIv1SiteLoginAndRevoke(t *testing.T) {
+	srv, alice, _ := petiteSetup(t)
+	h := srv.routes()
+	verifier := strings.Repeat("v", 43)
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+	state := strings.Repeat("e", 20)
+	// La page de confirmation, puis le code confié à l'appli par l'adresse de retour.
+	if rec := alice.do("GET", "/compte/appli?challenge="+challenge+"&state="+state+"&device=Pixel", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pixel") {
+		t.Fatalf("page de confirmation : %d", rec.Code)
+	}
+	if rec := alice.do("GET", "/compte/appli?challenge=court&state="+state, nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("défi mal formé : %d", rec.Code)
+	}
+	code := func() string {
+		rec := alice.do("POST", "/compte/appli", url.Values{"challenge": {challenge}, "state": {state}, "device": {"Pixel"}})
+		m := regexp.MustCompile(`dev\.sylvain\.ardoise:/site\?code=([0-9a-f]{32})&amp;state=` + state).FindStringSubmatch(rec.Body.String())
+		if rec.Code != 200 || m == nil {
+			t.Fatalf("retour vers l'appli : %d %s", rec.Code, rec.Body)
+		}
+		return m[1]
+	}
+	post := func(body string) (int, map[string]any) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", apiV1+"/auth/code", strings.NewReader(body)))
+		var obj map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &obj)
+		return rec.Code, obj
+	}
+	// Sans le secret du défi, le code ne vaut rien, et il est perdu : il ne sert qu'une fois.
+	c1 := code()
+	if st, _ := post(`{"code":"` + c1 + `","code_verifier":"` + strings.Repeat("x", 43) + `"}`); st != http.StatusUnauthorized {
+		t.Errorf("mauvais secret : %d", st)
+	}
+	if st, _ := post(`{"code":"` + c1 + `","code_verifier":"` + verifier + `"}`); st != http.StatusUnauthorized {
+		t.Errorf("code déjà présenté : %d", st)
+	}
+	c2 := code()
+	st, out := post(`{"code":"` + c2 + `","code_verifier":"` + verifier + `"}`)
+	if st != 200 || out["user"] != "alice" {
+		t.Fatalf("échange : %d %v", st, out)
+	}
+	if st, _ := post(`{"code":"` + c2 + `","code_verifier":"` + verifier + `"}`); st != http.StatusUnauthorized {
+		t.Errorf("code rejoué : %d", st)
+	}
+	// Un code périmé est refusé.
+	c3 := code()
+	old := srv.now
+	srv.now = func() int64 { return old() + appCodeLife + 1 }
+	if st, _ := post(`{"code":"` + c3 + `","code_verifier":"` + verifier + `"}`); st != http.StatusUnauthorized {
+		t.Errorf("code périmé : %d", st)
+	}
+	srv.now = old
+	// Le jeton marche, la déconnexion le retire du serveur, et lui seul.
+	token := out["token"].(string)
+	other, _ := srv.st.NewAppPassword("alice", "autre", 1)
+	if c, _, _ := apiGet(t, h, token, "/me"); c != 200 {
+		t.Fatalf("/me : %d", c)
+	}
+	if c, _, _ := apiDo(t, h, token, "DELETE", "/token", nil); c != http.StatusNoContent {
+		t.Errorf("déconnexion : %d", c)
+	}
+	if c, _, _ := apiGet(t, h, token, "/me"); c != http.StatusUnauthorized {
+		t.Errorf("/me après déconnexion : %d", c)
+	}
+	if c, _, _ := apiGet(t, h, other, "/me"); c != 200 {
+		t.Errorf("l'autre mot de passe d'appli a disparu : %d", c)
 	}
 }

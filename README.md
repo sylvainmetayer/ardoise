@@ -237,6 +237,11 @@ to `/api/v1/auth/oidc`, the server redeems it itself and returns an app password
 provider's username is the Ardoise account, like the proxy's header on the web: both must
 give the same name.
 
+Without a provider, the app offers "Sign in through the website": it opens `/compte/appli`
+in the browser, the person signs in as on the website and confirms, and the app gets a
+one-time code it redeems at `/api/v1/auth/code`. Signing out in the app removes its app
+password from the server (`DELETE /api/v1/token`).
+
 ## Development
 
 ```sh

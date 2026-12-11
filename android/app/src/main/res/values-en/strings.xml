@@ -27,4 +27,6 @@
     <string name="error_oidc">Sign-in did not complete. Try again.</string>
     <string name="error_no_browser">No browser to open the sign-in page.</string>
     <string name="error_storage">The phone could not save the sign-in. Try again.</string>
+    <string name="login_web">Sign in through the website</string>
+    <string name="login_web_help">Opens the website in the browser, where you confirm, then comes back here.</string>
 </resources>
