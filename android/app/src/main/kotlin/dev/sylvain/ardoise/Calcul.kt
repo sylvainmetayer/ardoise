@@ -91,3 +91,15 @@ fun fold(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.For
 
 /** Une recherche trouve une dépense quand chacun de ses mots est dans le texte de la dépense (déjà passé par fold). */
 fun found(query: String, text: String) = fold(query).split(' ').all { it in text }
+
+data class Stats(val total: Double, val byCategory: Map<Long, Double>, val byPayer: Map<Long, Double>)
+
+/** Les dépenses datées de from (compris) à to (exclu), hors remboursements, qui ne sont pas des dépenses. */
+fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long): Stats {
+    val kept = bills.filter { !it.deleted && it.timestamp >= from && it.timestamp < to && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) }
+    return Stats(
+        kept.sumOf { it.amount },
+        kept.groupBy { it.categoryId }.mapValues { e -> e.value.sumOf { it.amount } },
+        kept.groupBy { it.payerId }.mapValues { e -> e.value.sumOf { it.amount } },
+    )
+}

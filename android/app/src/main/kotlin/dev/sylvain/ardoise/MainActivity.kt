@@ -128,6 +128,13 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
     if (s != null && t != null) {
         val api = remember(s, t) { Api(s, t) }
         // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
+        // Le bouton « Appli » d'une notification ntfy : dev.sylvain.ardoise:/p/<projet>.
+        LaunchedEffect(redirect) {
+            if (redirect?.path?.startsWith("/p/") == true) {
+                redirect.lastPathSegment?.let { session.lastProject = it; open = it }
+                redirectDone()
+            }
+        }
         val lost = {
             session.clear()
             session.lastProject = null
@@ -387,6 +394,30 @@ private fun Projects(api: Api, base: Base, shared: Boolean, onOpen: (String) -> 
     val scope = rememberCoroutineScope()
     var notRevoked by remember { mutableStateOf(false) }
     var losing by remember { mutableIntStateOf(0) } // saisies pas encore envoyées qu'une déconnexion effacerait
+    var creating by remember { mutableStateOf(false) }
+
+    if (creating) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text(stringResource(R.string.project_new)) },
+            text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.project_name)) }, singleLine = true) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && !busy, onClick = {
+                    creating = false
+                    busy = true
+                    scope.launch {
+                        // La copie du téléphone apprend le nouveau projet avant que son écran ne s'ouvre.
+                        io { api.createProject(name.trim()).also { base.saveProjects(api.projects()) } }.fold({ onOpen(it.id) }, { e ->
+                            busy = false
+                            if (e is ApiException && e.status == 401) onSessionLost() else error = errorText(e)
+                        })
+                    }
+                }) { Text(stringResource(R.string.project_create)) }
+            },
+            dismissButton = { TextButton(onClick = { creating = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 
     fun logout() {
         busy = true
@@ -472,6 +503,10 @@ private fun Projects(api: Api, base: Base, shared: Boolean, onOpen: (String) -> 
                     supportingContent = if (p.archived) ({ Text(stringResource(R.string.project_archived)) }) else null,
                 )
                 HorizontalDivider()
+            }
+            // Un invité n'a que le projet de son lien.
+            if (me?.guest == false) {
+                item { TextButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.project_new)) } }
             }
         }
     }

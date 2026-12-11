@@ -154,6 +154,12 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
         onPauseOrDispose {}
     }
     var settling by remember { mutableStateOf<Transfer?>(null) }
+    // Les plafonds ne sont pas dans la copie du téléphone : lus quand un onglet qui les montre s'ouvre, et
+    // après chaque synchronisation. Hors ligne, les totaux s'affichent sans eux.
+    var budgets by remember { mutableStateOf<Map<Long, Double>?>(null) }
+    LaunchedEffect(pid, tab >= 2, busy) {
+        if (tab >= 2 && !busy) withContext(Dispatchers.IO) { runCatching { api.budgets(pid) }.getOrNull() }?.let { budgets = it }
+    }
 
     // Les pièces jointes passent par le réseau, sans file d'attente : hors ligne, l'erreur s'affiche.
     val piecing = remember { arrayOfNulls<Job>(1) }
@@ -278,7 +284,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
             )
         },
         floatingActionButton = {
-            if (canWrite) ExtendedFloatingActionButton(onClick = { editing = 0 }) { Text(stringResource(R.string.bill_add)) }
+            if (canWrite && tab < 2) ExtendedFloatingActionButton(onClick = { editing = 0 }) { Text(stringResource(R.string.bill_add)) }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -287,6 +293,8 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
                 PrimaryTabRow(selectedTabIndex = tab, containerColor = Board.background, contentColor = Board.Ink) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_bills)) })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_balances)) })
+                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.tab_stats)) })
+                    Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.tab_project)) })
                 }
             }
             if (busy) Loading()
@@ -325,7 +333,13 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
                             sync()
                         }
                     }) { editing = it }
-                } else Balances(d, canWrite) { settling = it }
+                } else if (tab == 1) {
+                    Balances(d, canWrite) { settling = it }
+                } else if (tab == 2) {
+                    StatsTab(d, budgets)
+                } else {
+                    ManageTab(api, d, budgets, onChanged = { sync() }, onSessionLost = onSessionLost)
+                }
             }
         }
     }

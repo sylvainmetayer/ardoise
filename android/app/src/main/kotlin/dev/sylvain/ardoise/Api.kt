@@ -55,8 +55,45 @@ fun sameOrigin(a: String, b: String): Boolean {
     return x != null && x == origin(b)
 }
 
+data class GuestLink(val id: Long, val label: String, val level: Int, val url: String)
+
 /** L'API /api/v1 d'un serveur Ardoise. Appels bloquants : à lancer hors du fil de l'interface. */
 class Api(private val server: String, private val token: String? = null) : Remote {
+    /** La page du projet sur le site, pour ce que l'appli ne fait pas. */
+    fun webProject(pid: String) = "$server/p/" + java.net.URLEncoder.encode(pid, "UTF-8").replace("+", "%20")
+
+    fun createProject(name: String): Project = parseProject(JSONObject(call("POST", "$server/api/v1/projects", JSONObject().put("name", name).toString())))
+
+    fun addMember(pid: String, name: String, weight: Double) {
+        call("POST", "${project(pid)}/members", JSONObject().put("name", name).put("weight", weight).toString())
+    }
+
+    fun patchMember(pid: String, id: Long, name: String, weight: Double, activated: Boolean) {
+        call("PATCH", "${project(pid)}/members/$id", JSONObject().put("name", name).put("weight", weight).put("activated", activated).toString())
+    }
+
+    private fun link(o: JSONObject) = GuestLink(o.getLong("id"), o.optString("label"), o.getInt("access_level"), o.getString("url"))
+
+    fun links(pid: String): List<GuestLink> = org.json.JSONArray(call("GET", "${project(pid)}/links", null)).let { a -> (0 until a.length()).map { link(a.getJSONObject(it)) } }
+
+    fun newLink(pid: String, memberId: Long, level: Int): GuestLink =
+        link(JSONObject(call("POST", "${project(pid)}/links", JSONObject().put("member_id", memberId).put("access_level", level).toString())))
+
+    fun deleteLink(pid: String, id: Long) {
+        call("DELETE", "${project(pid)}/links/$id", null)
+    }
+
+    private fun caps(json: String): Map<Long, Double> =
+        org.json.JSONArray(json).let { a -> (0 until a.length()).associate { a.getJSONObject(it).run { getLong("category_id") to getDouble("amount") } } }
+
+    /** Le plafond mensuel de chaque catégorie qui en a un. */
+    fun budgets(pid: String): Map<Long, Double> = caps(call("GET", "${project(pid)}/budgets", null))
+
+    fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double> {
+        val list = org.json.JSONArray(budgets.map { JSONObject().put("category_id", it.key).put("amount", it.value) })
+        return caps(call("PUT", "${project(pid)}/budgets", JSONObject().put("budgets", list).toString()))
+    }
+
     fun auth(): Pair<Oidc?, String?> = call("GET", "$server/api/v1/auth", null).let { parseAuth(it) to parseWebLogin(it) }
 
     private fun project(pid: String) = "$server/api/v1/projects/" + java.net.URLEncoder.encode(pid, "UTF-8").replace("+", "%20")

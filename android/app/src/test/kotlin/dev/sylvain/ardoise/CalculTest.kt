@@ -8,6 +8,14 @@ import kotlin.math.abs
 
 /** Les mêmes cas que calc_test.go du serveur : les deux calculs doivent rester d'accord. */
 class CalculTest {
+    @Test fun totaux() {
+        fun b(id: Long, amount: Double, t: Long, payer: Long, cat: Long, deleted: Boolean = false) = Bill(id, "x", "", amount, t, payer, listOf(1), cat, 0, deleted)
+        val s = stats(listOf(b(1, 10.0, 100, 1, 5), b(2, 4.0, 150, 2, 5), b(3, 7.0, 150, 1, 0), b(4, 99.0, 50, 1, 5), b(5, 99.0, 150, 1, -11), b(6, 99.0, 150, 1, 5, true)), 100, 200, -11)
+        assertEquals(21.0, s.total, 1e-9)
+        assertEquals(mapOf(5L to 14.0, 0L to 7.0), s.byCategory)
+        assertEquals(mapOf(1L to 17.0, 2L to 4.0), s.byPayer)
+    }
+
     @Test fun recherche() {
         val text = fold("Restó du midi Zoé Courses")
         assertTrue(found("resto zoe", text))
