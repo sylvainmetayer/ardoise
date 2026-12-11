@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Réglages web : archiver un projet, et gérer ses catégories et ses moyens de paiement.
@@ -45,8 +46,10 @@ func (s *Store) UpdateLabel(projectID, table string, id int64, name, icon string
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
-	return n > 0, s.touchProject(projectID, now)
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	return true, s.touchProject(projectID, now)
 }
 
 // DeleteLabel retire une catégorie ou un moyen de paiement : ses dépenses (corbeille comprise) repassent à « aucun »
@@ -91,15 +94,21 @@ func (s *server) webSaveLabel(table string) whandler {
 		pid := c.page.P.ID
 		id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
 		name, icon := strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("icon"))
-		if name == "" || len(name) > 100 || len(icon) > 32 {
+		if name == "" || utf8.RuneCountInString(name) > 100 || utf8.RuneCountInString(icon) > 8 {
 			return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Le nom est vide ou trop long, ou l’icône est trop longue."))
 		}
 		labels, err := s.st.Labels(pid, table, "m")
 		if err != nil {
 			return err
 		}
+		// Un projet repris de Cospend peut avoir deux lignes du même nom : changer l'icône de l'une reste possible.
+		order, unchanged := int64(0), false
 		for _, l := range labels {
-			if l.Name != nil && *l.Name == name && l.ID != id {
+			order = max(order, l.Order+1)
+			unchanged = unchanged || (l.ID == id && l.Name != nil && *l.Name == name)
+		}
+		for _, l := range labels {
+			if l.Name != nil && *l.Name == name && l.ID != id && !unchanged {
 				return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Il y a déjà « %s » dans ce projet.", name))
 			}
 		}
@@ -107,7 +116,7 @@ func (s *server) webSaveLabel(table string) whandler {
 			if len(labels) >= maxLabels {
 				return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Cette liste est pleine."))
 			}
-			if err := s.st.AddLabel(pid, table, Label{Name: &name, Icon: &icon, Color: sp("#808080"), Order: int64(len(labels))}); err != nil {
+			if err := s.st.AddLabel(pid, table, Label{Name: &name, Icon: &icon, Color: sp("#808080"), Order: order}); err != nil {
 				return err
 			}
 			if err := s.st.touchProject(pid, s.now()); err != nil {
@@ -143,11 +152,17 @@ func (s *server) webDeleteLabel(table string) whandler {
 // webArchive archive le projet (on=1) ou le sort des archives.
 func (s *server) webArchive(w http.ResponseWriter, r *http.Request, c wctx) error {
 	p, now := *c.page.P, s.now()
-	p.ArchivedTs, p.LastChanged = nil, now
 	code := "unarchived"
 	if r.PostFormValue("on") == "1" {
-		p.ArchivedTs, code = &now, "archived"
+		code = "archived"
+		if p.ArchivedTs != nil { // déjà archivé : la date d'origine reste
+			return done(w, r, c.page.Base+"/reglages", code)
+		}
+		p.ArchivedTs = &now
+	} else {
+		p.ArchivedTs = nil
 	}
+	p.LastChanged = now
 	if err := s.st.SaveProject(&p, false); err != nil {
 		return err
 	}

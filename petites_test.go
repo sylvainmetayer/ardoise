@@ -530,12 +530,26 @@ func TestArchiveAndLabelsFromSettings(t *testing.T) {
 		if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
 			t.Fatal(err)
 		}
+		if table == "categories" {
+			alice.post("/p/maison/budgets", url.Values{"budget-" + itoa(id): {"50"}})
+			if bs, _ := srv.st.Budgets("maison"); len(bs) != 1 {
+				t.Fatalf("plafond non posé : %v", bs)
+			}
+		}
+		// Depuis un autre projet, la ligne n'existe pas.
+		alice.post("/projets", url.Values{"name": {"Autre " + seg}})
+		if rec := alice.do("POST", "/p/autre-"+seg+"/"+seg+"/"+itoa(id)+"/supprimer", nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s, suppression depuis un autre projet : %d", seg, rec.Code)
+		}
 		if loc := alice.post("/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); !strings.HasSuffix(loc, "ok=label-removed") {
 			t.Fatalf("%s, suppression : %s", seg, loc)
 		}
 		got, _ := srv.st.Bill("maison", b.ID)
 		if got.CategoryID != 0 || got.PaymentModeID != 0 || got.LastChanged == 1 {
 			t.Errorf("%s : dépense non remise à zéro : %+v", seg, got)
+		}
+		if bs, _ := srv.st.Budgets("maison"); len(bs) != 0 {
+			t.Errorf("%s : le plafond de la catégorie supprimée est resté : %v", seg, bs)
 		}
 		if rec := alice.do("POST", "/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s, suppression d'une ligne absente : %d", seg, rec.Code)
