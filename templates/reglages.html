@@ -70,6 +70,34 @@
   {{end}}
 </section>
 {{end}}
+{{range $l := .Lists}}
+<details class="more">
+  <summary>{{$.T $l.Title}}</summary>
+  <div class="stack">
+  {{range $l.Rows}}
+  <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
+    <input type="hidden" name="id" value="{{.ID}}">
+    <div class="field"><label for="{{$l.Seg}}-icon-{{.ID}}">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-{{.ID}}" name="icon" autocomplete="off" size="4" maxlength="8" value="{{.Icon}}" aria-label="{{$.T "Icône"}} : {{.Name}}"></div>
+    <div class="field"><label for="{{$l.Seg}}-name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="{{$l.Seg}}-name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
+    <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
+  </form>
+  <details class="more">
+    <summary>{{$.Tf "Supprimer %s" .Name}}</summary>
+    <div>
+      <p>{{$.T $l.Note}} {{$.T "C’est sans retour."}}</p>
+      <form method="post" action="{{$.Base}}/{{$l.Seg}}/{{.ID}}/supprimer"><button class="btn" type="submit">{{$.Tf "Oui, supprimer %s" .Name}}</button></form>
+    </div>
+  </details>
+  {{end}}
+  <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
+    <input type="hidden" name="id" value="0">
+    <div class="field"><label for="{{$l.Seg}}-icon-new">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-new" name="icon" autocomplete="off" size="4" maxlength="8"></div>
+    <div class="field"><label for="{{$l.Seg}}-name-new">{{$.T $l.New}}</label><input class="input" id="{{$l.Seg}}-name-new" name="name" autocomplete="off" required maxlength="100"></div>
+    <button class="btn btn-primary" type="submit">{{$.T "Ajouter"}}</button>
+  </form>
+  </div>
+</details>
+{{end}}
 {{if .Can 4}}
 <details class="more"{{if .Error}} open{{end}}>
   <summary>{{.T "Autres réglages"}}</summary>
@@ -80,6 +108,11 @@
     <div class="field"><label for="pname">{{.T "Nom du projet"}}</label><input class="input" id="pname" name="name" autocomplete="off" value="{{.P.Name}}" required maxlength="100"></div>
     <button class="btn" type="submit">{{.T "Renommer"}}</button>
   </form>
+  <form class="inline" method="post" action="{{.Base}}/archiver">
+    {{if .P.ArchivedTs}}<button class="btn" type="submit">{{.T "Sortir le projet des archives"}}</button>
+    {{else}}<input type="hidden" name="on" value="1"><button class="btn" type="submit">{{.T "Archiver le projet"}}</button>{{end}}
+  </form>
+  <p class="small muted">{{if .P.ArchivedTs}}{{.T "Ce projet est archivé."}} {{end}}{{.T "Un projet archivé reste consultable, passe sous « Projets archivés » dans la liste, et ses rappels comme ses dépenses répétées s’arrêtent."}}</p>
 </section>
 {{if .Budgets}}
 <section class="stack">

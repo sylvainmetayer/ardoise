@@ -139,6 +139,8 @@ var notices = map[string]string{
 	"password-removed": "Mot de passe d’appli retiré.", "imported": "Projet importé.",
 	"remind": "Rappel enregistré.", "moved": "Dépense déplacée ici.",
 	"attached": "Pièce jointe enregistrée.", "detached": "Pièce jointe retirée.",
+	"archived": "Projet archivé.", "unarchived": "Projet sorti des archives.",
+	"label-added": "Ligne ajoutée.", "label-saved": "Ligne enregistrée.", "label-removed": "Ligne supprimée.",
 }
 
 // done renvoie vers la page d'arrivée avec le code du message à y afficher.
@@ -395,6 +397,11 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	post("/p/{pid}/rappel", levelAdmin, s.webSetRemind)
 	post("/p/{pid}/d/{bid}/deplacer", levelParticipant, s.webMoveBill) // comptes seulement : pas de route /i/
 	post("/p/{pid}/budgets", levelAdmin, s.webSetBudgets)
+	post("/p/{pid}/archiver", levelAdmin, s.webArchive)
+	for seg, table := range labelSegments {
+		post("/p/{pid}/"+seg, levelMaintainer, s.webSaveLabel(table))
+		post("/p/{pid}/"+seg+"/{lid}/supprimer", levelMaintainer, s.webDeleteLabel(table))
+	}
 	get("/p/{pid}/liens/{sid}/qr.png", levelAdmin, s.webLinkQR)
 	get("/index.php/login/flow", 0, s.webLoginFlow)
 	post("/index.php/login/flow", 0, s.webLoginFlowDone)
@@ -1270,6 +1277,7 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		NtfyReady bool
 		Levels    []option
 		Budgets   []budgetRow
+		Lists     []labelList
 	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != ""}
 	data.Title, data.Tab = c.page.T("Réglages")+", "+c.page.P.Name, "reglages"
 	pid := c.page.P.ID
@@ -1279,6 +1287,26 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 	}
 	if data.Remind, err = s.st.ProjectRemind(pid); err != nil {
 		return err
+	}
+	if c.page.Level >= levelMaintainer {
+		for _, l := range []labelList{{Seg: "categories", Title: "Catégories", New: "Nouvelle catégorie", Note: "Supprimer une catégorie remet ses dépenses à « Aucune » et retire son plafond."},
+			{Seg: "moyens", Title: "Moyens de paiement", New: "Nouveau moyen de paiement", Note: "Supprimer un moyen de paiement le retire de ses dépenses."}} {
+			labels, err := s.st.Labels(pid, labelSegments[l.Seg], "m")
+			if err != nil {
+				return err
+			}
+			for _, x := range labels {
+				row := labelRow{ID: x.ID}
+				if x.Name != nil {
+					row.Name = *x.Name
+				}
+				if x.Icon != nil {
+					row.Icon = *x.Icon
+				}
+				l.Rows = append(l.Rows, row)
+			}
+			data.Lists = append(data.Lists, l)
+		}
 	}
 	if c.page.Level >= levelAdmin {
 		for _, l := range []option{{"1", "Lecture"}, {"2", "Saisie"}, {"3", "Saisie et personnes"}, {"4", "Tout, partages compris"}} {

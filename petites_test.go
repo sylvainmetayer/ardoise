@@ -486,3 +486,59 @@ func TestBillFormHints(t *testing.T) {
 		t.Error("la modification d'une dépense ne devine rien")
 	}
 }
+
+func TestArchiveAndLabelsFromSettings(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	if loc := alice.post("/p/maison/archiver", url.Values{"on": {"1"}}); loc != "/p/maison/reglages?ok=archived" {
+		t.Fatalf("archiver : %s", loc)
+	}
+	if p, _ := srv.st.Project("maison"); p.ArchivedTs == nil {
+		t.Fatal("le projet n'est pas archivé")
+	}
+	if page := alice.do("GET", "/p/maison/reglages", nil).Body.String(); !strings.Contains(page, "Sortir le projet des archives") {
+		t.Error("la page ne propose pas de sortir des archives")
+	}
+	alice.post("/p/maison/archiver", nil)
+	if p, _ := srv.st.Project("maison"); p.ArchivedTs != nil {
+		t.Fatal("le projet est resté archivé")
+	}
+
+	for seg, table := range labelSegments {
+		before, _ := srv.st.Labels("maison", table, "m")
+		if loc := alice.post("/p/maison/"+seg, url.Values{"id": {"0"}, "name": {"Essai"}, "icon": {"🧪"}}); !strings.HasSuffix(loc, "ok=label-added") {
+			t.Fatalf("%s, ajout : %s", seg, loc)
+		}
+		after, _ := srv.st.Labels("maison", table, "m")
+		if len(after) != len(before)+1 {
+			t.Fatalf("%s : %d lignes après l'ajout, %d avant", seg, len(after), len(before))
+		}
+		id := after[len(after)-1].ID
+		if rec := alice.do("POST", "/p/maison/"+seg, url.Values{"id": {"0"}, "name": {"Essai"}}); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s, doublon : %d", seg, rec.Code)
+		}
+		alice.post("/p/maison/"+seg, url.Values{"id": {itoa(id)}, "name": {"Essai 2"}, "icon": {""}})
+		if l, _ := srv.st.Labels("maison", table, "m"); *l[len(l)-1].Name != "Essai 2" {
+			t.Errorf("%s : pas renommé", seg)
+		}
+		// Une dépense qui porte la ligne supprimée repasse à « aucun ».
+		b := Bill{ProjectID: "maison", What: "Truc", Amount: 5, Timestamp: 100, PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: 1}
+		if table == "categories" {
+			b.CategoryID = id
+		} else {
+			b.PaymentModeID = id
+		}
+		if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+			t.Fatal(err)
+		}
+		if loc := alice.post("/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); !strings.HasSuffix(loc, "ok=label-removed") {
+			t.Fatalf("%s, suppression : %s", seg, loc)
+		}
+		got, _ := srv.st.Bill("maison", b.ID)
+		if got.CategoryID != 0 || got.PaymentModeID != 0 || got.LastChanged == 1 {
+			t.Errorf("%s : dépense non remise à zéro : %+v", seg, got)
+		}
+		if rec := alice.do("POST", "/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s, suppression d'une ligne absente : %d", seg, rec.Code)
+		}
+	}
+}
