@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.round
 
-data class Member(val id: Long, val name: String, val weight: Double, val activated: Boolean)
+data class Member(val id: Long, val name: String, val weight: Double, val activated: Boolean, val userId: String? = null)
 
 /** Une dépense. id négatif : créée sur ce téléphone, pas encore connue du serveur. */
 data class Bill(

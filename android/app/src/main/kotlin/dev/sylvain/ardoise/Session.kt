@@ -43,6 +43,11 @@ class Session(context: Context) {
 
     fun clear() = prefs.edit().remove("token").apply()
 
+    /** La personne du lien d'invité de cette session, 0 sinon : le payeur proposé à la saisie. */
+    var guestMember: Long
+        get() = prefs.getLong("guest_member", 0)
+        set(v) = prefs.edit().putLong("guest_member", v).apply()
+
     /** Le compte dont la copie est sur le téléphone ; nul pour un invité. Survit à clear(). */
     var who: String?
         get() = prefs.getString("who", null)

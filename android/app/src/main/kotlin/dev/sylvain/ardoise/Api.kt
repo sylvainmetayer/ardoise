@@ -17,7 +17,7 @@ data class Project(
     val deletionDisabled: Boolean = false,
     val accessLevel: Int = 1, // 1 lire, 2 saisir des dépenses, plus : gérer
 )
-data class Me(val guest: Boolean, val name: String?)
+data class Me(val guest: Boolean, val name: String?, val memberId: Long = 0) // memberId : la personne d'un lien d'invité
 
 /** Réponse de /auth : le fournisseur OpenID Connect du serveur, s'il en a un. */
 fun parseAuth(json: String): Oidc? {
@@ -43,7 +43,7 @@ fun parseProject(p: JSONObject) = Project(
 
 fun parseMe(json: String): Me {
     val o = JSONObject(json)
-    return if (o.getString("kind") == "guest") Me(true, if (o.isNull("label")) null else o.getString("label"))
+    return if (o.getString("kind") == "guest") Me(true, if (o.isNull("label")) null else o.getString("label"), o.optLong("member_id"))
     else Me(false, o.getString("user"))
 }
 

@@ -12,6 +12,7 @@ data class ProjectData(
     val project: Project,
     val members: List<Member>,
     val categories: List<Label>,
+    val paymentModes: List<Label>,
     val reimbursementCategory: Long,
     val bills: List<Bill>, // hors corbeille, la plus récente d'abord
     val waiting: Set<Long>, // dépenses dont une modification n'est pas encore envoyée
@@ -23,27 +24,33 @@ data class ProjectData(
  * La copie des projets sur le téléphone, et la file des modifications à envoyer.
  * Une dépense est gardée telle que le serveur la décrit (JSON). Appels bloquants.
  */
-class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
+class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAME, null, 2), Local {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
                 "deletion_disabled INTEGER NOT NULL, access_level INTEGER NOT NULL, reimb INTEGER NOT NULL DEFAULT 0, " +
                 "since INTEGER, refused INTEGER NOT NULL DEFAULT 0)",
         )
-        db.execSQL("CREATE TABLE member(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, weight REAL NOT NULL, activated INTEGER NOT NULL, PRIMARY KEY(pid, id))")
+        db.execSQL("CREATE TABLE member(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, weight REAL NOT NULL, activated INTEGER NOT NULL, user_id TEXT, PRIMARY KEY(pid, id))")
+        db.execSQL(MODES)
         db.execSQL("CREATE TABLE category(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))")
         db.execSQL("CREATE TABLE bill(pid TEXT NOT NULL, id INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(pid, id))")
         db.execSQL("CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, bill_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 2) { // compte lié à chaque personne, moyens de paiement ; remplis à la prochaine lecture
+            db.execSQL("ALTER TABLE member ADD COLUMN user_id TEXT")
+            db.execSQL(MODES)
+        }
+    }
 
     // Dépenses provisoires déjà envoyées : (projet, identifiant provisoire) vers celui du serveur.
     // En mémoire : un écran de saisie ne survit pas non plus à l'arrêt de l'appli.
     private val renamed = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, Long>()
 
     /** Efface toute la copie : déconnexion, autre compte, autre serveur. */
-    fun clear() = tx { db -> listOf("project", "member", "category", "bill", "outbox").forEach { db.delete(it, null, null) } }
+    fun clear() = tx { db -> listOf("project", "member", "category", "mode", "bill", "outbox").forEach { db.delete(it, null, null) } }
 
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
         val db = writableDatabase
@@ -68,7 +75,7 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
     }
 
     private fun SQLiteDatabase.forget(pid: String) =
-        listOf("project" to "id", "member" to "pid", "category" to "pid", "bill" to "pid", "outbox" to "pid").forEach { (t, c) -> delete(t, "$c=?", arrayOf(pid)) }
+        listOf("project" to "id", "member" to "pid", "category" to "pid", "mode" to "pid", "bill" to "pid", "outbox" to "pid").forEach { (t, c) -> delete(t, "$c=?", arrayOf(pid)) }
 
     private fun readProject(c: android.database.Cursor) =
         Project(c.getString(0), c.getString(1), c.getInt(3) != 0, c.getString(2), c.getInt(4) != 0, c.getInt(5))
@@ -84,6 +91,9 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
         list.forEach { db.upsertProject(it) }
     }
 
+    /** Les projets qui ont des modifications à envoyer. */
+    fun waitingProjects(): List<String> = readableDatabase.rows("SELECT DISTINCT pid FROM outbox") { it.getString(0) }
+
     /** Nombre de modifications pas encore envoyées, tous projets confondus. */
     fun waitingCount(): Int = readableDatabase.rows("SELECT COUNT(*) FROM outbox") { it.getInt(0) }[0]
 
@@ -94,9 +104,10 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
         }.firstOrNull() ?: return null
         return ProjectData(
             project = head.first,
-            members = db.rows("SELECT id, name, weight, activated FROM member WHERE pid=? ORDER BY rowid", pid) {
-                Member(it.getLong(0), it.getString(1), it.getDouble(2), it.getInt(3) != 0)
+            members = db.rows("SELECT id, name, weight, activated, user_id FROM member WHERE pid=? ORDER BY rowid", pid) {
+                Member(it.getLong(0), it.getString(1), it.getDouble(2), it.getInt(3) != 0, it.getString(4))
             },
+            paymentModes = db.rows("SELECT id, name FROM mode WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1)) },
             categories = db.rows("SELECT id, name FROM category WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1)) },
             reimbursementCategory = head.second.first,
             bills = db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }
@@ -204,10 +215,12 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
             db.update("project", ContentValues().apply { put("reimb", answer.reimbursementCategory); put("since", answer.nextSince) }, "id=?", arrayOf(pid))
             db.delete("member", "pid=?", arrayOf(pid))
             answer.members.forEach {
-                db.insert("member", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name); put("weight", it.weight); put("activated", it.activated) })
+                db.insert("member", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name); put("weight", it.weight); put("activated", it.activated); put("user_id", it.userId) })
             }
             db.delete("category", "pid=?", arrayOf(pid))
             answer.categories.forEach { db.insert("category", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name) }) }
+            db.delete("mode", "pid=?", arrayOf(pid))
+            answer.paymentModes.forEach { db.insert("mode", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name) }) }
             // Une dépense dont une saisie attend encore (faite pendant cette lecture) garde sa version du téléphone.
             val waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=?", pid) { it.getLong(0) }.toSet()
             answer.bills.filter { it.id !in waiting }.forEach { db.putBill(pid, it) }
@@ -219,5 +232,11 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
 
     companion object {
         const val NAME = "ardoise.db"
+        private const val MODES = "CREATE TABLE mode(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))"
+
+        @Volatile private var one: Base? = null
+
+        /** La seule base de l'appli : l'écran et l'envoi en arrière-plan partagent la même. */
+        fun get(context: Context): Base = one ?: synchronized(this) { one ?: Base(context.applicationContext).also { one = it } }
     }
 }

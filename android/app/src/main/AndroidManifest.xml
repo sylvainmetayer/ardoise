@@ -31,5 +31,9 @@
                 <data android:scheme="dev.sylvain.ardoise" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".Envoi"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

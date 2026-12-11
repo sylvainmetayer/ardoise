@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         // À la création seulement : après une rotation, le même retour ne doit pas être rejoué.
         if (savedInstanceState == null) redirect.value = intent?.data
         val session = Session(applicationContext)
-        val base = Base(applicationContext)
+        val base = Base.get(applicationContext)
         setContent {
             val context = LocalContext.current
             val colors = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -121,7 +121,7 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             token = null
         }
         if (pid != null) {
-            ProjectScreen(api, base, pid, onBack = { open = null }, onSessionLost = lost)
+            ProjectScreen(api, base, pid, session.who, session.guestMember, onBack = { open = null }, onSessionLost = lost)
         } else {
             Projects(api, base, onOpen = { open = it }, onSessionLost = lost) {
                 session.clear() // la copie du téléphone vient d'être effacée par l'écran
@@ -138,6 +138,7 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
                 if (newServer != session.server || who == null || who != session.who) base.clear()
                 session.save(newServer, newToken)
                 session.who = who
+                session.guestMember = if (me.guest) me.memberId else 0
             }.onSuccess {
                 server = newServer
                 token = newToken

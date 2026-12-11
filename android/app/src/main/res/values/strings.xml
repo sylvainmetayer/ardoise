@@ -79,4 +79,5 @@
         <item quantity="one">%d saisie n’est pas encore envoyée et sera perdue.</item>
         <item quantity="other">%d saisies ne sont pas encore envoyées et seront perdues.</item>
     </plurals>
+    <string name="form_mode">Moyen de paiement</string>
 </resources>

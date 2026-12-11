@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -81,12 +82,13 @@ fun parseAmount(text: String): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it <= 1e9 }
 
 // Une synchronisation à la fois dans toute l'appli : deux envois de la même file se marcheraient dessus.
-private val turn = Mutex()
+internal val syncTurn = Mutex()
 
 /** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectScreen(api: Remote, base: Base, pid: String, onBack: () -> Unit, onSessionLost: () -> Unit) {
+fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember: Long, onBack: () -> Unit, onSessionLost: () -> Unit) {
+    val context = LocalContext.current
     var data by remember { mutableStateOf<ProjectData?>(null) }
     var busy by remember { mutableStateOf(true) }
     var status by remember { mutableIntStateOf(0) }
@@ -97,9 +99,11 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, onBack: () -> Unit, onSe
     fun sync() {
         scope.launch {
             busy = true
-            val failure = withContext(Dispatchers.IO) { turn.withLock { runCatching { synchronize(pid, base, api) }.exceptionOrNull() } }
+            val failure = withContext(Dispatchers.IO) { syncTurn.withLock { runCatching { synchronize(pid, base, api) }.exceptionOrNull() } }
             data = withContext(Dispatchers.IO) { base.load(pid) }
             busy = false
+            // Ce qui n'a pas pu partir partira au retour du réseau, même appli fermée.
+            if (failure != null && data?.waiting?.isNotEmpty() == true) Envoi.schedule(context)
             status = when {
                 failure == null -> 0
                 failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
@@ -122,8 +126,10 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, onBack: () -> Unit, onSe
         val bill = remember(edited) { d.bills.firstOrNull { it.id == edited } }
         if (edited == 0L || bill != null) {
             BackHandler { editing = null }
+            // Proposé comme payeur : la personne liée au compte, ou celle du lien d'invité.
+            val self = d.members.firstOrNull { it.activated && ((me != null && it.userId == me) || it.id == guestMember) }?.id ?: 0L
             BillForm(
-                d, bill,
+                d, bill, self,
                 onSave = { b ->
                     editing = null
                     scope.launch {
@@ -255,15 +261,16 @@ private fun Balances(d: ProjectData) {
 /** La saisie d'une dépense, nouvelle (bill nul) ou existante. Rien ne part au serveur d'ici : onSave la met en file. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun BillForm(d: ProjectData, bill: Bill?, onSave: (Bill) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
+private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
     // Les personnes actives, et celles déjà sur la dépense même désactivées depuis.
     val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
     var what by rememberSaveable { mutableStateOf(bill?.what.orEmpty()) }
     var amount by rememberSaveable { mutableStateOf(bill?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty()) }
     var day by rememberSaveable { mutableStateOf((bill?.let { dateOf(it.timestamp) } ?: LocalDate.now()).toEpochDay()) }
-    var payer by rememberSaveable { mutableStateOf(bill?.payerId ?: 0L) }
+    var payer by rememberSaveable { mutableStateOf(bill?.payerId ?: self) }
     var owers by rememberSaveable { mutableStateOf(bill?.owerIds ?: people.map { it.id }) }
     var category by rememberSaveable { mutableStateOf(bill?.categoryId ?: 0L) }
+    var mode by rememberSaveable { mutableStateOf(bill?.paymentModeId ?: 0L) }
     var comment by rememberSaveable { mutableStateOf(bill?.comment.orEmpty()) }
     var picking by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
@@ -285,7 +292,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, onSave: (Bill) -> Unit, onTras
             date == LocalDate.now() -> Instant.now().epochSecond
             else -> date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toEpochSecond()
         }
-        onSave(Bill(bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, bill?.paymentModeId ?: 0))
+        onSave(Bill(bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode))
     }
 
     if (picking) {
@@ -351,6 +358,13 @@ private fun BillForm(d: ProjectData, bill: Bill?, onSave: (Bill) -> Unit, onTras
                     categories.forEach { c ->
                         FilterChip(selected = category == c.id, onClick = { category = if (category == c.id) 0 else c.id }, label = { Text(c.name) })
                     }
+                }
+            }
+            val modes = d.paymentModes.filter { it.name.isNotBlank() }
+            if (modes.isNotEmpty()) {
+                Text(stringResource(R.string.form_mode), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    modes.forEach { c -> FilterChip(selected = mode == c.id, onClick = { mode = if (mode == c.id) 0 else c.id }, label = { Text(c.name) }) }
                 }
             }
             OutlinedTextField(

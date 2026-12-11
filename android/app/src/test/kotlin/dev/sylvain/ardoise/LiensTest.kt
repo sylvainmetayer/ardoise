@@ -76,7 +76,7 @@ class LiensTest {
         assertEquals(listOf(Project("maison", "Maison", false), Project("v", "Vacances", true)), projects)
 
         assertEquals(Me(false, "alice"), parseMe("""{"kind":"account","user":"alice"}"""))
-        assertEquals(Me(true, null), parseMe("""{"kind":"guest","label":null,"project_id":"maison","member_id":2}"""))
-        assertEquals(Me(true, "Zoé"), parseMe("""{"kind":"guest","label":"Zoé","project_id":"maison","member_id":2}"""))
+        assertEquals(Me(true, null, 2), parseMe("""{"kind":"guest","label":null,"project_id":"maison","member_id":2}"""))
+        assertEquals(Me(true, "Zoé", 2), parseMe("""{"kind":"guest","label":"Zoé","project_id":"maison","member_id":2}"""))
     }
 }

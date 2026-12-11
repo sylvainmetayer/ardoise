@@ -78,4 +78,5 @@
         <item quantity="one">%d entry has not been sent yet and will be lost.</item>
         <item quantity="other">%d entries have not been sent yet and will be lost.</item>
     </plurals>
+    <string name="form_mode">Payment method</string>
 </resources>

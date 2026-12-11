@@ -55,7 +55,10 @@ fun parseSync(json: String): SyncAnswer {
         nextSince = o.getLong("next_since"),
         project = parseProject(o.getJSONObject("project")),
         members = o.getJSONArray("members").objects {
-            Member(it.getLong("id"), it.getString("name"), it.getDouble("weight"), it.getBoolean("activated"))
+            Member(
+                it.getLong("id"), it.getString("name"), it.getDouble("weight"), it.getBoolean("activated"),
+                if (it.isNull("user_id")) null else it.optString("user_id").ifEmpty { null },
+            )
         },
         categories = o.getJSONArray("categories").objects(::parseLabel),
         paymentModes = o.getJSONArray("payment_modes").objects(::parseLabel),

@@ -162,13 +162,14 @@ class SyncTest {
     @Test fun lectureDeLaSynchro() {
         val a = parseSync(
             """{"next_since":5,"project":{"id":"p","name":"P","currency":null,"archived_at":null,"deletion_disabled":true,"access_level":2,"last_changed":1},
-            "members":[{"id":1,"name":"A","weight":1,"activated":true,"color":null,"last_changed":1}],
+            "members":[{"id":1,"name":"A","weight":1,"activated":true,"color":null,"user_id":"alice","last_changed":1},{"id":2,"name":"B","weight":1,"activated":true,"color":null,"user_id":null,"last_changed":1}],
             "categories":[{"id":3,"name":null,"order":0}],"payment_modes":[],"reimbursement_category_id":-11,
             "bills":[{"id":9,"what":"w","amount":1.5,"timestamp":7,"payer_id":1,"ower_ids":[1],"category_id":0,"payment_mode_id":0,"deleted":false,"has_attachment":false,"last_changed":1}],
             "bill_ids":[9]}""",
         )
         assertEquals(Project("p", "P", false, "", true, 2), a.project)
         assertEquals(listOf(Label(3, "")), a.categories)
+        assertEquals(listOf("alice", null), a.members.map { it.userId })
         assertEquals(bill(9, "w").copy(amount = 1.5, timestamp = 7), a.bills[0])
         assertEquals(a.bills[0], parseBill(billJson(a.bills[0])))
     }
