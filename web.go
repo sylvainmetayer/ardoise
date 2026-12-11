@@ -890,7 +890,7 @@ type billForm struct {
 	Focus                              string // premier champ en erreur : il reçoit autofocus
 	Idem                               string // identifiant de saisie (champ caché) : rejoué, il ne crée pas la dépense deux fois
 	Posted                             bool   // formulaire rendu de nouveau après un envoi refusé : l'identifiant envoyé est gardé
-	Hints                              string // création : JSON libellé → catégorie de la dernière dépense de ce libellé
+	Hints                              string // création : JSON de paires [libellé, catégorie], la plus récente d'abord
 	Piece                              *Attachment
 	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
 }

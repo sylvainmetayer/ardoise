@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"unicode/utf8"
 )
 
 const schema2 = `
@@ -427,15 +428,27 @@ func (s *Store) RepeatBill(old, next *Bill, owers []int64) error {
 }
 
 // Hints : pour les 300 libellés les plus récents du projet qui ont une catégorie, celle de leur dernière dépense,
-// en JSON {"libellé en minuscules": catégorie}. Vide s'il n'y a rien. Les remboursements et les libellés longs n'y sont pas.
+// en JSON [["libellé en minuscules", catégorie], …] du plus récent au plus ancien. Vide s'il n'y a rien. Les remboursements et les libellés longs n'y sont pas.
 func (s *Store) Hints(projectID string) (string, error) {
-	rows, err := s.db.Query(`SELECT what, category_id FROM bills WHERE project_id=? AND deleted=0 AND category_id>0 AND length(what)<=60
+	// Lus avant les dépenses : la base n'a qu'une connexion, deux lectures imbriquées se bloqueraient.
+	// Une dépense découpée par personne s'appelle « Resto (Alice) » : elle compte pour « Resto ».
+	var names []string
+	ms, err := s.Members(projectID, 0)
+	if err != nil {
+		return "", err
+	}
+	for _, m := range ms {
+		names = append(names, " ("+strings.ToLower(m.Name)+")")
+	}
+	rows, err := s.db.Query(`SELECT what, category_id FROM bills WHERE project_id=? AND deleted=0 AND category_id>0 AND length(what)<=200
 		ORDER BY timestamp DESC, id DESC LIMIT 3000`, projectID)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
-	out := map[string]int64{}
+	// Paires [libellé, catégorie], de la plus récente à la plus ancienne : la page compare sans accents
+	// et garde la première, donc l'ordre compte.
+	out, seen := [][2]any{}, map[string]bool{}
 	for rows.Next() && len(out) < 300 {
 		var what string
 		var cat int64
@@ -443,8 +456,16 @@ func (s *Store) Hints(projectID string) (string, error) {
 			return "", err
 		}
 		key := strings.ToLower(strings.TrimSpace(what))
-		if _, seen := out[key]; !seen && key != "" {
-			out[key] = cat
+		for _, n := range names {
+			if strings.HasSuffix(key, n) {
+				key = strings.TrimSpace(strings.TrimSuffix(key, n))
+				break
+			}
+		}
+		// 60 caractères au plus, comptés sans le nom de la personne.
+		if !seen[key] && key != "" && utf8.RuneCountInString(key) <= 60 {
+			seen[key] = true
+			out = append(out, [2]any{key, cat})
 		}
 	}
 	if err := rows.Err(); err != nil || len(out) == 0 {

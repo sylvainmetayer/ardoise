@@ -466,13 +466,17 @@ func TestBillFormHints(t *testing.T) {
 	mk("Pain", 3, 100, ms[0].ID, ms[1].ID)
 	mk(" pain ", 7, 200, ms[1].ID) // la plus récente l'emporte, sans casse ni espaces
 	mk("Virement", categoryReimburse, 300, ms[1].ID)
+	mk("Resto ("+ms[0].Name+")", 4, 50, ms[0].ID)                    // part d'une dépense découpée : compte pour « Resto »
+	mk(strings.Repeat("x", 58)+" ("+ms[0].Name+")", 6, 30, ms[0].ID) // 58 caractères sans le nom : gardé
+	mk(strings.Repeat("y", 61), 6, 20, ms[0].ID)                     // trop long : écarté
+	mk("Resto (midi)", 5, 40, ms[0].ID)                              // parenthèse qui n'est pas un nom : libellé à part
 	h, err := srv.st.Hints("maison")
-	want := `{"pain":7}`
+	want := `[["pain",7],["resto",4],["resto (midi)",5],["` + strings.Repeat("x", 58) + `",6]]`
 	if err != nil || h != want {
 		t.Fatalf("Hints = %s, %v ; attendu %s", h, err, want)
 	}
 	page := alice.do("GET", "/p/maison/ajouter", nil).Body.String()
-	for _, w := range []string{`data-hints="{&#34;pain&#34;:7}"`, `src="/static/suggere.js"`, `id="what-hint"`} {
+	for _, w := range []string{`data-hints="[[&#34;pain&#34;,7],`, `src="/static/suggere.js"`, `id="what-hint"`} {
 		if !strings.Contains(page, w) {
 			t.Errorf("la page de création ne contient pas %s", w)
 		}
