@@ -68,8 +68,13 @@ class Api(private val server: String, private val token: String? = null) : Remot
         call("POST", "${project(pid)}/members", JSONObject().put("name", name).put("weight", weight).toString())
     }
 
-    fun patchMember(pid: String, id: Long, name: String, weight: Double, activated: Boolean) {
-        call("PATCH", "${project(pid)}/members/$id", JSONObject().put("name", name).put("weight", weight).put("activated", activated).toString())
+    /** Seuls les champs non nuls changent. */
+    fun patchMember(pid: String, id: Long, name: String?, weight: Double?, activated: Boolean?) {
+        val o = JSONObject()
+        name?.let { o.put("name", it) }
+        weight?.let { o.put("weight", it) }
+        activated?.let { o.put("activated", it) }
+        call("PATCH", "${project(pid)}/members/$id", o.toString())
     }
 
     private fun link(o: JSONObject) = GuestLink(o.getLong("id"), o.optString("label"), o.getInt("access_level"), o.getString("url"))

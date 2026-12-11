@@ -101,6 +101,12 @@ func TestAPIv1Gestion(t *testing.T) {
 	if code, _, _ := apiDo(t, h, pw, "PUT", "/projects/maison/budgets", `{"budgets":[{"category_id":999999,"amount":1}]}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("plafond d'une catégorie inconnue : %d", code)
 	}
+	if code, _, _ := apiDo(t, h, pw, "PUT", "/projects/maison/budgets", `{}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("plafonds sans liste : %d", code)
+	}
+	if caps, _ := srv.st.Budgets("maison"); len(caps) != 1 {
+		t.Errorf("plafonds après un corps vide : %v", caps)
+	}
 	_, _, raw = apiDo(t, h, pw, "PUT", "/projects/maison/budgets", `{"budgets":[]}`)
 	if json.Unmarshal(raw, &caps); len(caps) != 0 {
 		t.Errorf("plafonds retirés : %s", raw)

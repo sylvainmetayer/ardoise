@@ -283,12 +283,16 @@ func (s *server) apiSetBudgets(w http.ResponseWriter, r *http.Request, c apiCtx)
 		return err
 	}
 	var in struct {
-		Budgets []struct {
+		Budgets *[]struct {
 			CategoryID int64   `json:"category_id"`
 			Amount     float64 `json:"amount"`
 		} `json:"budgets"`
 	}
 	if !readJSON(w, r, &in) {
+		return nil
+	}
+	if in.Budgets == nil { // un corps tronqué ne retire pas tous les plafonds
+		apiError(w, http.StatusUnprocessableEntity, "budgets is required, an empty list removes every cap")
 		return nil
 	}
 	rows, err := s.budgetRows(p.ID)
@@ -302,7 +306,7 @@ func (s *server) apiSetBudgets(w http.ResponseWriter, r *http.Request, c apiCtx)
 		known[row.ID] = true
 	}
 	caps := map[int64]float64{}
-	for _, b := range in.Budgets {
+	for _, b := range *in.Budgets {
 		if !known[b.CategoryID] || math.IsNaN(b.Amount) || b.Amount < 0 || b.Amount > 1e9 {
 			apiError(w, http.StatusUnprocessableEntity, "each budget needs a category_id of the project and an amount of zero or more")
 			return nil

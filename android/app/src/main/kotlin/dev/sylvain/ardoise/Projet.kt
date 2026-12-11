@@ -132,7 +132,14 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
     fun sync() {
         running[0] = scope.launch {
             busy = true
-            val failure = withContext(Dispatchers.IO) { syncTurn.withLock { runCatching { synchronize(pid, base, api) }.exceptionOrNull() } }
+            val failure = withContext(Dispatchers.IO) { syncTurn.withLock {
+                    runCatching {
+                        // Ouvert par une notification avant toute lecture de la liste : la copie ne connaît pas encore le projet.
+                        if (base.load(pid) == null) base.saveProjects(api.projects())
+                        synchronize(pid, base, api)
+                    }.exceptionOrNull()
+                }
+            }
             data = withContext(Dispatchers.IO) { base.load(pid) }
             busy = false
             status = when {
@@ -338,7 +345,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
                 } else if (tab == 2) {
                     StatsTab(d, budgets)
                 } else {
-                    ManageTab(api, d, budgets, onChanged = { sync() }, onSessionLost = onSessionLost)
+                    ManageTab(api, d, budgets, guest = me == null, onChanged = { sync() }, onSessionLost = onSessionLost)
                 }
             }
         }

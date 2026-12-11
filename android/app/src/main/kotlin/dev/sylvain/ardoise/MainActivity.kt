@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,16 +126,21 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
     // On arrive sur le dernier projet ouvert ; « Retour » mène à la liste.
     var open by rememberSaveable { mutableStateOf(session.lastProject) }
     val pid = open
+    // Le bouton « Appli » d'une notification ntfy : dev.sylvain.ardoise:/p/<projet>. Retenu à part : hors
+    // connexion, le retour du navigateur remplace ce lien avant que le projet ne puisse s'ouvrir.
+    var wanted by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(redirect) {
+        if (redirect?.path?.startsWith("/p/") == true) {
+            wanted = redirect.lastPathSegment
+            redirectDone()
+        }
+    }
     if (s != null && t != null) {
         val api = remember(s, t) { Api(s, t) }
-        // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
-        // Le bouton « Appli » d'une notification ntfy : dev.sylvain.ardoise:/p/<projet>.
-        LaunchedEffect(redirect) {
-            if (redirect?.path?.startsWith("/p/") == true) {
-                redirect.lastPathSegment?.let { session.lastProject = it; open = it }
-                redirectDone()
-            }
+        LaunchedEffect(wanted) {
+            wanted?.let { session.lastProject = it; open = it; wanted = null }
         }
+        // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
         val lost = {
             session.clear()
             session.lastProject = null
@@ -142,7 +148,10 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             token = null
         }
         if (pid != null) {
-            ProjectScreen(api, base, pid, session.who, session.guestMember, shared, sharedDone, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
+            // key : une notification peut changer de projet sans repasser par la liste ; l'écran repart de zéro.
+            key(pid) {
+                ProjectScreen(api, base, pid, session.who, session.guestMember, shared, sharedDone, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
+            }
         } else {
             Projects(api, base, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
                 session.clear()
@@ -226,7 +235,8 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
 
     // Retour du navigateur : le code part au serveur, qui l'échange contre un jeton Ardoise.
     LaunchedEffect(redirect) {
-        if (redirect == null) return@LaunchedEffect
+        // Le lien d'une notification n'est pas un retour de connexion : App le retient.
+        if (redirect == null || redirect.path?.startsWith("/p/") == true) return@LaunchedEffect
         redirectDone()
         val pending = session.pending ?: return@LaunchedEffect // déjà traité ou jamais demandé
         // N'importe quelle page peut ouvrir cette adresse : un retour qui ne porte pas notre état est ignoré,
@@ -408,7 +418,10 @@ private fun Projects(api: Api, base: Base, shared: Boolean, onOpen: (String) -> 
                     busy = true
                     scope.launch {
                         // La copie du téléphone apprend le nouveau projet avant que son écran ne s'ouvre.
-                        io { api.createProject(name.trim()).also { base.saveProjects(api.projects()) } }.fold({ onOpen(it.id) }, { e ->
+                        io { api.createProject(name.trim()) }.fold({ p ->
+                            // Projet créé mais liste illisible : recharger la liste plutôt que d'annoncer un échec.
+                            io { base.saveProjects(api.projects()) }.fold({ onOpen(p.id) }, { busy = false; reload++ })
+                        }, { e ->
                             busy = false
                             if (e is ApiException && e.status == 401) onSessionLost() else error = errorText(e)
                         })
