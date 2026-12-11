@@ -8,9 +8,9 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,8 +37,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,15 +71,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // La barre du haut est une ardoise sombre dans les deux modes : icônes d'état claires.
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // À la création seulement : après une rotation, le même retour ne doit pas être rejoué.
         if (savedInstanceState == null) redirect.value = intent?.data
         val session = Session(applicationContext)
         val base = Base.get(applicationContext)
         setContent {
-            val context = LocalContext.current
-            val colors = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            MaterialTheme(colorScheme = colors) {
+            ArdoiseTheme {
                 App(session, base, redirect.value) { redirect.value = null }
             }
         }
@@ -110,21 +107,24 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
     var token by remember { mutableStateOf(session.token) }
     val s = server
     val t = token
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // On arrive sur le dernier projet ouvert ; « Retour » mène à la liste.
+    var open by rememberSaveable { mutableStateOf(session.lastProject) }
     val pid = open
     if (s != null && t != null) {
         val api = remember(s, t) { Api(s, t) }
         // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
         val lost = {
             session.clear()
+            session.lastProject = null
             open = null
             token = null
         }
         if (pid != null) {
-            ProjectScreen(api, base, pid, session.who, session.guestMember, onBack = { open = null }, onSessionLost = lost)
+            ProjectScreen(api, base, pid, session.who, session.guestMember, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
         } else {
-            Projects(api, base, onOpen = { open = it }, onSessionLost = lost) {
-                session.clear() // la copie du téléphone vient d'être effacée par l'écran
+            Projects(api, base, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
+                session.clear()
+                session.lastProject = null // la copie du téléphone vient d'être effacée par l'écran
                 token = null
             }
         }
@@ -227,7 +227,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) }) { padding ->
+    Scaffold(topBar = { BoardBar(stringResource(R.string.app_name)) }) { padding ->
         Column(
             Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -415,9 +415,7 @@ private fun Projects(api: Api, base: Base, onOpen: (String) -> Unit, onSessionLo
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.projects_title)) },
-                actions = {
+            BoardBar(stringResource(R.string.projects_title), actions = {
                     TextButton(onClick = { reload++ }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
                     TextButton(
                         onClick = {
@@ -428,8 +426,7 @@ private fun Projects(api: Api, base: Base, onOpen: (String) -> Unit, onSessionLo
                         },
                         enabled = !busy,
                     ) { Text(stringResource(R.string.logout)) }
-                },
-            )
+            })
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {

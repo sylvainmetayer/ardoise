@@ -24,15 +24,16 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -87,7 +89,7 @@ internal val syncTurn = Mutex()
 /** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember: Long, onBack: () -> Unit, onSessionLost: () -> Unit) {
+fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember: Long, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
     val context = LocalContext.current
     var data by remember { mutableStateOf<ProjectData?>(null) }
     var busy by remember { mutableStateOf(true) }
@@ -105,6 +107,8 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
             status = when {
                 failure == null -> 0
                 failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
+                // Le projet n'existe plus, ou n'est plus partagé avec ce compte : retour à la liste.
+                failure is ApiException && failure.status == 404 && failure.fromApi -> return@launch onGone()
                 failure is ApiException -> R.string.sync_failed
                 else -> R.string.offline_copy
             }
@@ -154,9 +158,9 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
     val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(d?.project?.name.orEmpty()) },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
+            BoardBar(
+                d?.project?.name.orEmpty(),
+                navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
                 actions = { TextButton(onClick = { sync() }, enabled = !busy) { Text(stringResource(R.string.refresh)) } },
             )
         },
@@ -185,9 +189,12 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_bills)) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_balances)) })
+            // Les onglets prolongent le bandeau d'ardoise.
+            OnBoard {
+                PrimaryTabRow(selectedTabIndex = tab, containerColor = Board.background, contentColor = Board.Ink) {
+                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_bills)) })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_balances)) })
+                }
             }
             if (tab == 0) Bills(d, canWrite) { editing = it } else Balances(d)
         }
@@ -224,36 +231,48 @@ private fun Balances(d: ProjectData) {
     val plan = remember(bal) { settlePlan(bal, d.members.map { it.id }) }
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
     val shown = d.members.filter { it.activated || abs(bal[it.id] ?: 0.0) >= 0.005 }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-        items(shown, key = { it.id }) { m ->
-            val v = bal[m.id] ?: 0.0
-            val word = stringResource(if (v >= 0.005) R.string.balance_gets else if (v <= -0.005) R.string.balance_owes else R.string.balance_even)
-            ListItem(
-                headlineContent = { Text(m.name) },
-                supportingContent = { Text(word) },
-                trailingContent = {
-                    Text(
-                        money(abs(v), d.project.currency),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (v <= -0.005) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+    // Le tableau des soldes est l'ardoise elle-même : fond sombre, écriture à la craie, dans les deux modes.
+    OnBoard {
+        Surface(Modifier.fillMaxSize(), color = Board.background, contentColor = Board.Ink) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
+                items(shown, key = { it.id }) { m ->
+                    val v = bal[m.id] ?: 0.0
+                    val gets = v >= 0.005
+                    val owes = v <= -0.005
+                    val word = stringResource(if (gets) R.string.balance_gets else if (owes) R.string.balance_owes else R.string.balance_even)
+                    ListItem(
+                        headlineContent = { Text(m.name, fontFamily = Chalk, style = MaterialTheme.typography.titleLarge) },
+                        supportingContent = { Text(word) },
+                        trailingContent = {
+                            Text(
+                                money(abs(v), d.project.currency),
+                                fontFamily = Chalk,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = if (gets) Board.Gets else if (owes) Board.Owes else Board.Muted,
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
-                },
-            )
-            HorizontalDivider()
-        }
-        item {
-            Text(
-                stringResource(R.string.plan_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(16.dp).semantics { heading() },
-            )
-        }
-        if (plan.isEmpty()) item { Text(stringResource(R.string.plan_empty), Modifier.padding(horizontal = 16.dp)) }
-        items(plan) { t ->
-            Text(
-                stringResource(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?"),
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+                    HorizontalDivider()
+                }
+                item {
+                    Text(
+                        stringResource(R.string.plan_title),
+                        fontFamily = Chalk,
+                        color = Board.Chalk,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(16.dp).semantics { heading() },
+                    )
+                }
+                if (plan.isEmpty()) item { Text(stringResource(R.string.plan_empty), Modifier.padding(horizontal = 16.dp)) }
+                items(plan) { t ->
+                    Text(
+                        stringResource(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?"),
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
         }
     }
 }
@@ -313,9 +332,9 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(if (bill == null) R.string.form_new else R.string.form_edit)) },
-                navigationIcon = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+            BoardBar(
+                stringResource(if (bill == null) R.string.form_new else R.string.form_edit),
+                navigation = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
                 actions = { TextButton(onClick = { save() }) { Text(stringResource(R.string.save)) } },
             )
         },

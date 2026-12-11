@@ -43,6 +43,11 @@ class Session(context: Context) {
 
     fun clear() = prefs.edit().remove("token").apply()
 
+    /** Le dernier projet ouvert : l'appli y revient au lancement. */
+    var lastProject: String?
+        get() = prefs.getString("last_project", null)
+        set(v) = prefs.edit().putString("last_project", v).apply()
+
     /** La personne du lien d'invité de cette session, 0 sinon : le payeur proposé à la saisie. */
     var guestMember: Long
         get() = prefs.getLong("guest_member", 0)
