@@ -33,7 +33,8 @@ android {
     buildTypes {
         debug { publication?.let { signingConfig = it } }
         release {
-            // R8 : code inutile retiré, APK plus petit et plus rapide. L'appli n'a ni réflexion ni sérialisation.
+            // R8 : code inutile retiré, APK plus petit et plus rapide. Les règles des bibliothèques suffisent :
+            // l'appli n'atteint rien par son nom, hors ce que le manifeste déclare.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

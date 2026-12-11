@@ -35,7 +35,8 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ardoise.p12"
           echo "ARDOISE_KEYSTORE=$RUNNER_TEMP/ardoise.p12" >> "$GITHUB_ENV"
           echo "ARDOISE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug lintDebug
+      # La version de publication aussi (R8, lint) : une erreur se voit ici, pas le jour de la release.
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug lintDebug lintRelease assembleRelease
       # L'APK d'essai, à installer à la main : signé par la même clé à chaque run, il remplace le précédent
       # sans désinstaller.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
