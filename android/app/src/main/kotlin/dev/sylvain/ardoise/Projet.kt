@@ -30,6 +30,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
@@ -244,21 +246,74 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, me: String?, guestMember
 @Composable
 private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
+    val categories = remember(d.categories) { d.categories.associate { it.id to it.name } }
+    val modes = remember(d.paymentModes) { d.paymentModes.associate { it.id to it.name } }
+    val reimbursement = stringResource(R.string.bill_reimbursement)
+    // Ce que la recherche lit d'une dépense : quoi, commentaire, montant, payeur, bénéficiaires, catégorie, moyen.
+    val texts = remember(d.bills, names, categories, modes) {
+        d.bills.associate { b ->
+            b.id to fold(
+                listOf(b.what, b.comment, String.format(Locale.ROOT, "%.2f", b.amount), names[b.payerId], categories[b.categoryId], modes[b.paymentModeId])
+                    .plus(b.owerIds.map { names[it] }).plus(if (b.categoryId == d.reimbursementCategory) reimbursement else null)
+                    .filterNotNull().joinToString(" "),
+            )
+        }
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    var detail by rememberSaveable { mutableStateOf<Long?>(null) }
+    val bills = remember(d.bills, texts, query) { d.bills.filter { found(query.trim(), texts[it.id].orEmpty()) } }
+
+    d.bills.firstOrNull { it.id == detail }?.let { b ->
+        val part = remember(d.members, b) { shares(d.members, b) }
+        AlertDialog(
+            onDismissRequest = { detail = null },
+            title = { Text(b.what) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(money(b.amount, d.project.currency), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.bill_line, showDate(dateOf(b.timestamp)), names[b.payerId] ?: "?"))
+                    Text(stringResource(R.string.form_owers), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                    b.owerIds.forEach { Text(stringResource(R.string.detail_field, names[it] ?: "?", money(part[it] ?: 0.0, d.project.currency))) }
+                    Spacer(Modifier.height(12.dp))
+                    if (b.categoryId == d.reimbursementCategory) Text(reimbursement)
+                    categories[b.categoryId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_category), it)) }
+                    modes[b.paymentModeId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_mode), it)) }
+                    if (b.comment.isNotEmpty()) Text(b.comment, Modifier.padding(top = 12.dp))
+                    if (b.id in d.waiting) Text(stringResource(R.string.bill_waiting), Modifier.padding(top = 12.dp))
+                }
+            },
+            confirmButton = {
+                if (canWrite) TextButton(onClick = { detail = null; onOpen(b.id) }) { Text(stringResource(R.string.detail_edit)) }
+            },
+            dismissButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.close)) } },
+        )
+    }
+
     // De la place sous la liste : le bouton « Ajouter » ne cache pas la dernière dépense.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         if (d.bills.isEmpty()) {
             item { Text(stringResource(if (d.synced) R.string.bills_empty else R.string.never_synced), Modifier.padding(16.dp)) }
+        } else {
+            item(key = "search") {
+                OutlinedTextField(
+                    query, { query = it },
+                    label = { Text(stringResource(R.string.search)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (bills.isEmpty()) item { Text(stringResource(R.string.search_none), Modifier.padding(16.dp)) }
         }
-        items(d.bills, key = { it.id }) { b ->
+        items(bills, key = { it.id }) { b ->
             val payer = names[b.payerId] ?: "?"
             val line = stringResource(R.string.bill_line, showDate(dateOf(b.timestamp)), payer) +
-                (if (b.categoryId == d.reimbursementCategory) "\n" + stringResource(R.string.bill_reimbursement) else "") +
+                (if (b.categoryId == d.reimbursementCategory) "\n" + reimbursement else "") +
                 (if (b.id in d.waiting) "\n" + stringResource(R.string.bill_waiting) else "")
             ListItem(
                 headlineContent = { Text(b.what) },
                 supportingContent = { Text(line) },
                 trailingContent = { Text(money(b.amount, d.project.currency), style = MaterialTheme.typography.bodyLarge) },
-                modifier = if (canWrite) Modifier.clickable { onOpen(b.id) } else Modifier,
+                modifier = Modifier.clickable { detail = b.id },
             )
             HorizontalDivider()
         }

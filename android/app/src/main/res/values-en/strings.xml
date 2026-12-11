@@ -49,6 +49,11 @@
     <string name="plan_title">To settle up</string>
     <string name="plan_settle">Paid back</string>
     <string name="settle_title">Record this repayment?</string>
+    <string name="search">Search</string>
+    <string name="search_none">No expense matches.</string>
+    <string name="detail_field">%1$s: %2$s</string>
+    <string name="detail_edit">Edit</string>
+    <string name="close">Close</string>
     <string name="plan_empty">Everyone is settled.</string>
     <string name="plan_line">%1$s owes %2$s to %3$s</string>
     <string name="offline_copy">Offline: this is the last known copy. Your entries will be sent when the network is back.</string>

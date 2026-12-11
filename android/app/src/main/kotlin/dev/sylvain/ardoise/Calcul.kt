@@ -74,3 +74,17 @@ fun settle(bal: Map<Long, Double>, order: List<Long>): List<Transfer> {
 /** Le plan montré : au centime, sans les miettes du calcul. */
 fun settlePlan(bal: Map<Long, Double>, order: List<Long>): List<Transfer> =
     settle(bal, order).map { it.copy(amount = round(it.amount * 100) / 100) }.filter { it.amount >= 0.01 }
+
+/** La part de chaque bénéficiaire d'une dépense, selon les mêmes poids que balances(). */
+fun shares(members: List<Member>, b: Bill): Map<Long, Double> {
+    val weight = members.associate { it.id to if (it.weight > 0) it.weight else 1.0 }
+    val owers = b.owerIds.filter { it in weight }
+    val total = owers.sumOf { weight.getValue(it) }
+    return owers.associateWith { b.amount / total * weight.getValue(it) }
+}
+
+/** Sans accents ni majuscules : « resto » trouve « Restó ». */
+fun fold(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
+
+/** Une recherche trouve une dépense quand chacun de ses mots est dans le texte de la dépense (déjà passé par fold). */
+fun found(query: String, text: String) = fold(query).split(' ').all { it in text }

@@ -50,6 +50,11 @@
     <string name="plan_title">Pour équilibrer</string>
     <string name="plan_settle">Remboursé</string>
     <string name="settle_title">Enregistrer ce remboursement ?</string>
+    <string name="search">Rechercher</string>
+    <string name="search_none">Aucune dépense ne correspond.</string>
+    <string name="detail_field">%1$s : %2$s</string>
+    <string name="detail_edit">Modifier</string>
+    <string name="close">Fermer</string>
     <string name="plan_empty">Tout le monde est à jour.</string>
     <string name="plan_line">%1$s doit %2$s à %3$s</string>
     <string name="offline_copy">Hors ligne : voici la dernière copie connue. Vos saisies partiront au retour du réseau.</string>

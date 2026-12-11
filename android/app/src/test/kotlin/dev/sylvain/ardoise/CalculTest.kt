@@ -1,12 +1,26 @@
 package dev.sylvain.ardoise
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
 /** Les mêmes cas que calc_test.go du serveur : les deux calculs doivent rester d'accord. */
 class CalculTest {
+    @Test fun recherche() {
+        val text = fold("Restó du midi Zoé Courses")
+        assertTrue(found("resto zoe", text))
+        assertTrue(found("", text))
+        assertFalse(found("resto yann", text))
+    }
+
+    @Test fun parts() {
+        val members = listOf(Member(1, "a", 1.0, true), Member(2, "b", 2.0, true), Member(3, "c", 0.0, true))
+        val s = shares(members, Bill(1, "x", "", 12.0, 0, 1, listOf(1, 2, 9), 0, 0))
+        assertEquals(mapOf(1L to 4.0, 2L to 8.0), s)
+    }
+
     private fun m(id: Long, w: Double) = Member(id, "m$id", w, true)
     private fun b(amount: Double, payer: Long, vararg owers: Long) = Bill(0, "x", "", amount, 0, payer, owers.toList(), 0, 0)
 
