@@ -38,6 +38,13 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
 
+    // Dépenses provisoires déjà envoyées : (projet, identifiant provisoire) vers celui du serveur.
+    // En mémoire : un écran de saisie ne survit pas non plus à l'arrêt de l'appli.
+    private val renamed = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, Long>()
+
+    /** Efface toute la copie : déconnexion, autre compte, autre serveur. */
+    fun clear() = tx { db -> listOf("project", "member", "category", "bill", "outbox").forEach { db.delete(it, null, null) } }
+
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
         val db = writableDatabase
         db.beginTransaction()
@@ -117,8 +124,9 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
      * provisoire négatif. Une dépense garde au plus une opération en attente : la dernière saisie la remplace.
      */
     fun saveBill(pid: String, bill: Bill) = tx { db ->
-        val b = if (bill.id != 0L) bill else
-            bill.copy(id = minOf(-1L, db.rows("SELECT MIN(id) FROM bill WHERE pid=?", pid) { it.getLong(0) }[0] - 1))
+        // Provisoire : l'opposé de l'heure, jamais réutilisé. Une dépense ouverte sous son identifiant provisoire
+        // et envoyée entre-temps est retrouvée sous celui du serveur.
+        val b = if (bill.id == 0L) bill.copy(id = -System.currentTimeMillis()) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
         val body = billJson(b).apply { remove("id"); remove("deleted") }.toString()
         db.putBill(pid, b)
         val set = ContentValues().apply { put("body", body) }
@@ -128,7 +136,8 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
     }
 
     /** Met une dépense à la corbeille. Jamais envoyée au serveur, elle disparaît simplement. */
-    fun trashBill(pid: String, id: Long) = tx { db ->
+    fun trashBill(pid: String, old: Long) = tx { db ->
+        val id = renamed[pid to old] ?: old
         db.delete("outbox", "pid=? AND bill_id=?", arrayOf(pid, id.toString()))
         db.delete("bill", "pid=? AND id=?", arrayOf(pid, id.toString()))
         if (id > 0) db.queue(pid, id, Op.DELETE, "")
@@ -143,29 +152,39 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
 
     override fun done(pid: String, op: Op, bill: Bill?) {
         tx { db ->
-            // Une saisie faite pendant l'envoi a changé l'opération : elle reste, pour repartir ensuite.
-            val sent = db.delete("outbox", "seq=? AND body=?", arrayOf(op.seq.toString(), op.body)) == 1
-            if (op.kind == Op.CREATE && bill != null) {
-                // La dépense provisoire devient celle du serveur ; une saisie restée en file la suit, en modification.
-                val local = db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, op.billId.toString()) { parseBill(JSONObject(it.getString(0))) }.firstOrNull()
-                db.delete("bill", "pid=? AND id=?", arrayOf(pid, op.billId.toString()))
-                if (sent || local == null) {
+            // Ce que la file dit maintenant : une saisie faite pendant l'envoi a pu changer l'opération, ou la retirer.
+            val now = db.rows("SELECT body FROM outbox WHERE seq=?", op.seq.toString()) { it.getString(0) }.firstOrNull()
+            if (op.kind != Op.CREATE || bill == null) {
+                if (now == op.body) {
                     db.delete("outbox", "seq=?", arrayOf(op.seq.toString()))
-                    if (local != null || sent) db.putBill(pid, bill)
-                    if (local == null && !sent) db.queue(pid, bill.id, Op.DELETE, "") // supprimée pendant l'envoi
-                } else {
-                    db.putBill(pid, local.copy(id = bill.id))
-                    db.update("outbox", ContentValues().apply { put("bill_id", bill.id); put("kind", Op.PATCH) }, "seq=?", arrayOf(op.seq.toString()))
+                    bill?.let { db.putBill(pid, it) }
                 }
-            } else if (sent && bill != null) {
+                return@tx
+            }
+            // La dépense provisoire devient celle du serveur.
+            db.delete("outbox", "seq=?", arrayOf(op.seq.toString()))
+            db.delete("bill", "pid=? AND id=?", arrayOf(pid, op.billId.toString()))
+            renamed[pid to op.billId] = bill.id
+            if (now == null) { // mise à la corbeille pendant l'envoi
+                db.queue(pid, bill.id, Op.DELETE, "")
+                return@tx
+            }
+            // Le serveur a pu créer une version plus ancienne que la file (saisie pendant l'envoi, ou rejeu d'une
+            // clé dont la réponse s'était perdue) : la saisie du téléphone repart alors en modification.
+            val wanted = parseBill(JSONObject(now).put("id", bill.id))
+            if (wanted == bill.copy(deleted = false)) {
                 db.putBill(pid, bill)
+            } else {
+                db.putBill(pid, wanted)
+                db.queue(pid, bill.id, Op.PATCH, now)
             }
         }
     }
 
     override fun refused(pid: String, op: Op) {
         tx { db ->
-            db.delete("outbox", "seq=?", arrayOf(op.seq.toString()))
+            // Une saisie plus récente a remplacé celle que le serveur refuse : elle garde sa chance.
+            if (db.delete("outbox", "seq=? AND body=?", arrayOf(op.seq.toString(), op.body)) == 0) return@tx
             if (op.kind == Op.CREATE) db.delete("bill", "pid=? AND id=?", arrayOf(pid, op.billId.toString()))
             db.execSQL("UPDATE project SET refused=refused+1 WHERE id=?", arrayOf(pid))
         }
@@ -179,6 +198,8 @@ class Base(context: Context) : SQLiteOpenHelper(context, NAME, null, 1), Local {
 
     override fun applyPull(pid: String, answer: SyncAnswer) {
         tx { db ->
+            // Projet oublié entre-temps (déconnexion pendant la lecture) : ne rien réécrire.
+            if (db.rows("SELECT 1 FROM project WHERE id=?", pid) { 1 }.isEmpty()) return@tx
             db.upsertProject(answer.project)
             db.update("project", ContentValues().apply { put("reimb", answer.reimbursementCategory); put("since", answer.nextSince) }, "id=?", arrayOf(pid))
             db.delete("member", "pid=?", arrayOf(pid))

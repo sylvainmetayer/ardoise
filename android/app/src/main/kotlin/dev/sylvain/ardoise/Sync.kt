@@ -85,7 +85,8 @@ interface Local {
     fun applyPull(pid: String, answer: SyncAnswer)
 }
 
-// Refus définitifs : renvoyer la même demande ne changera rien. Le reste (réseau, 401, 429, 5xx) se réessaie.
+// Refus définitifs : renvoyer la même demande ne changera rien. Le reste (réseau, 401, 429, 5xx) se réessaie,
+// comme un 403 ou un 404 qui ne vient pas d'Ardoise (proxy pendant un déploiement, portail d'un wifi).
 private val refusals = setOf(400, 403, 404, 409, 413, 422)
 
 /**
@@ -107,7 +108,7 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
                 }
             }
         } catch (e: ApiException) {
-            if (e.status !in refusals) throw e
+            if (e.status !in refusals || !e.fromApi) throw e
             local.refused(pid, op)
             refused = true
         }

@@ -80,6 +80,9 @@ fun money(v: Double, currency: String): String {
 fun parseAmount(text: String): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it <= 1e9 }
 
+// Une synchronisation à la fois dans toute l'appli : deux envois de la même file se marcheraient dessus.
+private val turn = Mutex()
+
 /** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +93,6 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, onBack: () -> Unit, onSe
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editing by rememberSaveable { mutableStateOf<Long?>(null) } // 0 : nouvelle dépense
     val scope = rememberCoroutineScope()
-    val turn = remember { Mutex() } // une synchronisation à la fois
 
     fun sync() {
         scope.launch {
@@ -115,7 +117,9 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, onBack: () -> Unit, onSe
     val d = data
     val edited = editing
     if (d != null && edited != null) {
-        val bill = d.bills.firstOrNull { it.id == edited }
+        // Lue à l'ouverture seulement : la synchronisation peut changer l'identifiant d'une dépense provisoire
+        // pendant la saisie, la base la retrouve à l'enregistrement.
+        val bill = remember(edited) { d.bills.firstOrNull { it.id == edited } }
         if (edited == 0L || bill != null) {
             BackHandler { editing = null }
             BillForm(
@@ -123,14 +127,14 @@ fun ProjectScreen(api: Remote, base: Base, pid: String, onBack: () -> Unit, onSe
                 onSave = { b ->
                     editing = null
                     scope.launch {
-                        withContext(Dispatchers.IO) { base.saveBill(pid, b) }
+                        data = withContext(Dispatchers.IO) { base.saveBill(pid, b); base.load(pid) } // visible tout de suite
                         sync()
                     }
                 },
                 onTrash = {
                     editing = null
                     scope.launch {
-                        withContext(Dispatchers.IO) { base.trashBill(pid, edited) }
+                        data = withContext(Dispatchers.IO) { base.trashBill(pid, edited); base.load(pid) }
                         sync()
                     }
                 },

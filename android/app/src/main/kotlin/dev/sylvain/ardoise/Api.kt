@@ -5,7 +5,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-class ApiException(val status: Int, message: String) : Exception(message)
+/** fromApi : la réponse est bien une erreur d'Ardoise ({"error": …}), pas la page d'un proxy ou d'un portail. */
+class ApiException(val status: Int, message: String, val fromApi: Boolean = true) : Exception(message)
 
 data class Oidc(val issuer: String, val clientId: String)
 data class Project(
@@ -119,7 +120,8 @@ class Api(private val server: String, private val token: String? = null) : Remot
             val status = c.responseCode
             val text = (if (status < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                throw ApiException(status, runCatching { JSONObject(text).getString("error") }.getOrDefault("HTTP $status"))
+                val said = runCatching { JSONObject(text).getString("error") }.getOrNull()
+                throw ApiException(status, said ?: "HTTP $status", said != null)
             }
             return text
         } finally {

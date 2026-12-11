@@ -126,6 +126,18 @@ class SyncTest {
         assertEquals("serveur", phone.bills.getValue(7).what)
     }
 
+    @Test fun refusDUnProxyGardeLaFile() {
+        // Un 404 qui ne vient pas d'Ardoise (proxy pendant un déploiement) n'annule pas la saisie.
+        val phone = Phone()
+        phone.create(bill(-1), "cle-de-seize-car-4")
+        val proxy = object : Remote by Server(project) {
+            override fun createBill(pid: String, key: String, body: String): Bill = throw ApiException(404, "HTTP 404", fromApi = false)
+        }
+        assertTrue(runCatching { synchronize("p", phone, proxy) }.exceptionOrNull() is ApiException)
+        assertEquals(1, phone.ops.size)
+        assertEquals(0, phone.refused)
+    }
+
     @Test fun erreurPassagereGardeLaFile() {
         val server = Server(project)
         val phone = Phone()

@@ -124,17 +124,20 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             ProjectScreen(api, base, pid, onBack = { open = null }, onSessionLost = lost)
         } else {
             Projects(api, base, onOpen = { open = it }, onSessionLost = lost) {
-                session.clear()
-                base.saveProjects(emptyList()) // se déconnecter efface la copie du téléphone
+                session.clear() // la copie du téléphone vient d'être effacée par l'écran
                 token = null
             }
         }
     } else {
         // Faux : le coffre du téléphone a refusé d'enregistrer le jeton, la personne reste sur la connexion.
-        Login(session, redirect, redirectDone) { newServer, newToken ->
-            runCatching {
-                if (newServer != session.server) base.saveProjects(emptyList()) // la copie d'un autre serveur ne vaut rien ici
+        Login(session, redirect, redirectDone) { newServer, newToken, me ->
+            io {
+                // La copie et ses saisies en attente ne servent qu'au même compte du même serveur (jeton
+                // révoqué puis reconnexion) ; pour tout autre, et pour un invité, elles sont effacées.
+                val who = if (me.guest) null else me.name
+                if (newServer != session.server || who == null || who != session.who) base.clear()
                 session.save(newServer, newToken)
+                session.who = who
             }.onSuccess {
                 server = newServer
                 token = newToken
@@ -167,7 +170,7 @@ internal fun ErrorLine(error: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, onDone: (String, String) -> Boolean) {
+private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, onDone: suspend (String, String, Me) -> Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Le HTTP en clair : seulement la version d'essai, vers le poste qui lance l'émulateur.
@@ -188,7 +191,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
         error = 0
         scope.launch {
             io { Api(target, candidate).me() }
-                .onSuccess { if (!onDone(target, candidate)) error = R.string.error_storage }
+                .onSuccess { if (!onDone(target, candidate, it)) error = R.string.error_storage }
                 .onFailure { error = errorText(it) }
             busy = false
         }
@@ -214,9 +217,10 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
         scope.launch {
             io {
                 val api = Api(pending.server)
-                if (site) api.exchangeSite(code, pending.verifier) else api.exchangeOidc(code, pending.verifier, Build.MODEL.orEmpty())
+                val got = if (site) api.exchangeSite(code, pending.verifier) else api.exchangeOidc(code, pending.verifier, Build.MODEL.orEmpty())
+                got to Api(pending.server, got).me()
             }
-                .onSuccess { if (!onDone(pending.server, it)) error = R.string.error_storage }
+                .onSuccess { (got, me) -> if (!onDone(pending.server, got, me)) error = R.string.error_storage }
                 .onFailure { error = if (it is ApiException && it.status == 429) R.string.error_too_many else R.string.error_oidc }
             busy = false
         }
@@ -369,6 +373,7 @@ private fun Projects(api: Api, base: Base, onOpen: (String) -> Unit, onSessionLo
         scope.launch {
             // 401 : le jeton était déjà retiré. Autre échec : il reste valable, il faut le dire.
             val e = io { api.revoke() }.exceptionOrNull()
+            io { base.clear() } // se déconnecter efface la copie du téléphone
             if (e == null || (e is ApiException && e.status == 401)) onLogout() else notRevoked = true
         }
     }

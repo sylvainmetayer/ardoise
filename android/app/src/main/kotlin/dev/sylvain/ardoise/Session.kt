@@ -43,6 +43,11 @@ class Session(context: Context) {
 
     fun clear() = prefs.edit().remove("token").apply()
 
+    /** Le compte dont la copie est sur le téléphone ; nul pour un invité. Survit à clear(). */
+    var who: String?
+        get() = prefs.getString("who", null)
+        set(v) = prefs.edit().putString("who", v).apply()
+
     var pending: Pending?
         get() {
             val server = prefs.getString("pending_server", null) ?: return null
