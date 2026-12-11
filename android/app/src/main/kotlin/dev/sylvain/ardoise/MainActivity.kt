@@ -141,7 +141,13 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             wanted = redirect.lastPathSegment
             redirectDone()
         } else if (redirect?.path == "/ajouter") {
-            adding = true
+            // Dans le dernier projet ouvert, même depuis la liste. Hors connexion ou sans projet connu, la
+            // demande est oubliée : elle ne doit pas ouvrir un formulaire plus tard, dans un autre projet.
+            val last = open ?: session.lastProject
+            if (token != null && last != null) {
+                open = last
+                adding = true
+            }
             redirectDone()
         }
     }

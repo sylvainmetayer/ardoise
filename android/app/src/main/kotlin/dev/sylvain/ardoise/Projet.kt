@@ -65,7 +65,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -178,6 +180,15 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     fun removePiece(id: Long) = vm.removePiece(id)
 
     val d = ui.data
+    val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
+    // Le raccourci de l'icône « Ajouter une dépense » : le formulaire s'ouvre dès que le projet est lu.
+    // Avant le formulaire : s'il y en a déjà un d'ouvert, la demande est oubliée, pas rejouée à sa fermeture.
+    LaunchedEffect(add, d != null) {
+        if (add && d != null) {
+            if (canWrite && editing == null) editing = 0
+            addDone()
+        }
+    }
     val edited = editing
     if (d != null && edited != null) {
         // Lue à l'ouverture seulement : la synchronisation peut changer l'identifiant d'une dépense provisoire
@@ -204,14 +215,6 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     }
 
     BackHandler(onBack = onBack)
-    val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
-    // Le raccourci de l'icône « Ajouter une dépense » : le formulaire s'ouvre dès que le projet est lu.
-    LaunchedEffect(add, d != null) {
-        if (add && d != null) {
-            if (canWrite) editing = 0
-            addDone()
-        }
-    }
     val t = settling
     if (d != null && t != null && !canWrite) settling = null // archivé entre-temps
     if (d != null && t != null && canWrite) {
@@ -281,7 +284,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
-                    Bills(d, canWrite, shared != null, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
+                    Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
                     }, onBulk = { vm.saveBills(it) }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
@@ -297,7 +300,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 
 @Composable
 private fun Bills(
-    d: ProjectData, canWrite: Boolean, shared: Boolean,
+    d: ProjectData, canWrite: Boolean, shared: Boolean, busy: Boolean, status: Int,
     onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
@@ -334,8 +337,11 @@ private fun Bills(
     fun leave() { picking = false; picked = emptySet(); bulk = 0 }
     if (picking && !canWrite) leave() // projet archivé entre-temps
     BackHandler(enabled = picking) { leave() }
+    // Ce qui est coché et visible : une dépense disparue, renumérotée par la synchronisation ou cachée par la
+    // recherche ne compte pas, et ne sera pas modifiée.
+    val chosen = remember(bills, picked) { bills.filter { it.id in picked } }
+    if (bulk != 0 && chosen.isEmpty()) bulk = 0
     if (bulk != 0) {
-        val chosen = d.bills.filter { it.id in picked }
         val options = when (bulk) {
             1 -> listOf(0L to stringResource(R.string.bulk_no_category)) + d.categories.filter { it.name.isNotBlank() }.map { it.id to it.name }
             2 -> listOf(0L to stringResource(R.string.bulk_no_mode)) + d.paymentModes.filter { it.name.isNotBlank() }.map { it.id to it.name }
@@ -373,6 +379,9 @@ private fun Bills(
             title = { Text(b.what) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    // Le détail reste devant pendant qu'une pièce se télécharge : l'attente et l'échec se lisent ici.
+                    if (busy) Loading()
+                    if (status != 0) ErrorLine(status)
                     Text(money(b.amount, d.project.currency), style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(R.string.bill_line, showDate(dateOf(b.timestamp)), names[b.payerId] ?: "?"))
                     Text(stringResource(R.string.form_owers), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
@@ -439,11 +448,15 @@ private fun Bills(
     // De la place sous la liste : le bouton « Ajouter » ne cache pas la dernière dépense.
     Column(Modifier.fillMaxSize()) {
     if (picking) {
-        Text(pluralStringResource(R.plurals.bulk_picked, picked.size, picked.size), Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
+        Text(
+            pluralStringResource(R.plurals.bulk_picked, chosen.size, chosen.size),
+            Modifier.padding(start = 16.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.titleSmall,
+        )
         FlowRow(Modifier.padding(horizontal = 4.dp)) {
             TextButton(onClick = { picked = bills.map { it.id }.toSet() }) { Text(stringResource(R.string.bulk_all)) }
             Box {
-                TextButton(onClick = { menu = true }, enabled = picked.isNotEmpty()) { Text(stringResource(R.string.bulk_edit)) }
+                TextButton(onClick = { menu = true }, enabled = chosen.isNotEmpty()) { Text(stringResource(R.string.bulk_edit)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     listOf(R.string.form_category, R.string.form_mode, R.string.form_payer).forEachIndexed { i, label ->
                         DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; bulk = i + 1 })
