@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -210,6 +211,7 @@ internal fun ErrorLine(error: Int) {
 @Composable
 private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redirectDone: () -> Unit, onDone: (String, String) -> Unit) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val ui by vm.uiState.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf(lastServer) }
     var password by remember { mutableStateOf("") } // un secret : jamais dans l'état sauvegardé
@@ -297,6 +299,9 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
                     Text(stringResource(R.string.change_server))
                 }
             }
+            // La page vie privée du site d'Ardoise : les magasins d'applis la demandent dans l'appli aussi.
+            val privacy = stringResource(R.string.privacy_url)
+            TextButton(onClick = { runCatching { uriHandler.openUri(privacy) } }) { Text(stringResource(R.string.privacy_label)) }
         }
     }
 }

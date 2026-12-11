@@ -1,4 +1,4 @@
-Ardoise retient qui a payé quoi dans un groupe, et qui doit combien à qui. Cette appli est le client Android d'un serveur Ardoise, un petit logiciel libre que vous hébergez, vous ou un proche. Elle ne marche pas sans lui, et ne parle à aucun autre service.
+Ardoise retient qui a payé quoi dans un groupe, et qui doit combien à qui. Cette appli est le client Android d'un serveur Ardoise, un petit logiciel libre que vous hébergez, vous ou un proche. Elle ne marche pas sans lui, et ne contacte elle-même que ce serveur.
 
 Ce que fait l'appli :
 
@@ -11,7 +11,7 @@ Ce que fait l'appli :
 * Une notification de votre serveur (par ntfy) peut ouvrir le projet dans l'appli.
 * Français et anglais, thèmes clair et sombre, libellés pour lecteur d'écran.
 
-Connexion : par le site de votre serveur ou son fournisseur d'identité, avec un mot de passe d'application, ou en collant un lien d'invité.
+Connexion : par le site de votre serveur ou son fournisseur d'identité (la page s'ouvre dans le navigateur), avec un mot de passe d'application, ou en collant un lien d'invité.
 
 Vie privée : ni publicité, ni traceur, ni mesure d'audience. L'appli ne se connecte qu'à l'adresse du serveur que vous lui donnez, en HTTPS.
 

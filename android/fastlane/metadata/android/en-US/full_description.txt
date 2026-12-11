@@ -1,4 +1,4 @@
-Ardoise keeps track of who paid what in a group, and of who owes whom. This app is the Android client of an Ardoise server, a small free program you or someone you know hosts. It does not work without one, and it talks to no other service.
+Ardoise keeps track of who paid what in a group, and of who owes whom. This app is the Android client of an Ardoise server, a small free program you or someone you know hosts. It does not work without one, and the app itself contacts that server only.
 
 What the app does:
 
@@ -11,7 +11,7 @@ What the app does:
 * A notification from your server (through ntfy) can open the project in the app.
 * English and French, light and dark themes, screen reader labels.
 
-Signing in: through your server's website or its identity provider, with an app password, or by pasting a guest link.
+Signing in: through your server's website or its identity provider (the page opens in the browser), with an app password, or by pasting a guest link.
 
 Privacy: no advertising, no tracker, no analytics. The app only connects to the server address you give it, over HTTPS.
 

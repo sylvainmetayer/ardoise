@@ -1,1 +1,1 @@
-Première version publique : saisie hors ligne, soldes, statistiques, pièces jointes, liens d’invité. L’écran de connexion garde son état quand le téléphone pivote.
+L’écran de connexion garde son état quand le téléphone pivote ou que l’appli est arrêtée pendant le passage au navigateur.

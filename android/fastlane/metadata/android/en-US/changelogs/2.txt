@@ -1,1 +1,1 @@
-First public version: offline entry, balances, statistics, attachments, guest links. The sign-in screen now keeps its state when the phone is rotated.
+The sign-in screen keeps its state when the phone is rotated or the app is stopped while the browser is open.

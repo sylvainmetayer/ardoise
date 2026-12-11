@@ -40,6 +40,10 @@ jobs:
             new=$(code < app/build.gradle.kts)
             [ "$new" -gt "$old" ] || { echo "::error::versionCode $new n'est pas plus grand que celui de $previous ($old)"; exit 1; }
           fi
+          # F-Droid et Google Play montrent les notes de la version : un fichier par langue, 500 caractères au plus.
+          for f in fastlane/metadata/android/*/changelogs/"$(code < app/build.gradle.kts)".txt; do
+            [ -s "$f" ] && [ "$(wc -m < "$f")" -le 500 ] || { echo "::error::notes de version absentes ou trop longues : $f"; exit 1; }
+          done
           { echo "VERSION=$version"; echo "PREVIOUS=$previous"; } >> "$GITHUB_ENV"
       - name: Clé de signature
         env:
@@ -73,7 +77,7 @@ jobs:
           name: ardoise-${{ env.VERSION }}-play
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
