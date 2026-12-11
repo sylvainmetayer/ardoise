@@ -33,7 +33,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,9 +43,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -120,45 +116,24 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
 /** Les personnes, les liens d'invité et les plafonds du projet, selon ce que le niveau d'accès permet. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ManageTab(api: Api, d: ProjectData, budgets: Map<Long, Double>?, guest: Boolean, onChanged: () -> Unit, onSessionLost: () -> Unit) {
+fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val pid = d.project.id
     val maintainer = d.project.accessLevel >= 3 && !d.project.archived
     val admin = d.project.accessLevel >= 4 && !d.project.archived
-    var error by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
-    var links by remember { mutableStateOf<List<GuestLink>?>(null) }
+    val busy = ui.managing
+    val budgets = ui.budgets
     var person by remember { mutableStateOf<Member?>(null) } // id 0 : une nouvelle personne
     var linking by remember { mutableStateOf(false) }
-
-    fun <T> act(work: () -> T, then: (T) -> Unit = {}) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching(work) }
-            busy = false
-            val e = r.exceptionOrNull()
-            error = when {
-                e == null -> 0
-                e is ApiException && e.status == 401 -> return@launch onSessionLost()
-                e is ApiException && e.status == 409 -> R.string.manage_name_taken
-                e is ApiException && e.status == 422 -> R.string.manage_refused
-                e is ApiException && e.status == 403 -> R.string.manage_forbidden
-                e is ApiException -> R.string.sync_failed
-                else -> R.string.error_network
-            }
-            r.onSuccess(then)
-        }
-    }
 
     fun share(url: String) = context.startActivity(
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null),
     )
-
-    // Hors de act : cette lecture ne doit ni bloquer ni être bloquée par une action.
-    LaunchedEffect(pid, admin) {
-        if (admin) withContext(Dispatchers.IO) { runCatching { api.links(pid) } }.onSuccess { links = it }.onFailure { error = R.string.error_network }
+    // Un lien tout juste créé part aussitôt par le partage d'Android.
+    ui.share?.let { url ->
+        LaunchedEffect(url) {
+            share(url)
+            vm.shareDone()
+        }
     }
     // Hors de la liste, où un champ sorti de l'écran perdrait sa saisie. Vide : pas de plafond.
     val typed = remember(budgets) { mutableStateMapOf<Long, String>().apply { budgets?.forEach { (id, a) -> put(id, plain(a)) } } }
@@ -187,11 +162,9 @@ fun ManageTab(api: Api, d: ProjectData, budgets: Map<Long, Double>?, guest: Bool
                     val w = if (weight == plain(m.weight)) m.weight else weight.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it <= 1000 }
                     val n = name.trim()
                     person = null
-                    if (n.isEmpty() || w == null) return@TextButton run { error = R.string.manage_refused }
-                    act({
-                        if (m.id == 0L) api.addMember(pid, n, w)
-                        else api.patchMember(pid, m.id, n.takeIf { it != m.name }, w.takeIf { it != m.weight }, active.takeIf { it != m.activated })
-                    }) { onChanged() }
+                    if (n.isEmpty() || w == null) return@TextButton vm.refuse()
+                    if (m.id == 0L) vm.addMember(n, w)
+                    else vm.patchMember(m.id, n.takeIf { it != m.name }, w.takeIf { it != m.weight }, active.takeIf { it != m.activated })
                 }, enabled = !busy) { Text(stringResource(R.string.save)) }
             },
             dismissButton = { TextButton(onClick = { person = null }) { Text(stringResource(R.string.cancel)) } },
@@ -221,10 +194,7 @@ fun ManageTab(api: Api, d: ProjectData, budgets: Map<Long, Double>?, guest: Bool
             confirmButton = {
                 TextButton(enabled = who != 0L && !busy, onClick = {
                     linking = false
-                    act({ api.newLink(pid, who, level) }) { l ->
-                        links = links.orEmpty() + l
-                        share(l.url)
-                    }
+                    vm.newLink(who, level)
                 }) { Text(stringResource(R.string.manage_link_create)) }
             },
             dismissButton = { TextButton(onClick = { linking = false }) { Text(stringResource(R.string.cancel)) } },
@@ -233,7 +203,7 @@ fun ManageTab(api: Api, d: ProjectData, budgets: Map<Long, Double>?, guest: Bool
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         if (busy) item { Loading() }
-        if (error != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(error) } }
+        if (ui.manageError != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(ui.manageError) } }
         item { Heading(R.string.manage_people) }
         items(d.members, key = { "m" + it.id }) { m ->
             val parts = plain(m.weight)
@@ -249,14 +219,14 @@ fun ManageTab(api: Api, d: ProjectData, budgets: Map<Long, Double>?, guest: Bool
         }
         if (admin) {
             item { Heading(R.string.manage_links) }
-            items(links.orEmpty(), key = { "l" + it.id }) { l ->
+            items(ui.links.orEmpty(), key = { "l" + it.id }) { l ->
                 Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(l.label)
                         Text(stringResource(if (l.level >= 2) R.string.manage_link_write else R.string.manage_link_read), style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { share(l.url) }) { Text(stringResource(R.string.manage_link_share)) }
-                    TextButton(enabled = !busy, onClick = { act({ api.deleteLink(pid, l.id) }) { links = links.orEmpty().filter { it.id != l.id } } }) {
+                    TextButton(enabled = !busy, onClick = { vm.deleteLink(l.id) }) {
                         Text(stringResource(R.string.manage_link_remove), color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -277,8 +247,8 @@ fun ManageTab(api: Api, d: ProjectData, budgets: Map<Long, Double>?, guest: Bool
                         }
                         Button(onClick = {
                             val caps = typed.filterValues { it.isNotBlank() }.mapValues { it.value.trim().replace(',', '.').toDoubleOrNull() }
-                            if (caps.values.any { it == null || it < 0 }) return@Button run { error = R.string.manage_refused }
-                            act({ api.setBudgets(pid, caps.mapValues { it.value!! }) }) { onChanged() }
+                            if (caps.values.any { it == null || it < 0 }) return@Button vm.refuse()
+                            vm.setBudgets(caps.mapValues { it.value!! })
                         }, enabled = !busy) { Text(stringResource(R.string.manage_budgets_save)) }
                     }
                 }
@@ -290,7 +260,7 @@ fun ManageTab(api: Api, d: ProjectData, budgets: Map<Long, Double>?, guest: Bool
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.manage_site_help), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.webProject(pid)))) }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vm.site))) }
                 }) { Text(stringResource(R.string.manage_site)) }
             }
         }

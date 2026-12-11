@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -99,10 +100,7 @@ fun money(v: Double, currency: String): String {
 fun parseAmount(text: String): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it <= 1e9 }
 
-// Une synchronisation à la fois dans toute l'appli : deux envois de la même file se marcheraient dessus.
-internal val syncTurn = Mutex()
 
-private class Unreadable : Exception()
 
 /** Les répétitions du serveur, dans l'ordre du site. */
 private val NO_REPEAT = setOf("n", "")
@@ -112,116 +110,63 @@ private val REPEATS = linkedMapOf(
 )
 
 private const val PIECES = "dev.sylvain.ardoise.pieces" // l'autorité du FileProvider du manifeste
-private const val PIECE_MAX = 10 shl 20 // la limite du serveur
-private val PIECE_TYPES = arrayOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf")
 
 /** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: Long, shared: Uri?, sharedDone: () -> Unit, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
+fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: Uri?, sharedDone: () -> Unit, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
     val context = LocalContext.current
-    var data by remember { mutableStateOf<ProjectData?>(null) }
-    var busy by remember { mutableStateOf(true) }
-    var status by remember { mutableIntStateOf(0) }
+    val ui by vm.uiState.collectAsStateWithLifecycle()
+    val busy = ui.busy
+    val status = ui.status
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editing by rememberSaveable { mutableStateOf<Long?>(null) } // 0 : nouvelle dépense
-    val scope = rememberCoroutineScope()
+    var settling by remember { mutableStateOf<Transfer?>(null) }
 
-    val running = remember { arrayOfNulls<Job>(1) }
-
-    fun sync() {
-        running[0] = scope.launch {
-            busy = true
-            val failure = withContext(Dispatchers.IO) { syncTurn.withLock {
-                    runCatching {
-                        // Ouvert par une notification avant toute lecture de la liste : la copie ne connaît pas encore le projet.
-                        if (base.load(pid) == null) base.saveProjects(api.projects())
-                        synchronize(pid, base, api)
-                    }.exceptionOrNull()
-                }
-            }
-            data = withContext(Dispatchers.IO) { base.load(pid) }
-            busy = false
-            status = when {
-                failure == null -> 0
-                failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
-                // Le projet n'existe plus, ou n'est plus partagé avec ce compte : retour à la liste.
-                // Sauf si des saisies viennent d'y être refusées : la personne doit d'abord le lire.
-                failure is ApiException && failure.status == 404 && failure.fromApi && (data?.refused ?: 0) == 0 -> return@launch onGone()
-                failure is ApiException -> R.string.sync_failed
-                else -> R.string.offline_copy
-            }
-        }
-    }
-
-    LaunchedEffect(pid) { data = withContext(Dispatchers.IO) { base.load(pid) } }
     // À l'ouverture, et à chaque retour dans l'appli.
-    LifecycleResumeEffect(pid) {
-        if (running[0]?.isActive != true) sync()
+    LifecycleResumeEffect(vm) {
+        vm.refresh()
         onPauseOrDispose {}
     }
-    var settling by remember { mutableStateOf<Transfer?>(null) }
-    // Les plafonds ne sont pas dans la copie du téléphone : lus quand un onglet qui les montre s'ouvre, et
-    // après chaque synchronisation. Hors ligne, les totaux s'affichent sans eux.
-    var budgets by remember { mutableStateOf<Map<Long, Double>?>(null) }
-    LaunchedEffect(pid, tab >= 2, busy) {
-        if (tab >= 2 && !busy) withContext(Dispatchers.IO) { runCatching { api.budgets(pid) }.getOrNull() }?.let { budgets = it }
+    LaunchedEffect(ui.sessionLost, ui.gone) {
+        if (ui.sessionLost) onSessionLost()
+        else if (ui.gone) {
+            vm.goneSeen()
+            onGone()
+        }
     }
-
-    // Les pièces jointes passent par le réseau, sans file d'attente : hors ligne, l'erreur s'affiche.
-    val piecing = remember { arrayOfNulls<Job>(1) }
-
-    fun piece(work: () -> Unit, then: () -> Unit = {}) {
-        if (piecing[0]?.isActive == true) return // une pièce à la fois : elles partagent le dossier du cache
-        piecing[0] = scope.launch {
-            busy = true
-            val failure = withContext(Dispatchers.IO) { runCatching(work).exceptionOrNull() }
-            busy = false
-            status = when {
-                failure == null -> 0
-                failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
-                failure is ApiException && failure.status == 413 -> R.string.piece_too_big
-                failure is ApiException && failure.status == 415 -> R.string.piece_type
-                failure is ApiException && failure.status == 403 -> R.string.piece_forbidden
-                failure is ActivityNotFoundException -> R.string.piece_no_viewer
-                failure is Unreadable -> R.string.piece_unreadable
-                failure is ApiException -> R.string.sync_failed
-                else -> R.string.error_network
-            }
-            if (failure == null) then()
+    LaunchedEffect(ui.sharedUsed) {
+        if (ui.sharedUsed) {
+            sharedDone()
+            vm.sharedCleared()
+        }
+    }
+    ui.piece?.let { p ->
+        LaunchedEffect(p) {
+            val shown = runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(context, PIECES, p.file), p.type)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
+            vm.pieceShown(shown)
         }
     }
 
-    fun viewPiece(id: Long) = piece({
-        val dir = File(context.cacheDir, "pieces").apply { deleteRecursively(); mkdirs() }
-        val raw = File(dir, "piece")
-        val type = api.attachment(pid, id, raw)
-        // Autre chose qu'une pièce (la page d'un portail Wi-Fi…) ne s'ouvre pas.
-        if (type !in PIECE_TYPES) throw Unreadable().also { raw.delete() }
-        val ext = mapOf("application/pdf" to "pdf", "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/heic" to "heic", "image/heif" to "heif")[type] ?: "bin"
-        val file = File(dir, "piece.$ext").also { raw.renameTo(it) }
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(context, PIECES, file), type)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    })
+    fun viewPiece(id: Long) = vm.viewPiece(id, File(context.cacheDir, "pieces"))
 
     // uri nul : le fichier partagé par une autre appli.
-    fun attachPiece(id: Long, uri: Uri?) = piece({
-        // Un fichier que le téléphone ne laisse pas lire n'est pas une panne de réseau.
-        val bytes = runCatching { context.contentResolver.openInputStream(uri ?: shared!!)!!.use { it.readNBytes(PIECE_MAX + 1) } }
-            .getOrElse { throw Unreadable() }
-        if (bytes.size > PIECE_MAX) throw ApiException(413, "trop gros", false)
-        api.putAttachment(pid, id, bytes)
-        File(context.cacheDir, "pieces/photo.jpg").delete()
-    }) {
-        if (uri == null) sharedDone()
-        sync()
+    fun attachPiece(id: Long, uri: Uri?) {
+        val from = uri ?: shared ?: return
+        vm.attachPiece(id, uri == null) {
+            context.contentResolver.openInputStream(from)!!.use { it.readNBytes(PIECE_MAX + 1) }
+                .also { File(context.cacheDir, "pieces/photo.jpg").delete() } // la photo tout juste prise est lue
+        }
     }
 
-    fun removePiece(id: Long) = piece({ api.deleteAttachment(pid, id) }) { sync() }
+    fun removePiece(id: Long) = vm.removePiece(id)
 
-    val d = data
+    val d = ui.data
     val edited = editing
     if (d != null && edited != null) {
         // Lue à l'ouverture seulement : la synchronisation peut changer l'identifiant d'une dépense provisoire
@@ -235,19 +180,11 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
                 d, bill, self,
                 onSave = { b ->
                     editing = null
-                    scope.launch {
-                        data = withContext(Dispatchers.IO) { base.saveBill(pid, b); base.load(pid) } // visible tout de suite
-                        Envoi.schedule(context) // partira même si l'appli est fermée avant la fin de l'envoi
-                        sync()
-                    }
+                    vm.saveBill(b)
                 },
                 onTrash = {
                     editing = null
-                    scope.launch {
-                        data = withContext(Dispatchers.IO) { base.trashBill(pid, edited); base.load(pid) }
-                        Envoi.schedule(context)
-                        sync()
-                    }
+                    vm.trashBill(edited)
                 },
                 onCancel = { editing = null },
             )
@@ -272,11 +209,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
                     settling = null
                     // Comme le site : une dépense « de → à » payée par qui rembourse, pour qui reçoit seul.
                     val b = Bill(0, "$from → $to", "", round(t.amount * 100) / 100, System.currentTimeMillis() / 1000, t.from, listOf(t.to), d.reimbursementCategory.takeIf { it != 0L } ?: -11, 0)
-                    scope.launch {
-                        data = withContext(Dispatchers.IO) { base.saveBill(pid, b); base.load(pid) }
-                        Envoi.schedule(context)
-                        sync()
-                    }
+                    vm.saveBill(b)
                 }) { Text(stringResource(R.string.save)) }
             },
             dismissButton = { TextButton(onClick = { settling = null }) { Text(stringResource(R.string.cancel)) } },
@@ -287,7 +220,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
             BoardBar(
                 d?.project?.name.orEmpty(),
                 navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
-                actions = { TextButton(onClick = { sync() }, enabled = !busy) { Text(stringResource(R.string.refresh)) } },
+                actions = { TextButton(onClick = { vm.refresh() }, enabled = !busy) { Text(stringResource(R.string.refresh)) } },
             )
         },
         floatingActionButton = {
@@ -310,10 +243,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
             if (d.refused > 0) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(pluralStringResource(R.plurals.refused, d.refused, d.refused), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = {
-                        scope.launch {
-                            data = withContext(Dispatchers.IO) { base.clearRefused(pid); base.load(pid) }
-                        }
+                    TextButton(onClick = { vm.clearRefused()
                     }) { Text(stringResource(R.string.ok)) }
                 }
             }
@@ -331,21 +261,16 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
                 )
             }
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
-            PullToRefreshBox(isRefreshing = false, onRefresh = { if (running[0]?.isActive != true) sync() }, modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
-                    Bills(d, canWrite, shared != null, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b ->
-                        scope.launch {
-                            data = withContext(Dispatchers.IO) { base.restoreBill(pid, b); base.load(pid) }
-                            Envoi.schedule(context)
-                            sync()
-                        }
+                    Bills(d, canWrite, shared != null, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
                     }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
-                    StatsTab(d, budgets)
+                    StatsTab(d, ui.budgets)
                 } else {
-                    ManageTab(api, d, budgets, guest = me == null, onChanged = { sync() }, onSessionLost = onSessionLost)
+                    ManageTab(vm, d, ui, guest = me == null)
                 }
             }
         }

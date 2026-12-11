@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -59,6 +60,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,16 +111,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Le message à montrer pour une erreur d'appel au serveur. */
-private fun errorText(e: Throwable): Int = when {
-    e is ApiException && e.status == 401 -> R.string.error_token
-    e is ApiException && e.status == 429 -> R.string.error_too_many
-    e is ApiException || e is JSONException -> R.string.error_not_ardoise
-    e is IOException -> R.string.error_network
-    else -> R.string.error_network
-}
-
 private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching(block) }
+
+/** Le ViewModel d'un écran, gardé par l'activité : il survit à une rotation. */
+@Composable
+private inline fun <reified T : ViewModel> model(key: String, crossinline make: () -> T): T {
+    val owner = LocalActivity.current as ComponentActivity
+    return remember(key) {
+        ViewModelProvider(
+            owner.viewModelStore,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <V : ViewModel> create(modelClass: Class<V>): V = make() as V
+            },
+        )[key, T::class.java]
+    }
+}
 
 @Composable
 private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -> Unit, shared: Uri?, sharedDone: () -> Unit) {
@@ -136,12 +147,15 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
         }
     }
     if (s != null && t != null) {
-        val api = remember(s, t) { Api(s, t) }
+        val activity = LocalActivity.current as ComponentActivity
+        val app = LocalContext.current.applicationContext
+        val depot = remember(s, t) { DefaultDepot(base, Api(s, t)) { Envoi.schedule(app) } }
         LaunchedEffect(wanted) {
             wanted?.let { session.lastProject = it; open = it; wanted = null }
         }
         // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
         val lost = {
+            activity.viewModelStore.clear() // l'état des écrans d'un compte ne sert pas au suivant
             session.clear()
             session.lastProject = null
             open = null
@@ -150,10 +164,11 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
         if (pid != null) {
             // key : une notification peut changer de projet sans repasser par la liste ; l'écran repart de zéro.
             key(pid) {
-                ProjectScreen(api, base, pid, session.who, session.guestMember, shared, sharedDone, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
+                ProjectScreen(model("projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, onBack = { open = null }, onGone = { session.lastProject = null; open = null }, onSessionLost = lost)
             }
         } else {
-            Projects(api, base, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
+            Projects(model("projets") { ProjectsViewModel(depot) }, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
+                activity.viewModelStore.clear()
                 session.clear()
                 session.lastProject = null // la copie du téléphone vient d'être effacée par l'écran
                 token = null
@@ -395,19 +410,31 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Projects(api: Api, base: Base, shared: Boolean, onOpen: (String) -> Unit, onSessionLost: () -> Unit, onLogout: () -> Unit) {
-    var projects by remember { mutableStateOf<List<Project>?>(null) }
-    var me by remember { mutableStateOf<Me?>(null) }
-    var error by remember { mutableIntStateOf(0) }
-    var reload by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(true) }
-    val scope = rememberCoroutineScope()
-    var notRevoked by remember { mutableStateOf(false) }
-    var losing by remember { mutableIntStateOf(0) } // saisies pas encore envoyées qu'une déconnexion effacerait
-    var creating by remember { mutableStateOf(false) }
+private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) -> Unit, onSessionLost: () -> Unit, onLogout: () -> Unit) {
+    val ui by vm.uiState.collectAsStateWithLifecycle()
+    val projects = ui.projects
+    val me = ui.me
+    val error = ui.error
+    val busy = ui.busy
+    var creating by rememberSaveable { mutableStateOf(false) }
+
+    // À l'ouverture, au retour d'un projet et au retour dans l'appli.
+    LifecycleResumeEffect(vm) {
+        vm.reload()
+        onPauseOrDispose {}
+    }
+    val created = ui.created
+    LaunchedEffect(ui.sessionLost, ui.loggedOut, created) {
+        if (ui.sessionLost) onSessionLost()
+        else if (ui.loggedOut) onLogout()
+        else if (created != null) {
+            vm.createdOpened()
+            onOpen(created)
+        }
+    }
 
     if (creating) {
-        var name by remember { mutableStateOf("") }
+        var name by rememberSaveable { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { creating = false },
             title = { Text(stringResource(R.string.project_new)) },
@@ -415,43 +442,23 @@ private fun Projects(api: Api, base: Base, shared: Boolean, onOpen: (String) -> 
             confirmButton = {
                 TextButton(enabled = name.isNotBlank() && !busy, onClick = {
                     creating = false
-                    busy = true
-                    scope.launch {
-                        // La copie du téléphone apprend le nouveau projet avant que son écran ne s'ouvre.
-                        io { api.createProject(name.trim()) }.fold({ p ->
-                            // Projet créé mais liste illisible : recharger la liste plutôt que d'annoncer un échec.
-                            io { base.saveProjects(api.projects()) }.fold({ onOpen(p.id) }, { busy = false; reload++ })
-                        }, { e ->
-                            busy = false
-                            if (e is ApiException && e.status == 401) onSessionLost() else error = errorText(e)
-                        })
-                    }
+                    vm.create(name.trim())
                 }) { Text(stringResource(R.string.project_create)) }
             },
             dismissButton = { TextButton(onClick = { creating = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
-    fun logout() {
-        busy = true
-        scope.launch {
-            // 401 : le jeton était déjà retiré. Autre échec : il reste valable, il faut le dire.
-            val e = io { api.revoke() }.exceptionOrNull()
-            io { base.clear() } // se déconnecter efface la copie du téléphone
-            if (e == null || (e is ApiException && e.status == 401)) onLogout() else notRevoked = true
-        }
-    }
-
-    if (losing > 0) {
+    if (ui.losing > 0) {
         AlertDialog(
-            onDismissRequest = { losing = 0 },
-            confirmButton = { TextButton(onClick = { losing = 0; logout() }) { Text(stringResource(R.string.logout)) } },
-            dismissButton = { TextButton(onClick = { losing = 0 }) { Text(stringResource(R.string.cancel)) } },
-            text = { Text(pluralStringResource(R.plurals.logout_loses, losing, losing)) },
+            onDismissRequest = { vm.keepSession() },
+            confirmButton = { TextButton(onClick = { vm.logout() }) { Text(stringResource(R.string.logout)) } },
+            dismissButton = { TextButton(onClick = { vm.keepSession() }) { Text(stringResource(R.string.cancel)) } },
+            text = { Text(pluralStringResource(R.plurals.logout_loses, ui.losing, ui.losing)) },
         )
     }
 
-    if (notRevoked) {
+    if (ui.notRevoked) {
         AlertDialog(
             onDismissRequest = onLogout,
             confirmButton = { TextButton(onClick = onLogout) { Text(stringResource(R.string.ok)) } },
@@ -460,33 +467,12 @@ private fun Projects(api: Api, base: Base, shared: Boolean, onOpen: (String) -> 
         )
     }
 
-    LaunchedEffect(reload) {
-        busy = true
-        io { base.projects() }.onSuccess { if (projects == null && it.isNotEmpty()) projects = it } // la copie d'abord
-        io { api.me() to api.projects().also(base::saveProjects) }
-            .onSuccess { (who, _) ->
-                me = who
-                error = 0
-            }
-            .onFailure {
-                if (it is ApiException && it.status == 401) return@LaunchedEffect onSessionLost()
-                error = if (it is IOException && projects != null) R.string.offline_copy else errorText(it)
-            }
-        io { base.projects() }.onSuccess { if (error == 0 || it.isNotEmpty()) projects = it }
-        busy = false
-    }
-
     Scaffold(
         topBar = {
             BoardBar(stringResource(R.string.projects_title), actions = {
-                    TextButton(onClick = { reload++ }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
+                    TextButton(onClick = { vm.reload() }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
                     TextButton(
-                        onClick = {
-                            scope.launch {
-                                val n = io { base.waitingCount() }.getOrDefault(0)
-                                if (n > 0) losing = n else logout()
-                            }
-                        },
+                        onClick = { vm.askLogout() },
                         enabled = !busy,
                     ) { Text(stringResource(R.string.logout)) }
             })

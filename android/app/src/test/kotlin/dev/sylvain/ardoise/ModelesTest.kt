@@ -1,0 +1,171 @@
+package dev.sylvain.ardoise
+
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Un faux dépôt : une copie du téléphone en mémoire, un serveur qui tombe en panne à la demande. */
+private class FakeDepot : Depot {
+    var failure: Exception? = null // ce que le serveur répond à tout appel
+    var me = Me(false, "alice")
+    val server = mutableListOf(Project("p", "P", false, accessLevel = 4))
+    var local = listOf<Project>()
+    val bills = mutableListOf<Bill>()
+    var waiting = 0
+    var synced = 0
+    val calls = mutableListOf<String>()
+    val guests = mutableListOf<GuestLink>()
+
+    private fun net() = failure?.let { throw it }
+    private fun data(pid: String) = local.firstOrNull { it.id == pid }?.let {
+        ProjectData(it, listOf(Member(1, "alice", 1.0, true)), emptyList(), emptyList(), 0, bills.toList(), emptyList(), emptySet(), 0, synced > 0)
+    }
+
+    override fun webProject(pid: String) = "https://ardoise.example/p/$pid"
+    override suspend fun localProjects() = local
+    override suspend fun refreshProjects(): Me { net(); local = server.toList(); return me }
+    override suspend fun createProject(name: String): Project { net(); return Project(name.lowercase(), name, false).also { server += it; local = server.toList() } }
+    override suspend fun waitingCount() = waiting
+    override suspend fun logout() { local = emptyList(); net() }
+    override suspend fun load(pid: String) = data(pid)
+    override suspend fun synchronize(pid: String) { net(); local = server.toList(); synced++; waiting = 0 }
+    override suspend fun saveBill(pid: String, bill: Bill) { bills += bill; waiting++ }
+    override suspend fun trashBill(pid: String, id: Long) { bills.removeAll { it.id == id } }
+    override suspend fun restoreBill(pid: String, bill: Bill) { bills += bill }
+    override suspend fun clearRefused(pid: String) {}
+    override suspend fun attachment(pid: String, id: Long, dir: File): Piece { net(); return Piece(File(dir, "piece.pdf"), "application/pdf") }
+    override suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray) { net(); calls += "put ${read().size}" }
+    override suspend fun deleteAttachment(pid: String, id: Long) { net() }
+    override suspend fun budgets(pid: String): Map<Long, Double> { net(); return mapOf(5L to 100.0) }
+    override suspend fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double> { net(); return budgets }
+    override suspend fun addMember(pid: String, name: String, weight: Double) { net(); calls += "add $name" }
+    override suspend fun patchMember(pid: String, id: Long, name: String?, weight: Double?, activated: Boolean?) { net() }
+    override suspend fun links(pid: String): List<GuestLink> { net(); return guests.toList() }
+    override suspend fun newLink(pid: String, memberId: Long, level: Int): GuestLink { net(); return GuestLink(7, "Zoé", level, "https://ardoise.example/i/jeton").also { guests += it } }
+    override suspend fun deleteLink(pid: String, id: Long) { net(); guests.removeAll { it.id == id } }
+}
+
+// Le faux dépôt ne suspend jamais : avec ce répartiteur, chaque appel est fini quand il rend la main.
+@OptIn(ExperimentalCoroutinesApi::class)
+class ModelesTest {
+    @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun reset() = Dispatchers.resetMain()
+
+    private fun bill(id: Long) = Bill(id, "x", "", 10.0, 1_800_000_000, 1, listOf(1), 0, 0)
+
+    @Test fun listeDesProjets() {
+        val depot = FakeDepot()
+        val vm = ProjectsViewModel(depot)
+        assertTrue(vm.uiState.value.busy)
+        vm.reload()
+        vm.uiState.value.let {
+            assertEquals(listOf("p"), it.projects?.map { p -> p.id })
+            assertEquals("alice", it.me?.name)
+            assertFalse(it.busy)
+            assertEquals(0, it.error)
+        }
+        // Hors ligne : la copie reste affichée, avec un mot pour le dire.
+        depot.failure = IOException()
+        vm.reload()
+        assertEquals(R.string.offline_copy, vm.uiState.value.error)
+        assertEquals(1, vm.uiState.value.projects?.size)
+        // Jeton retiré sur le serveur.
+        depot.failure = ApiException(401, "non")
+        vm.reload()
+        assertTrue(vm.uiState.value.sessionLost)
+    }
+
+    @Test fun creationEtDeconnexion() {
+        val depot = FakeDepot()
+        val vm = ProjectsViewModel(depot)
+        vm.reload()
+        vm.create("Labo")
+        assertEquals("labo", vm.uiState.value.created)
+        vm.createdOpened()
+        assertNull(vm.uiState.value.created)
+        assertEquals(2, vm.uiState.value.projects?.size)
+        // Des saisies attendent : la déconnexion demande d'abord.
+        depot.waiting = 2
+        vm.askLogout()
+        assertEquals(2, vm.uiState.value.losing)
+        assertFalse(vm.uiState.value.loggedOut)
+        // Le serveur ne répond pas : déconnecté ici, mais il faut le dire.
+        depot.failure = IOException()
+        vm.logout()
+        assertTrue(vm.uiState.value.notRevoked)
+        assertTrue(depot.local.isEmpty())
+    }
+
+    @Test fun projet() {
+        val depot = FakeDepot()
+        val vm = ProjectViewModel(depot, "p")
+        assertNull(vm.uiState.value.data) // inconnu du téléphone avant la première synchronisation
+        vm.refresh()
+        vm.uiState.value.let {
+            assertEquals("P", it.data?.project?.name)
+            assertEquals(mapOf(5L to 100.0), it.budgets)
+            assertEquals(emptyList<GuestLink>(), it.links)
+            assertFalse(it.busy)
+        }
+        // Une saisie se voit tout de suite et part au serveur.
+        vm.saveBill(bill(-1))
+        assertEquals(1, vm.uiState.value.data?.bills?.size)
+        assertEquals(2, depot.synced)
+        // Hors ligne : la saisie reste visible, la copie est annoncée comme telle.
+        depot.failure = IOException()
+        vm.saveBill(bill(-2))
+        assertEquals(2, vm.uiState.value.data?.bills?.size)
+        assertEquals(R.string.offline_copy, vm.uiState.value.status)
+        // Le projet n'est plus partagé avec ce compte.
+        depot.failure = ApiException(404, "plus là")
+        vm.refresh()
+        assertTrue(vm.uiState.value.gone)
+        vm.goneSeen()
+        assertFalse(vm.uiState.value.gone)
+    }
+
+    @Test fun gestionEtPieces() {
+        val depot = FakeDepot()
+        val vm = ProjectViewModel(depot, "p")
+        vm.refresh()
+        vm.addMember("Zoé", 1.0)
+        assertEquals(listOf("add Zoé"), depot.calls)
+        assertEquals(2, depot.synced) // une action réussie relit le projet
+        vm.newLink(1, 2)
+        assertEquals("https://ardoise.example/i/jeton", vm.uiState.value.share)
+        assertEquals(1, vm.uiState.value.links?.size)
+        vm.shareDone()
+        assertNull(vm.uiState.value.share)
+        depot.failure = ApiException(409, "pris")
+        vm.addMember("Zoé", 1.0)
+        assertEquals(R.string.manage_name_taken, vm.uiState.value.manageError)
+        assertFalse(vm.uiState.value.managing)
+        depot.failure = ApiException(401, "non")
+        vm.deleteLink(7)
+        assertTrue(vm.uiState.value.sessionLost)
+
+        depot.failure = null
+        vm.viewPiece(3, File("cache"))
+        assertEquals("application/pdf", vm.uiState.value.piece?.type)
+        vm.pieceShown(viewer = false)
+        assertNull(vm.uiState.value.piece)
+        assertEquals(R.string.piece_no_viewer, vm.uiState.value.status)
+        vm.attachPiece(3, fromShare = true) { ByteArray(4) }
+        assertTrue(vm.uiState.value.sharedUsed)
+        assertEquals("put 4", depot.calls.last())
+        depot.failure = ApiException(413, "trop gros")
+        vm.removePiece(3)
+        assertEquals(R.string.piece_too_big, vm.uiState.value.status)
+    }
+}
