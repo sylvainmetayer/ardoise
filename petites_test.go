@@ -505,8 +505,11 @@ func TestArchiveAndLabelsFromSettings(t *testing.T) {
 
 	for seg, table := range labelSegments {
 		before, _ := srv.st.Labels("maison", table, "m")
-		if loc := alice.post("/p/maison/"+seg, url.Values{"id": {"0"}, "name": {"Essai"}, "icon": {"🧪"}}); !strings.HasSuffix(loc, "ok=label-added") {
+		if loc := alice.post("/p/maison/"+seg, url.Values{"id": {"0"}, "name": {"Essai"}, "icon": {"🧪"}}); !strings.HasSuffix(loc, "ok=label-added&ouvert="+seg) {
 			t.Fatalf("%s, ajout : %s", seg, loc)
+		}
+		if page := alice.do("GET", "/p/maison/reglages?ok=label-added&ouvert="+seg, nil).Body.String(); strings.Count(page, `<details class="more" open>`) != 1 {
+			t.Errorf("%s : après l'ajout, une seule liste doit rester ouverte", seg)
 		}
 		after, _ := srv.st.Labels("maison", table, "m")
 		if len(after) != len(before)+1 {
@@ -541,7 +544,7 @@ func TestArchiveAndLabelsFromSettings(t *testing.T) {
 		if rec := alice.do("POST", "/p/autre-"+seg+"/"+seg+"/"+itoa(id)+"/supprimer", nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s, suppression depuis un autre projet : %d", seg, rec.Code)
 		}
-		if loc := alice.post("/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); !strings.HasSuffix(loc, "ok=label-removed") {
+		if loc := alice.post("/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); !strings.HasSuffix(loc, "ok=label-removed&ouvert="+seg) {
 			t.Fatalf("%s, suppression : %s", seg, loc)
 		}
 		got, _ := srv.st.Bill("maison", b.ID)

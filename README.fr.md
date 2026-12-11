@@ -24,7 +24,7 @@ Veyssier, [sources](https://gitlab.com/eneiluj/moneybuster)). Le code est écrit
 d'après le comportement de l'API de Cospend, sans reprise de son code. Un grand merci à
 Julien Veyssier pour ces deux outils.
 
-Ce qu'il fait, en bref : projets, dépenses avec répartitions à la main, soldes et plan de
+Ce qu'il fait, en bref : projets (qu'on peut archiver), catégories et moyens de paiement à soi, dépenses avec répartitions à la main, soldes et plan de
 remboursement, partages par compte et liens d'invité, une photo ou un PDF joint à une dépense, statistiques, export CSV, export et import JSON complets d'un projet, dépenses
 répétées, notifications ntfy, français et anglais. La visite guidée avec captures est sur
 **[ardoise.sylvain.dev](https://ardoise.sylvain.dev)**.

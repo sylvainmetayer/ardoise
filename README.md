@@ -24,7 +24,7 @@ Veyssier, [sources](https://gitlab.com/eneiluj/moneybuster)) can be pointed at i
 code was written from scratch from the behaviour of Cospend's API; none of Cospend's
 code was reused. Many thanks to Julien Veyssier for both tools.
 
-What it does, briefly: projects, expenses with custom splits, balances and a
+What it does, briefly: projects (which can be archived), your own categories and payment methods, expenses with custom splits, balances and a
 settlement plan, shares by account and guest links, one photo or PDF attached to an expense, statistics, CSV export, full JSON
 export and import of a project, recurring
 expenses, ntfy notifications, French and English. The tour with screenshots is on

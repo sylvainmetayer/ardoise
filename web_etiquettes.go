@@ -89,7 +89,7 @@ func (s *Store) touchProject(projectID string, now int64) error {
 	return err
 }
 
-func (s *server) webSaveLabel(table string) whandler {
+func (s *server) webSaveLabel(seg, table string) whandler {
 	return func(w http.ResponseWriter, r *http.Request, c wctx) error {
 		pid := c.page.P.ID
 		id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
@@ -122,7 +122,7 @@ func (s *server) webSaveLabel(table string) whandler {
 			if err := s.st.touchProject(pid, s.now()); err != nil {
 				return err
 			}
-			return done(w, r, c.page.Base+"/reglages", "label-added")
+			return done(w, r, c.page.Base+"/reglages", "label-added&ouvert="+seg)
 		}
 		ok, err := s.st.UpdateLabel(pid, table, id, name, icon, s.now())
 		if err != nil {
@@ -131,11 +131,11 @@ func (s *server) webSaveLabel(table string) whandler {
 		if !ok {
 			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
 		}
-		return done(w, r, c.page.Base+"/reglages", "label-saved")
+		return done(w, r, c.page.Base+"/reglages", "label-saved&ouvert="+seg)
 	}
 }
 
-func (s *server) webDeleteLabel(table string) whandler {
+func (s *server) webDeleteLabel(seg, table string) whandler {
 	return func(w http.ResponseWriter, r *http.Request, c wctx) error {
 		id, _ := strconv.ParseInt(r.PathValue("lid"), 10, 64)
 		ok, err := s.st.DeleteLabel(c.page.P.ID, table, id, s.now())
@@ -145,7 +145,7 @@ func (s *server) webDeleteLabel(table string) whandler {
 		if !ok {
 			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
 		}
-		return done(w, r, c.page.Base+"/reglages", "label-removed")
+		return done(w, r, c.page.Base+"/reglages", "label-removed&ouvert="+seg)
 	}
 }
 

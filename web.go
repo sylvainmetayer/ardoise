@@ -98,6 +98,7 @@ type page struct {
 	User             string            // compte connecté, hors invités : non vide, la page charge le mode hors ligne (static/horsligne.js)
 	Bare             bool              // pas de navigation dans l'en-tête : page ouverte dans la fenêtre intégrée d'une autre appli
 	Sub              bool              // sous-page de l'onglet : l'onglet est le parent, pas la page courante
+	Open             string            // liste des réglages à montrer ouverte après un enregistrement (categories, moyens)
 	Notice           string            // message de réussite après un formulaire, choisi dans notices
 	State            string            // valeur de /etat au rendu : non vide, la page se recharge d'elle-même (static/live.js) quand elle change
 	Refresh          template.HTMLAttr // attribut content d'une balise meta refresh : la page repart d'elle-même, sans script
@@ -218,6 +219,9 @@ func (s *server) web(need int, h whandler) http.Handler {
 		c := wctx{page: page{Lang: langOf(r)}}
 		if r.Method == http.MethodGet {
 			c.page.Notice = c.page.T(notices[r.URL.Query().Get("ok")])
+			if o := r.URL.Query().Get("ouvert"); labelSegments[o] != "" {
+				c.page.Open = o
+			}
 		}
 		pid, level := r.PathValue("pid"), 0
 		var linkMember *int64
@@ -399,8 +403,8 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	post("/p/{pid}/budgets", levelAdmin, s.webSetBudgets)
 	post("/p/{pid}/archiver", levelAdmin, s.webArchive)
 	for seg, table := range labelSegments {
-		post("/p/{pid}/"+seg, levelMaintainer, s.webSaveLabel(table))
-		post("/p/{pid}/"+seg+"/{lid}/supprimer", levelMaintainer, s.webDeleteLabel(table))
+		post("/p/{pid}/"+seg, levelMaintainer, s.webSaveLabel(seg, table))
+		post("/p/{pid}/"+seg+"/{lid}/supprimer", levelMaintainer, s.webDeleteLabel(seg, table))
 	}
 	get("/p/{pid}/liens/{sid}/qr.png", levelAdmin, s.webLinkQR)
 	get("/index.php/login/flow", 0, s.webLoginFlow)
