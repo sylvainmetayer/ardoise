@@ -101,7 +101,7 @@ repeated. Options of `serve`:
 | `-ntfy-lang` | language of the ntfy notifications, `fr` or `en` | `fr` |
 | `-ntfy-url` | address of the ntfy topic to notify (token in `ARDOISE_NTFY_TOKEN`) | none |
 | `-oidc-issuer`, `-oidc-client-id` | OpenID Connect provider and public client (PKCE, no secret) for the app's login; its username is the Ardoise account | none |
-| `-no-attachments` | refuse attachments: for a demonstration server open to everybody | attachments accepted |
+| `-demo` | demonstration server open to everybody: refuses attachments and file import | everything accepted |
 | `-dev-user` | account used for the web with no proxy: **no authentication at all**, your own machine only | none |
 
 **Update**: back up the database, pull the new image, recreate the container. The

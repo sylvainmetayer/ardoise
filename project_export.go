@@ -368,6 +368,9 @@ func (s *server) webImportProject(w http.ResponseWriter, r *http.Request, c wctx
 		}
 		return s.projectsPage(w, c, status, msg)
 	}
+	if s.demo {
+		return refuse(http.StatusForbidden, bad("L’import de fichier est désactivé sur ce serveur de démonstration."))
+	}
 	if err := r.ParseMultipartForm(importMax + importSlack); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {

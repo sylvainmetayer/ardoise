@@ -45,7 +45,7 @@ func main() {
 		oidcIssuer := fs.String("oidc-issuer", "", "fournisseur OpenID Connect pour la connexion de l'appli (ex. https://id.example) ; avec -oidc-client-id")
 		oidcClient := fs.String("oidc-client-id", "", "identifiant du client public (PKCE, sans secret) déclaré chez ce fournisseur ; son nom d'utilisateur est le compte Ardoise")
 		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
-		noPieces := fs.Bool("no-attachments", false, "refuser les pièces jointes : pour un serveur de démonstration ouvert à tous")
+		demo := fs.Bool("demo", false, "serveur de démonstration ouvert à tous : refuse les pièces jointes et l'import de fichier, pour ne rien héberger ni remplir le disque")
 		fs.Parse(os.Args[2:])
 		loc, err := time.LoadLocation(*tz)
 		if err != nil {
@@ -61,7 +61,7 @@ func main() {
 		srv.userHeader, srv.devUser = *userHeader, *devUser
 		srv.ntfyURL, srv.ntfyToken, srv.publicURL = *ntfyURL, os.Getenv("ARDOISE_NTFY_TOKEN"), strings.TrimRight(*publicURL, "/")
 		srv.ntfyLang = *ntfyLang
-		srv.noPieces = *noPieces
+		srv.demo = *demo
 		if (*oidcIssuer == "") != (*oidcClient == "") {
 			log.Fatal("-oidc-issuer et -oidc-client-id vont ensemble")
 		}

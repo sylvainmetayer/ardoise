@@ -52,7 +52,7 @@ type server struct {
 	// ntfyURL : adresse complète du sujet ntfy ; publicURL : adresse d'Ardoise vue du dehors, pour les liens.
 	ntfyURL, ntfyToken, publicURL string
 	fails                         *limiter
-	noPieces                      bool   // serveur de démonstration ouvert à tous : aucun fichier envoyé n'est gardé
+	demo                          bool   // serveur de démonstration ouvert à tous : ni pièce jointe ni import de fichier
 	ntfyLang                      string // langue des notifications : elles n'ont pas de lecteur connu, donc pas de langue de page
 }
 
