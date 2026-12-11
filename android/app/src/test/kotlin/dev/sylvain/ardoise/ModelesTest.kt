@@ -56,6 +56,21 @@ private class FakeDepot : Depot {
     override suspend fun deleteLink(pid: String, id: Long) { net(); guests.removeAll { it.id == id } }
 }
 
+/** Une fausse porte : un serveur qui propose son fournisseur d'identité, un coffre qui refuse à la demande. */
+private class FakeGate : Gate {
+    var failure: Exception? = null
+    var storage = true
+    val entered = mutableListOf<String>()
+
+    private fun net() = failure?.let { throw it }
+    override var pending: Pending? = null
+    override suspend fun auth(server: String): Pair<Oidc?, String?> { net(); return Oidc("https://id.example", "client") to "/connecter" }
+    override suspend fun me(server: String, token: String): Me { net(); return Me(token == "invite-0123456789abcdef", "alice") }
+    override suspend fun authorizationEndpoint(server: String, issuer: String): String { net(); return "$issuer/authorize" }
+    override suspend fun exchange(pending: Pending, code: String, device: String): String { net(); return "jeton-$code-$device" }
+    override suspend fun enter(server: String, token: String, me: Me) { if (!storage) throw IllegalStateException("coffre"); entered += "$server $token ${me.guest}" }
+}
+
 // Le faux dépôt ne suspend jamais : avec ce répartiteur, chaque appel est fini quand il rend la main.
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModelesTest {
@@ -173,5 +188,77 @@ class ModelesTest {
         vm.refuse()
         vm.manageLeft()
         assertEquals(0, vm.uiState.value.manageError)
+    }
+
+    @Test fun connexionParMotDePasseEtLienDInvite() {
+        val gate = FakeGate()
+        val vm = LoginViewModel(gate, "tel")
+        vm.next("pas une adresse")
+        assertEquals(R.string.error_server, vm.uiState.value.error)
+        vm.next("http://ardoise.example") // le clair est refusé hors essai
+        assertEquals(R.string.error_server, vm.uiState.value.error)
+        vm.next("ardoise.example")
+        vm.uiState.value.let {
+            assertEquals("https://ardoise.example", it.server)
+            assertEquals("client", it.oidc?.clientId)
+            assertEquals(0, it.error)
+            assertFalse(it.busy)
+        }
+        gate.failure = ApiException(401, "non")
+        vm.password("faux")
+        assertEquals(R.string.error_token, vm.uiState.value.error)
+        assertNull(vm.uiState.value.entered)
+        gate.failure = null
+        gate.storage = false
+        vm.password("bon")
+        assertEquals(R.string.error_storage, vm.uiState.value.error)
+        assertNull(vm.uiState.value.entered)
+        gate.storage = true
+        vm.password("bon")
+        assertEquals("https://ardoise.example" to "bon", vm.uiState.value.entered)
+
+        val guest = LoginViewModel(gate, "tel")
+        guest.next("https://ardoise.example/i/invite-0123456789abcdef")
+        assertEquals("https://ardoise.example" to "invite-0123456789abcdef", guest.uiState.value.entered)
+        assertEquals(listOf("https://ardoise.example bon false", "https://ardoise.example invite-0123456789abcdef true"), gate.entered)
+    }
+
+    @Test fun connexionParLeNavigateur() {
+        val gate = FakeGate()
+        val vm = LoginViewModel(gate, "tel")
+        vm.next("ardoise.example")
+        vm.oidc()
+        val url = vm.uiState.value.browse!!
+        val asked = gate.pending!!
+        assertTrue(url.startsWith("https://id.example/authorize?") && url.contains("state=${asked.state}"))
+        vm.browsed(true)
+        assertNull(vm.uiState.value.browse)
+        // Un retour qui ne porte pas notre état, ou pas le bon chemin, ne touche à rien.
+        vm.returned("/oidc", "autre", "c")
+        vm.returned("/site", asked.state, "c")
+        assertEquals(asked, gate.pending)
+        assertNull(vm.uiState.value.entered)
+        vm.returned("/oidc", asked.state, "c")
+        assertNull(gate.pending)
+        assertEquals("https://ardoise.example" to "jeton-c-tel", vm.uiState.value.entered)
+
+        // Refus chez le fournisseur, serveur qui limite, aucun navigateur.
+        val other = LoginViewModel(gate, "tel")
+        other.next("ardoise.example")
+        other.web()
+        assertTrue(other.uiState.value.browse!!.startsWith("https://ardoise.example/connecter?"))
+        other.browsed(false)
+        assertNull(gate.pending)
+        assertEquals(R.string.error_no_browser, other.uiState.value.error)
+        other.web()
+        other.browsed(true)
+        other.returned("/site", gate.pending!!.state, null)
+        assertEquals(R.string.error_oidc, other.uiState.value.error)
+        other.web()
+        other.browsed(true)
+        gate.failure = ApiException(429, "trop")
+        other.returned("/site", gate.pending!!.state, "c")
+        assertEquals(R.string.error_too_many, other.uiState.value.error)
+        assertNull(other.uiState.value.entered)
     }
 }

@@ -30,28 +30,37 @@ data class ProjectData(
  */
 private const val RESTORE = """{"deleted":false}"""
 
-class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAME, null, 3), Local {
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(
+/** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
+internal const val SCHEMA = 3
+
+/** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
+internal fun schema(from: Int): List<String> = buildList {
+    val modes = "CREATE TABLE mode(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))"
+    if (from == 0) {
+        add(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
                 "deletion_disabled INTEGER NOT NULL, access_level INTEGER NOT NULL, reimb INTEGER NOT NULL DEFAULT 0, " +
                 "since INTEGER, refused INTEGER NOT NULL DEFAULT 0)",
         )
-        db.execSQL("CREATE TABLE member(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, weight REAL NOT NULL, activated INTEGER NOT NULL, user_id TEXT, PRIMARY KEY(pid, id))")
-        db.execSQL(MODES)
-        db.execSQL("CREATE TABLE category(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))")
-        db.execSQL("CREATE TABLE bill(pid TEXT NOT NULL, id INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(pid, id))")
-        db.execSQL("CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, bill_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL)")
+        add("CREATE TABLE member(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, weight REAL NOT NULL, activated INTEGER NOT NULL, user_id TEXT, PRIMARY KEY(pid, id))")
+        add(modes)
+        add("CREATE TABLE category(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))")
+        add("CREATE TABLE bill(pid TEXT NOT NULL, id INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(pid, id))")
+        add("CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, bill_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL)")
+        return@buildList
     }
+    if (from < 2) { // compte lié à chaque personne, moyens de paiement ; remplis à la prochaine lecture
+        add("ALTER TABLE member ADD COLUMN user_id TEXT")
+        add(modes)
+    }
+    // Répétition et pièce jointe de chaque dépense : tout est relu au prochain passage.
+    if (from < 3) add("UPDATE project SET since=NULL")
+}
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        if (old < 2) { // compte lié à chaque personne, moyens de paiement ; remplis à la prochaine lecture
-            db.execSQL("ALTER TABLE member ADD COLUMN user_id TEXT")
-            db.execSQL(MODES)
-        }
-        // Répétition et pièce jointe de chaque dépense : tout est relu au prochain passage.
-        if (old < 3) db.execSQL("UPDATE project SET since=NULL")
-    }
+class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAME, null, SCHEMA), Local {
+    override fun onCreate(db: SQLiteDatabase) = schema(0).forEach(db::execSQL)
+
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = schema(old).forEach(db::execSQL)
 
     // Dépenses provisoires déjà envoyées : (projet, identifiant provisoire) vers celui du serveur.
     // En mémoire : un écran de saisie ne survit pas non plus à l'arrêt de l'appli.
@@ -266,7 +275,6 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
 
     companion object {
         const val NAME = "ardoise.db"
-        private const val MODES = "CREATE TABLE mode(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))"
 
         @Volatile private var one: Base? = null
 

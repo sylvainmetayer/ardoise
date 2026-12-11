@@ -23,22 +23,10 @@ jobs:
         with:
           persist-credentials: false
       # Le runner porte déjà un JDK et le SDK Android (ANDROID_HOME) ; Gradle vient du lanceur du dépôt.
-      # La clé de signature de l'APK d'essai : absente d'une PR venue d'un fork, qui signe alors avec la clé du SDK.
-      - name: Clé de signature
-        if: github.event_name != 'pull_request'
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          # Sans les secrets (un clone du dépôt), la clé du SDK aussi.
-          [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] || exit 0
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ardoise.p12"
-          echo "ARDOISE_KEYSTORE=$RUNNER_TEMP/ardoise.p12" >> "$GITHUB_ENV"
-          echo "ARDOISE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
       # La version de publication aussi (R8, lint) : une erreur se voit ici, pas le jour de la release.
       - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug lintDebug lintRelease assembleRelease
-      # L'APK d'essai, à installer à la main : signé par la même clé à chaque run, il remplace le précédent
-      # sans désinstaller.
+      # L'APK d'essai, à installer à la main. Signé par une clé du runner, jamais par celle de la publication :
+      # il ne remplace ni une version publiée ni l'essai d'un autre run sans désinstaller.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ardoise-essai

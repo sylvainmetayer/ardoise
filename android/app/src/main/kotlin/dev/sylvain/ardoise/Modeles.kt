@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
 
-// L'état des deux écrans principaux. Un écran lit uiState et appelle les méthodes ; ce qu'il doit faire une
+// L'état des écrans. Un écran lit uiState et appelle les méthodes ; ce qu'il doit faire une
 // fois (ouvrir un projet, montrer une pièce) est un champ de l'état, qu'il remet à zéro après l'avoir fait.
 
 /** Le message à montrer pour une erreur d'appel au serveur. */
@@ -32,6 +32,105 @@ class Screens : ViewModel() {
     val project = ViewModelStore()
 
     override fun onCleared() = project.clear()
+}
+
+data class LoginUi(
+    val server: String? = null, // choisi : l'écran montre ses moyens de connexion
+    val oidc: Oidc? = null,
+    val webLogin: String? = null,
+    val busy: Boolean = false,
+    val error: Int = 0,
+    val browse: String? = null, // l'adresse à ouvrir dans le navigateur
+    val entered: Pair<String, String>? = null, // connecté : le serveur et son jeton
+)
+
+/** allowHttp : les hôtes joignables en clair (la version d'essai, vers le poste qui lance l'émulateur). */
+class LoginViewModel(private val gate: Gate, private val device: String, private val allowHttp: (String) -> Boolean = { false }) : ViewModel() {
+    private val _uiState = MutableStateFlow(LoginUi())
+    val uiState: StateFlow<LoginUi> = _uiState.asStateFlow()
+
+    // Pas de garde « déjà occupé » : l'écran désactive ses boutons, et un retour du navigateur ne se perd jamais.
+    private fun work(failed: (Throwable) -> Int = ::errorText, block: suspend () -> Unit) {
+        _uiState.update { it.copy(busy = true, error = 0) }
+        viewModelScope.launch {
+            runCatching { block() }.onFailure { e ->
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = failed(e)) }
+            }
+            _uiState.update { it.copy(busy = false) }
+        }
+    }
+
+    private suspend fun enter(server: String, token: String) {
+        val me = gate.me(server, token)
+        runCatching { gate.enter(server, token, me) }.fold(
+            { _uiState.update { it.copy(entered = server to token) } },
+            { e ->
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = R.string.error_storage) }
+            },
+        )
+    }
+
+    /** L'adresse d'un serveur, ou un lien d'invité qui connecte tout de suite. */
+    fun next(input: String) {
+        val entry = parseEntry(input, allowHttp) ?: return _uiState.update { it.copy(error = R.string.error_server) }
+        if (entry.guestToken != null) return work { enter(entry.server, entry.guestToken) }
+        work {
+            val (oidc, web) = gate.auth(entry.server)
+            _uiState.update { it.copy(server = entry.server, oidc = oidc, webLogin = web) }
+        }
+    }
+
+    fun changeServer() = _uiState.update { LoginUi() }
+
+    fun password(candidate: String) {
+        val server = _uiState.value.server ?: return
+        work { enter(server, candidate) }
+    }
+
+    /** Connexion chez le fournisseur d'identité : prépare l'adresse à ouvrir. */
+    fun oidc() {
+        val server = _uiState.value.server ?: return
+        val oidc = _uiState.value.oidc ?: return
+        work {
+            val endpoint = gate.authorizationEndpoint(server, oidc.issuer)
+            val pending = Pending(server, randomUrlSafe(), randomUrlSafe())
+            gate.pending = pending
+            _uiState.update { it.copy(browse = authorizeUrl(endpoint, oidc.clientId, pending.state, pkceChallenge(pending.verifier))) }
+        }
+    }
+
+    /** Connexion par la page « Connecter l'appli » du site. */
+    fun web() {
+        val server = _uiState.value.server ?: return
+        val path = _uiState.value.webLogin ?: return
+        val pending = Pending(server, randomUrlSafe(), randomUrlSafe(), site = true)
+        gate.pending = pending
+        _uiState.update { it.copy(error = 0, browse = webLoginUrl(server, path, pending.state, pkceChallenge(pending.verifier), device)) }
+    }
+
+    /** L'écran a ouvert le navigateur, ou n'en a trouvé aucun. */
+    fun browsed(opened: Boolean) {
+        if (!opened) gate.pending = null
+        _uiState.update { it.copy(browse = null, error = if (opened) it.error else R.string.error_no_browser) }
+    }
+
+    /**
+     * Retour du navigateur : le code part au serveur, qui l'échange contre un jeton Ardoise. N'importe quelle
+     * page peut ouvrir cette adresse : un retour qui ne porte pas notre état est ignoré, sans toucher à la
+     * connexion en cours.
+     */
+    fun returned(path: String?, state: String?, code: String?) {
+        val pending = gate.pending ?: return // déjà traité ou jamais demandé
+        // Retour de la page « Connecter l'appli » du site, sinon du fournisseur.
+        if (path != (if (pending.site) "/site" else "/oidc") || state != pending.state) return
+        gate.pending = null
+        if (code == null) return _uiState.update { it.copy(error = R.string.error_oidc) } // refus ou abandon
+        work({ if (it is ApiException && it.status == 429) R.string.error_too_many else R.string.error_oidc }) {
+            enter(pending.server, gate.exchange(pending, code, device))
+        }
+    }
 }
 
 data class ProjectsUi(

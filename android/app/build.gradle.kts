@@ -18,9 +18,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    // La clé fixe des secrets du dépôt signe l'APK d'essai et celui de publication : chacun s'installe
-    // par-dessus le précédent. Sans elle (poste de travail, PR d'un fork), l'essai prend la clé du SDK et
-    // la publication n'est pas signée.
+    // La clé fixe des secrets du dépôt ne signe que la publication : une version s'installe par-dessus la
+    // précédente. Sans elle (poste de travail, CI ordinaire), la publication n'est pas signée. L'essai garde
+    // la clé du SDK : il ne peut pas remplacer une version publiée.
     val publication = System.getenv("ARDOISE_KEYSTORE")?.takeIf { it.isNotEmpty() }?.let { store ->
         signingConfigs.create("publication") {
             storeFile = file(store)
@@ -31,7 +31,6 @@ android {
         }
     }
     buildTypes {
-        debug { publication?.let { signingConfig = it } }
         release {
             // R8 : code inutile retiré, APK plus petit et plus rapide. Les règles des bibliothèques suffisent :
             // l'appli n'atteint rien par son nom, hors ce que le manifeste déclare.
@@ -68,5 +67,6 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0") // les ViewModel, sans téléphone
+    testImplementation("org.xerial:sqlite-jdbc:3.55.0.0") // le schéma de la base du téléphone, sans téléphone
     testImplementation("org.json:json:20260814") // org.json d'Android n'existe pas dans les tests du poste
 }

@@ -113,3 +113,46 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun newLink(pid: String, memberId: Long, level: Int) = io { api.newLink(pid, memberId, level) }
     override suspend fun deleteLink(pid: String, id: Long) = io { api.deleteLink(pid, id) }
 }
+
+/** Ce que l'écran de connexion demande au serveur choisi et au téléphone. */
+interface Gate {
+    /** La connexion partie dans le navigateur, gardée sur le téléphone : l'appli peut être arrêtée entre-temps. */
+    var pending: Pending?
+
+    /** Les moyens de connexion du serveur : son fournisseur d'identité, le chemin de sa page « Connecter l'appli ». */
+    suspend fun auth(server: String): Pair<Oidc?, String?>
+    suspend fun me(server: String, token: String): Me
+    suspend fun authorizationEndpoint(server: String, issuer: String): String
+    /** Échange le code rapporté par le navigateur contre un jeton Ardoise. */
+    suspend fun exchange(pending: Pending, code: String, device: String): String
+    /** Enregistre la connexion ; lève une exception si le coffre du téléphone refuse. */
+    suspend fun enter(server: String, token: String, me: Me)
+}
+
+class DefaultGate(private val session: Session, private val base: Base) : Gate {
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    override var pending: Pending?
+        get() = session.pending
+        set(p) { session.pending = p }
+
+    override suspend fun auth(server: String) = io { Api(server).auth() }
+    override suspend fun me(server: String, token: String) = io { Api(server, token).me() }
+    override suspend fun authorizationEndpoint(server: String, issuer: String) = io { Api(server).authorizationEndpoint(issuer) }
+    override suspend fun exchange(pending: Pending, code: String, device: String) = io {
+        val api = Api(pending.server)
+        if (pending.site) api.exchangeSite(code, pending.verifier) else api.exchangeOidc(code, pending.verifier, device)
+    }
+    override suspend fun enter(server: String, token: String, me: Me) = io {
+        // La copie et ses saisies en attente ne servent qu'au même compte du même serveur (jeton
+        // révoqué puis reconnexion) ; pour tout autre, et pour un invité, elles sont effacées.
+        val who = if (me.guest) null else me.name
+        if (server != session.server || who == null || who != session.who) {
+            syncTurn.withLock { base.clear() } // jamais au milieu d'un envoi en arrière-plan
+            session.lastProject = null // le dernier projet d'un autre compte ne se rouvre pas
+        }
+        session.save(server, token)
+        session.who = who
+        session.guestMember = if (me.guest) me.memberId else 0
+    }
+}

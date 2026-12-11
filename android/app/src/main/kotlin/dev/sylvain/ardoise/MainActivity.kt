@@ -41,10 +41,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -66,10 +64,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONException
-import java.io.IOException
 
 class MainActivity : ComponentActivity() {
     // Le retour du navigateur après la connexion chez le fournisseur d'identité.
@@ -112,8 +107,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching(block) }
-
 /** Le ViewModel d'un écran, gardé par store : il survit à une rotation. */
 @Composable
 private inline fun <reified T : ViewModel> model(store: ViewModelStore, key: String, crossinline make: () -> T): T {
@@ -146,8 +139,8 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             redirectDone()
         }
     }
+    val activity = LocalActivity.current as ComponentActivity
     if (s != null && t != null) {
-        val activity = LocalActivity.current as ComponentActivity
         val app = LocalContext.current.applicationContext
         val depot = remember(s, t) { DefaultDepot(base, Api(s, t)) { Envoi.schedule(app) } }
         val screens = model(activity.viewModelStore, "ecrans") { Screens() }
@@ -178,24 +171,15 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             }
         }
     } else {
-        // Faux : le coffre du téléphone a refusé d'enregistrer le jeton, la personne reste sur la connexion.
-        Login(session, redirect, redirectDone) { newServer, newToken, me ->
-            io {
-                // La copie et ses saisies en attente ne servent qu'au même compte du même serveur (jeton
-                // révoqué puis reconnexion) ; pour tout autre, et pour un invité, elles sont effacées.
-                val who = if (me.guest) null else me.name
-                if (newServer != session.server || who == null || who != session.who) {
-                    base.clear()
-                    session.lastProject = null // le dernier projet d'un autre compte ne se rouvre pas
-                }
-                session.save(newServer, newToken)
-                session.who = who
-                session.guestMember = if (me.guest) me.memberId else 0
-            }.onSuccess {
-                open = session.lastProject
-                server = newServer
-                token = newToken
-            }.isSuccess
+        val gate = remember { DefaultGate(session, base) }
+        // Le HTTP en clair : seulement la version d'essai, vers le poste qui lance l'émulateur.
+        val debuggable = activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val vm = model(activity.viewModelStore, "connexion") { LoginViewModel(gate, Build.MODEL.orEmpty()) { debuggable && (it == "10.0.2.2" || it == "localhost") } }
+        Login(vm, session.server.orEmpty(), redirect, redirectDone) { newServer, newToken ->
+            activity.viewModelStore.clear() // la prochaine connexion repartira d'un écran neuf
+            open = session.lastProject
+            server = newServer
+            token = newToken
         }
     }
 }
@@ -224,62 +208,31 @@ internal fun ErrorLine(error: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, onDone: suspend (String, String, Me) -> Boolean) {
+private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redirectDone: () -> Unit, onDone: (String, String) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    // Le HTTP en clair : seulement la version d'essai, vers le poste qui lance l'émulateur.
-    val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    val allowHttp = { host: String -> debuggable && (host == "10.0.2.2" || host == "localhost") }
-
-    var input by rememberSaveable { mutableStateOf(session.server.orEmpty()) }
-    var server by rememberSaveable { mutableStateOf<String?>(null) } // choisi : on montre les moyens de connexion
-    var oidcIssuer by rememberSaveable { mutableStateOf<String?>(null) }
-    var oidcClient by rememberSaveable { mutableStateOf<String?>(null) }
-    var webLogin by rememberSaveable { mutableStateOf<String?>(null) }
+    val ui by vm.uiState.collectAsStateWithLifecycle()
+    var input by rememberSaveable { mutableStateOf(lastServer) }
     var password by remember { mutableStateOf("") } // un secret : jamais dans l'état sauvegardé
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableIntStateOf(0) }
+    val busy = ui.busy
 
-    fun tryToken(target: String, candidate: String) {
-        busy = true
-        error = 0
-        scope.launch {
-            io { Api(target, candidate).me() }
-                .onSuccess { if (!onDone(target, candidate, it)) error = R.string.error_storage }
-                .onFailure { error = errorText(it) }
-            busy = false
-        }
-    }
-
-    // Retour du navigateur : le code part au serveur, qui l'échange contre un jeton Ardoise.
     LaunchedEffect(redirect) {
         // Le lien d'une notification n'est pas un retour de connexion : App le retient.
         if (redirect == null || redirect.path?.startsWith("/p/") == true) return@LaunchedEffect
         redirectDone()
-        val pending = session.pending ?: return@LaunchedEffect // déjà traité ou jamais demandé
-        // N'importe quelle page peut ouvrir cette adresse : un retour qui ne porte pas notre état est ignoré,
-        // sans toucher à la connexion en cours.
-        val site = pending.site // retour de la page « Connecter l'appli » du site, sinon du fournisseur
-        if (redirect.path != (if (site) "/site" else "/oidc") || redirect.getQueryParameter("state") != pending.state) return@LaunchedEffect
-        session.pending = null
-        val code = redirect.getQueryParameter("code")
-        if (code == null) {
-            error = R.string.error_oidc // refus ou abandon chez le fournisseur
-            return@LaunchedEffect
-        }
-        busy = true
-        // Dans scope et non ici : redirectDone() vient de changer la clé de cet effet, qui est annulé.
-        scope.launch {
-            io {
-                val api = Api(pending.server)
-                val got = if (site) api.exchangeSite(code, pending.verifier) else api.exchangeOidc(code, pending.verifier, Build.MODEL.orEmpty())
-                got to Api(pending.server, got).me()
-            }
-                .onSuccess { (got, me) -> if (!onDone(pending.server, got, me)) error = R.string.error_storage }
-                .onFailure { error = if (it is ApiException && it.status == 429) R.string.error_too_many else R.string.error_oidc }
-            busy = false
-        }
+        vm.returned(redirect.path, redirect.getQueryParameter("state"), redirect.getQueryParameter("code"))
     }
+    LaunchedEffect(ui.browse) {
+        val url = ui.browse ?: return@LaunchedEffect
+        vm.browsed(
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            },
+        )
+    }
+    LaunchedEffect(ui.entered) { ui.entered?.let { onDone(it.first, it.second) } }
 
     Scaffold(topBar = { BoardBar(stringResource(R.string.app_name)) }) { padding ->
         Column(
@@ -287,30 +240,8 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (busy) Loading()
-            val chosen = server
+            val chosen = ui.server
             if (chosen == null) {
-                fun next() {
-                    val entry = parseEntry(input, allowHttp)
-                    if (entry == null) {
-                        error = R.string.error_server
-                    } else if (entry.guestToken != null) {
-                        tryToken(entry.server, entry.guestToken)
-                    } else {
-                        busy = true
-                        error = 0
-                        scope.launch {
-                            io { Api(entry.server).auth() }
-                                .onSuccess {
-                                    oidcIssuer = it.first?.issuer
-                                    oidcClient = it.first?.clientId
-                                    webLogin = it.second
-                                    server = entry.server
-                                }
-                                .onFailure { error = errorText(it) }
-                            busy = false
-                        }
-                    }
-                }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
@@ -320,11 +251,11 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                     singleLine = true,
                     enabled = !busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { next() }),
+                    keyboardActions = KeyboardActions(onGo = { vm.next(input) }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ErrorLine(error)
-                Button(onClick = { next() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                ErrorLine(ui.error)
+                Button(onClick = { vm.next(input) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.continue_button))
                 }
             } else {
@@ -333,56 +264,15 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.semantics { heading() },
                 )
-                ErrorLine(error)
-                val issuer = oidcIssuer
-                val client = oidcClient
-                if (issuer != null && client != null) {
-                    Button(
-                        onClick = {
-                            busy = true
-                            error = 0
-                            scope.launch {
-                                io { Api(chosen).authorizationEndpoint(issuer) }
-                                    .onSuccess { endpoint ->
-                                        val pending = Pending(chosen, randomUrlSafe(), randomUrlSafe())
-                                        session.pending = pending
-                                        val url = authorizeUrl(endpoint, client, pending.state, pkceChallenge(pending.verifier))
-                                        try {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                        } catch (_: ActivityNotFoundException) {
-                                            session.pending = null
-                                            error = R.string.error_no_browser
-                                        }
-                                    }
-                                    .onFailure { error = errorText(it) }
-                                busy = false
-                            }
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.login_oidc)) }
+                ErrorLine(ui.error)
+                if (ui.oidc != null) {
+                    Button(onClick = { vm.oidc() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.login_oidc)) }
                     Text(stringResource(R.string.login_oidc_help), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                 }
-                val web = webLogin
                 // Avec un fournisseur d'identité, le bouton du dessus fait déjà la même chose.
-                if (web != null && issuer == null) {
-                    Button(
-                        onClick = {
-                            error = 0
-                            val pending = Pending(chosen, randomUrlSafe(), randomUrlSafe(), site = true)
-                            session.pending = pending
-                            val url = webLoginUrl(chosen, web, pending.state, pkceChallenge(pending.verifier), Build.MODEL.orEmpty())
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            } catch (_: ActivityNotFoundException) {
-                                session.pending = null
-                                error = R.string.error_no_browser
-                            }
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.login_web)) }
+                if (ui.webLogin != null && ui.oidc == null) {
+                    Button(onClick = { vm.web() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.login_web)) }
                     Text(stringResource(R.string.login_web_help), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                 }
@@ -395,15 +285,15 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (password.isNotEmpty()) tryToken(chosen, password) }),
+                    keyboardActions = KeyboardActions(onGo = { if (password.isNotEmpty()) vm.password(password) }),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedButton(
-                    onClick = { tryToken(chosen, password) },
+                    onClick = { vm.password(password) },
                     enabled = !busy && password.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.login_password_button)) }
-                TextButton(onClick = { server = null; password = ""; error = 0 }, enabled = !busy) {
+                TextButton(onClick = { password = ""; vm.changeServer() }, enabled = !busy) {
                     Text(stringResource(R.string.change_server))
                 }
             }
