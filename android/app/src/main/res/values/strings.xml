@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Ardoise</string>
+    <string name="app_name" translatable="false">Ardoise</string>
     <string name="server_label">Adresse du serveur</string>
     <string name="server_hint">ardoise.exemple.fr</string>
     <string name="server_or_link_help">Ou collez ici le lien d’invité que vous avez reçu.</string>
@@ -27,5 +27,5 @@
     <string name="error_too_many">Trop d’essais. Réessayez dans dix minutes.</string>
     <string name="error_oidc">La connexion n’a pas abouti. Réessayez.</string>
     <string name="error_no_browser">Aucun navigateur pour ouvrir la page de connexion.</string>
-    <string name="error_session">La session n’est plus valable. Reconnectez-vous.</string>
+    <string name="error_storage">Le téléphone n’a pas pu enregistrer la connexion. Réessayez.</string>
 </resources>

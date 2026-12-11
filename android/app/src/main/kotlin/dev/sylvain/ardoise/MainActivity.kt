@@ -50,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -69,7 +71,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        redirect.value = intent?.data
+        // À la création seulement : après une rotation, le même retour ne doit pas être rejoué.
+        if (savedInstanceState == null) redirect.value = intent?.data
         val session = Session(applicationContext)
         setContent {
             val context = LocalContext.current
@@ -109,12 +112,25 @@ private fun App(session: Session, redirect: Uri?, redirectDone: () -> Unit) {
             token = null
         }
     } else {
+        // Faux : le coffre du téléphone a refusé d'enregistrer le jeton, la personne reste sur la connexion.
         Login(session, redirect, redirectDone) { newServer, newToken ->
-            session.save(newServer, newToken)
-            server = newServer
-            token = newToken
+            runCatching { session.save(newServer, newToken) }.onSuccess {
+                server = newServer
+                token = newToken
+            }.isSuccess
         }
     }
+}
+
+@Composable
+private fun Loading() {
+    val label = stringResource(R.string.loading)
+    LinearProgressIndicator(
+        Modifier.fillMaxWidth().semantics {
+            contentDescription = label
+            liveRegion = LiveRegionMode.Polite
+        },
+    )
 }
 
 @Composable
@@ -130,7 +146,7 @@ private fun ErrorLine(error: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, onDone: (String, String) -> Unit) {
+private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, onDone: (String, String) -> Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Le HTTP en clair : seulement la version d'essai, vers le poste qui lance l'émulateur.
@@ -141,7 +157,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
     var server by rememberSaveable { mutableStateOf<String?>(null) } // choisi : on montre les moyens de connexion
     var oidcIssuer by rememberSaveable { mutableStateOf<String?>(null) }
     var oidcClient by rememberSaveable { mutableStateOf<String?>(null) }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") } // un secret : jamais dans l'état sauvegardé
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
 
@@ -150,7 +166,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
         error = 0
         scope.launch {
             io { Api(target, candidate).me() }
-                .onSuccess { onDone(target, candidate) }
+                .onSuccess { if (!onDone(target, candidate)) error = R.string.error_storage }
                 .onFailure { error = errorText(it) }
             busy = false
         }
@@ -160,18 +176,24 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
     LaunchedEffect(redirect) {
         if (redirect == null) return@LaunchedEffect
         redirectDone()
-        val pending = session.pending ?: return@LaunchedEffect // déjà traité (écran tourné) ou jamais demandé
+        val pending = session.pending ?: return@LaunchedEffect // déjà traité ou jamais demandé
+        // N'importe quelle page peut ouvrir cette adresse : un retour qui ne porte pas notre état est ignoré,
+        // sans toucher à la connexion en cours.
+        if (redirect.path != "/oidc" || redirect.getQueryParameter("state") != pending.state) return@LaunchedEffect
         session.pending = null
         val code = redirect.getQueryParameter("code")
-        if (code == null || redirect.getQueryParameter("state") != pending.state) {
-            error = R.string.error_oidc
+        if (code == null) {
+            error = R.string.error_oidc // refus ou abandon chez le fournisseur
             return@LaunchedEffect
         }
         busy = true
-        io { Api(pending.server).exchangeOidc(code, pending.verifier, Build.MODEL.orEmpty()) }
-            .onSuccess { onDone(pending.server, it) }
-            .onFailure { error = if (it is ApiException && it.status == 429) R.string.error_too_many else R.string.error_oidc }
-        busy = false
+        // Dans scope et non ici : redirectDone() vient de changer la clé de cet effet, qui est annulé.
+        scope.launch {
+            io { Api(pending.server).exchangeOidc(code, pending.verifier, Build.MODEL.orEmpty()) }
+                .onSuccess { if (!onDone(pending.server, it)) error = R.string.error_storage }
+                .onFailure { error = if (it is ApiException && it.status == 429) R.string.error_too_many else R.string.error_oidc }
+            busy = false
+        }
     }
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) }) { padding ->
@@ -179,7 +201,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
             Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) Loading()
             val chosen = server
             if (chosen == null) {
                 fun next() {
@@ -220,7 +242,11 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                     Text(stringResource(R.string.continue_button))
                 }
             } else {
-                Text(stringResource(R.string.login_title, chosen.substringAfter("://")), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.login_title, chosen.substringAfter("://")),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
+                )
                 ErrorLine(error)
                 val issuer = oidcIssuer
                 val client = oidcClient
@@ -269,7 +295,7 @@ private fun Login(session: Session, redirect: Uri?, redirectDone: () -> Unit, on
                     enabled = !busy && password.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.login_password_button)) }
-                TextButton(onClick = { server = null; error = 0 }, enabled = !busy) {
+                TextButton(onClick = { server = null; password = ""; error = 0 }, enabled = !busy) {
                     Text(stringResource(R.string.change_server))
                 }
             }
@@ -294,7 +320,10 @@ private fun Projects(api: Api, onLogout: () -> Unit) {
                 projects = list
                 error = 0
             }
-            .onFailure { error = if (it is ApiException && it.status == 401) R.string.error_session else errorText(it) }
+            .onFailure {
+                // Jeton retiré sur le serveur (lien supprimé, mot de passe d'appli révoqué) : retour à la connexion.
+                if (it is ApiException && it.status == 401) onLogout() else error = errorText(it)
+            }
         busy = false
     }
 
@@ -310,7 +339,7 @@ private fun Projects(api: Api, onLogout: () -> Unit) {
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (busy) item { Loading() }
             if (error != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(error) } }
             me?.let { who ->
                 item {

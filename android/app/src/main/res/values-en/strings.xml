@@ -26,5 +26,5 @@
     <string name="error_too_many">Too many tries. Try again in ten minutes.</string>
     <string name="error_oidc">Sign-in did not complete. Try again.</string>
     <string name="error_no_browser">No browser to open the sign-in page.</string>
-    <string name="error_session">The session is no longer valid. Sign in again.</string>
+    <string name="error_storage">The phone could not save the sign-in. Try again.</string>
 </resources>

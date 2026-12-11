@@ -19,6 +19,12 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
+    lint {
+        // Typos lit le français comme de l'anglais ; UseKtx demanderait une bibliothèque de plus ;
+        // ObsoleteSdkInt veut retirer -v26 du dossier de l'icône, que aapt exige.
+        disable += setOf("Typos", "UseKtx", "ObsoleteSdkInt")
+        warningsAsErrors = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -33,6 +33,14 @@ fun parseMe(json: String): Me {
     else Me(false, o.getString("user"))
 }
 
+/** Même schéma, même hôte, même port : la page de connexion annoncée par un fournisseur doit rester chez lui. */
+fun sameOrigin(a: String, b: String): Boolean {
+    fun origin(s: String) = runCatching { java.net.URI(s) }.getOrNull()
+        ?.let { u -> u.host?.let { Triple(u.scheme?.lowercase(), it.lowercase(), u.port) } }
+    val x = origin(a)
+    return x != null && x == origin(b)
+}
+
 /** L'API /api/v1 d'un serveur Ardoise. Appels bloquants : à lancer hors du fil de l'interface. */
 class Api(private val server: String, private val token: String? = null) {
     fun auth(): Oidc? = parseAuth(call("GET", "$server/api/v1/auth", null))
@@ -50,7 +58,7 @@ class Api(private val server: String, private val token: String? = null) {
     fun authorizationEndpoint(issuer: String): String {
         val url = JSONObject(call("GET", "$issuer/.well-known/openid-configuration", null, withToken = false))
             .getString("authorization_endpoint")
-        if (!url.startsWith("$issuer/")) throw org.json.JSONException("adresse de connexion hors du fournisseur")
+        if (!sameOrigin(url, issuer)) throw org.json.JSONException("adresse de connexion hors du fournisseur")
         return url
     }
 

@@ -57,6 +57,10 @@ class LiensTest {
 
     @Test
     fun reponsesDuServeur() {
+        assertTrue(sameOrigin("https://id.fr/application/o/authorize/", "https://id.fr/application/o/ardoise"))
+        for (other in listOf("https://id.fr.evil.example/authorize", "http://id.fr/authorize", "https://id.fr:8443/a", "pas une adresse")) {
+            assertTrue(other, !sameOrigin(other, "https://id.fr"))
+        }
         assertNull(parseAuth("""{"oidc":null}"""))
         assertEquals(Oidc("https://id.fr", "c"), parseAuth("""{"oidc":{"issuer":"https://id.fr/","client_id":"c"}}"""))
         assertTrue(runCatching { parseAuth("""{"version":"31"}""") }.isFailure) // pas un serveur Ardoise
