@@ -384,10 +384,15 @@ func (s *server) apiRecord(c apiCtx, p *Project, action string, b Bill) error {
 // l'appli envoie une modification en masse dépense par dépense, une seule notification suffit.
 func (s *server) quietEdit(pid, who string) bool {
 	key, now := pid+"\x00"+who, s.now()
-	if last, ok := s.lastEdit.Load(key); ok && now-last.(int64) < 60 {
+	s.lastEditMu.Lock()
+	defer s.lastEditMu.Unlock()
+	if last, ok := s.lastEdit[key]; ok && now-last < 60 {
 		return true
 	}
-	s.lastEdit.Store(key, now)
+	if s.lastEdit == nil {
+		s.lastEdit = map[string]int64{}
+	}
+	s.lastEdit[key] = now
 	return false
 }
 

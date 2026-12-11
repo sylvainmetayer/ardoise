@@ -66,8 +66,14 @@ func TestBulkEdit(t *testing.T) {
 		t.Fatal("écrit avant la confirmation")
 	}
 
-	// Second envoi : tout est écrit, le remboursement ne bouge pas.
+	// Confirmation avec un nombre qui n'est plus le bon : la page est redemandée, rien n'est écrit.
 	form.Set("confirm", "1")
+	form.Set("count", "2")
+	if rec := alice.do("POST", base+"/lot", form); rec.Code != 200 {
+		t.Fatalf("nombre changé : code %d", rec.Code)
+	}
+	// Second envoi : tout est écrit, le remboursement ne bouge pas.
+	form.Set("count", "3")
 	if loc := alice.post(base+"/lot", form); loc != base+"?ok=bulk" {
 		t.Fatalf("arrivée : %q", loc)
 	}
@@ -101,7 +107,7 @@ func TestBulkEdit(t *testing.T) {
 	}
 
 	// Toute la liste filtrée : seule la dépense trouvée par la recherche change.
-	all := url.Values{"all": {"1"}, "q": {"Pain"}, "to-cat": {"0"}, "confirm": {"1"}}
+	all := url.Values{"all": {"1"}, "q": {"Pain"}, "to-cat": {"0"}, "confirm": {"1"}, "count": {"1"}}
 	alice.post(base+"/lot", all)
 	after, _ = srv.st.Bills("maison", BillFilter{Deleted: &zero})
 	for _, b := range after {

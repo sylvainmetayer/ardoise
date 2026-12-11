@@ -300,7 +300,12 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 		Count, Kept int
 		Changes     []string
 		Fields      [][2]string // le formulaire reçu, renvoyé tel quel avec la confirmation
-	}{page: c.page, Back: c.page.Base + "?" + listQuery(filter.Search, picked, true).Encode()}
+	}{page: c.page}
+	back := listQuery(filter.Search, picked, true)
+	if n, err := strconv.ParseInt(f.Get("page"), 10, 64); err == nil && n > 0 {
+		back.Set("page", strconv.FormatInt(n, 10)) // retour à la page où les cases ont été cochées
+	}
+	data.Back = c.page.Base + "?" + back.Encode()
 	data.Title, data.Tab, data.Sub = c.page.T("Modifier plusieurs dépenses"), "depenses", true
 	fail := func(msg string) error {
 		data.Error = msg
@@ -416,7 +421,6 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 			b.PaymentModeID, b.PaymentMode = *pm, letter
 		}
 		if b.CategoryID != oldCat || b.PayerID != oldPayer || b.PaymentModeID != oldPm {
-			b.LastChanged = now
 			changed = append(changed, b)
 		}
 	}
@@ -424,21 +428,23 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 	if data.Count == 0 {
 		return fail(c.page.T("Rien à modifier : ces dépenses ont déjà ces valeurs, ou ce sont des remboursements."))
 	}
-	if f.Get("confirm") != "1" {
-		for _, k := range []string{"q", "payer", "cat", "pm", "all", "to-cat", "to-pm", "to-payer", "id"} {
+	// Le nombre affiché fait partie de l'accord : s'il a changé entre-temps, la confirmation est redemandée.
+	if f.Get("confirm") != "1" || f.Get("count") != strconv.Itoa(data.Count) {
+		for _, k := range []string{"q", "payer", "cat", "pm", "page", "all", "to-cat", "to-pm", "to-payer", "id"} {
 			for _, v := range f[k] {
 				data.Fields = append(data.Fields, [2]string{k, v})
 			}
 		}
 		return s.render(w, http.StatusOK, "lot.html", data)
 	}
-	// nil pour chacune : les personnes concernées ne changent pas.
-	if err := s.st.SaveBills(changed, make([][]int64, len(changed))); err != nil {
+	if err := s.st.BulkSet(pid, changed, now); err != nil {
 		return err
 	}
+	months := map[string]bool{} // le plafond d'une catégorie se vérifie une fois par mois touché
 	for _, b := range changed {
 		s.record(c.page.P, c.actor, "edit", billLine(*b), false)
-		if cat != nil {
+		if m := time.Unix(b.Timestamp, 0).Format("2006-01"); cat != nil && b.CategoryID == *cat && !months[m] {
+			months[m] = true
 			s.checkBudget(c.page.P, *b)
 		}
 	}

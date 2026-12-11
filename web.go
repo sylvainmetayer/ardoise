@@ -727,7 +727,8 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Found                    int64 // nombre de dépenses qui répondent à la recherche ou aux filtres
 		Select                   bool  // mode sélection
 		SelectURL                string
-	}{page: c.page, Select: sel, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
+		PageNo                   int64
+	}{page: c.page, Select: sel, PageNo: pg, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
 	data.Title, data.Tab = c.page.P.Name, "depenses"
 	if data.State, err = s.st.State(pid); err != nil {
 		return err

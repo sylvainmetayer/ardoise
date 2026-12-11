@@ -10,7 +10,7 @@
   {{if .Kept}}<p>{{if eq .Kept 1}}{{.T "1 remboursement garde sa catégorie et son payeur."}}{{else}}{{.Tf "%d remboursements gardent leur catégorie et leur payeur." .Kept}}{{end}}</p>{{end}}
   <form class="inline" method="post" action="{{.Base}}/lot">
     {{range .Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
-    <input type="hidden" name="confirm" value="1">
+    <input type="hidden" name="confirm" value="1"><input type="hidden" name="count" value="{{.Count}}">
     <button class="btn btn-primary" type="submit">{{.T "Oui, modifier"}}</button>
     <a class="btn btn-quiet" href="{{.Back}}">{{.T "Annuler"}}</a>
   </form>

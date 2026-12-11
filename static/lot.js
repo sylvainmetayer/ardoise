@@ -5,4 +5,5 @@ document.addEventListener("click", function (ev) {
   var boxes = b.form.querySelectorAll('input[name="id"]');
   var on = !Array.prototype.every.call(boxes, function (x) { return x.checked; });
   boxes.forEach(function (x) { x.checked = on; });
+  b.setAttribute("aria-pressed", String(on)); // dit au lecteur d'écran, et à l'œil, ce que le bouton vient de faire
 });

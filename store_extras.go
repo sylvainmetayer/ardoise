@@ -488,3 +488,24 @@ func (s *Store) Hints(projectID string) (string, error) {
 	j, err := json.Marshal(out)
 	return string(j), err
 }
+
+// BulkSet écrit le payeur, la catégorie et le moyen de paiement de plusieurs dépenses d'un projet en une
+// transaction. Ces colonnes seulement : une dépense modifiée ou jetée ailleurs entre la lecture et l'écriture
+// garde le reste, et une dépense à la corbeille n'en sort pas.
+func (s *Store) BulkSet(projectID string, bills []*Bill, now int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, b := range bills {
+		if _, err := tx.Exec(`UPDATE bills SET payer_id=?, category_id=?, payment_mode_id=?, payment_mode=?, last_changed=?
+			WHERE id=? AND project_id=? AND deleted=0`, b.PayerID, b.CategoryID, b.PaymentModeID, b.PaymentMode, now, b.ID, projectID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`UPDATE projects SET last_changed=? WHERE id=?`, now, projectID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

@@ -11,6 +11,7 @@
   <a class="board-line" href="{{.Base}}/soldes"><span>{{.MineWord}}</span><span class="board-fig {{.MineClass}}">{{signed .Mine}}</span></a>
 </div>{{end}}
 <form class="stack" method="get" action="{{.Base}}" role="search">
+  {{if .Select}}<input type="hidden" name="sel" value="1">{{end}}
   <div class="field">
     <label for="q">{{.T "Chercher une dépense"}}</label>
     <div class="search"><input class="input" id="q" name="q" type="search" autocomplete="off" value="{{.Query}}"><button class="btn" type="submit">{{.T "Chercher"}}</button></div>
@@ -30,14 +31,14 @@
         <option value="0">{{.T "Tous"}}</option>
         {{range .PaymentModes}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "pm")}} selected{{end}}>{{.Name}}</option>{{end}}
       </select></div>
-      <div class="inline"><button class="btn" type="submit">{{.T "Filtrer"}}</button><a class="btn btn-quiet" href="{{.Base}}">{{.T "Tout afficher"}}</a></div>
+      <div class="inline"><button class="btn" type="submit">{{.T "Filtrer"}}</button><a class="btn btn-quiet" href="{{.Base}}{{if .Select}}?sel=1{{end}}">{{.T "Tout afficher"}}</a></div>
     </div>
   </details>
 </form>
 {{if .Found}}<p role="status">{{if eq .Found 1}}{{.T "1 dépense trouvée"}}{{else}}{{.Tf "%d dépenses trouvées" .Found}}{{end}}</p>{{end}}
 {{if .Days}}{{if .Can 2}}<p><a class="btn btn-quiet" href="{{.SelectURL}}">{{if .Select}}{{.T "Quitter la sélection"}}{{else}}{{.T "Sélectionner des dépenses"}}{{end}}</a></p>{{end}}
 {{if .Select}}<form class="stack" method="post" action="{{.Base}}/lot">
-<input type="hidden" name="q" value="{{.Query}}">{{range $k, $v := .Picked}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
+<input type="hidden" name="q" value="{{.Query}}"><input type="hidden" name="page" value="{{.PageNo}}">{{range $k, $v := .Picked}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
 <p data-needs-js hidden><button class="btn" type="button" data-check-all>{{.T "Tout cocher sur cette page"}}</button></p>{{end}}
 <div>
   {{range .Days}}<h2 class="day">{{.Label}}</h2>
