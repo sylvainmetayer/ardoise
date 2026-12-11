@@ -8,6 +8,9 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Ce que l'écran d'un projet montre, lu d'un coup dans la base du téléphone. */
+/** Un remboursement : la catégorie que le serveur réserve à cet usage, inconnue (0) avant la première lecture. */
+fun ProjectData.isReimbursement(b: Bill) = reimbursementCategory != 0L && b.categoryId == reimbursementCategory
+
 data class ProjectData(
     val project: Project,
     val members: List<Member>,

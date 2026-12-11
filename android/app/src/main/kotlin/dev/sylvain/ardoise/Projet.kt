@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -30,17 +34,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -61,12 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -77,6 +71,12 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private fun dateOf(timestamp: Long): LocalDate = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
 private fun showDate(d: LocalDate): String = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
@@ -250,11 +250,11 @@ private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
     val modes = remember(d.paymentModes) { d.paymentModes.associate { it.id to it.name } }
     val reimbursement = stringResource(R.string.bill_reimbursement)
     // Ce que la recherche lit d'une dépense : quoi, commentaire, montant, payeur, bénéficiaires, catégorie, moyen.
-    val texts = remember(d.bills, names, categories, modes) {
+    val texts = remember(d.bills, names, categories, modes, reimbursement) {
         d.bills.associate { b ->
             b.id to fold(
                 listOf(b.what, b.comment, String.format(Locale.ROOT, "%.2f", b.amount), names[b.payerId], categories[b.categoryId], modes[b.paymentModeId])
-                    .plus(b.owerIds.map { names[it] }).plus(if (b.categoryId == d.reimbursementCategory) reimbursement else null)
+                    .plus(b.owerIds.map { names[it] }).plus(if (d.isReimbursement(b)) reimbursement else null)
                     .filterNotNull().joinToString(" "),
             )
         }
@@ -275,7 +275,7 @@ private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
                     Text(stringResource(R.string.form_owers), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
                     b.owerIds.forEach { Text(stringResource(R.string.detail_field, names[it] ?: "?", money(part[it] ?: 0.0, d.project.currency))) }
                     Spacer(Modifier.height(12.dp))
-                    if (b.categoryId == d.reimbursementCategory) Text(reimbursement)
+                    if (d.isReimbursement(b)) Text(reimbursement)
                     categories[b.categoryId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_category), it)) }
                     modes[b.paymentModeId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_mode), it)) }
                     if (b.comment.isNotEmpty()) Text(b.comment, Modifier.padding(top = 12.dp))
@@ -307,7 +307,7 @@ private fun Bills(d: ProjectData, canWrite: Boolean, onOpen: (Long) -> Unit) {
         items(bills, key = { it.id }) { b ->
             val payer = names[b.payerId] ?: "?"
             val line = stringResource(R.string.bill_line, showDate(dateOf(b.timestamp)), payer) +
-                (if (b.categoryId == d.reimbursementCategory) "\n" + reimbursement else "") +
+                (if (d.isReimbursement(b)) "\n" + reimbursement else "") +
                 (if (b.id in d.waiting) "\n" + stringResource(R.string.bill_waiting) else "")
             ListItem(
                 headlineContent = { Text(b.what) },

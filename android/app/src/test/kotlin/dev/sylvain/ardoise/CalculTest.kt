@@ -13,12 +13,17 @@ class CalculTest {
         assertTrue(found("resto zoe", text))
         assertTrue(found("", text))
         assertFalse(found("resto yann", text))
+        assertTrue(found("12,50", fold("Pain 12.50")))
     }
 
     @Test fun parts() {
         val members = listOf(Member(1, "a", 1.0, true), Member(2, "b", 2.0, true), Member(3, "c", 0.0, true))
         val s = shares(members, Bill(1, "x", "", 12.0, 0, 1, listOf(1, 2, 9), 0, 0))
         assertEquals(mapOf(1L to 4.0, 2L to 8.0), s)
+        // Les mêmes parts que le calcul des soldes : payeur hors de la dépense, chacun doit sa part.
+        val bill = Bill(1, "x", "", 10.0, 0, 9, listOf(1, 2, 3), 0, 0)
+        val bal = balances(members, listOf(bill))
+        shares(members, bill).forEach { (id, part) -> assertEquals(-part, bal.getValue(id), 1e-9) }
     }
 
     private fun m(id: Long, w: Double) = Member(id, "m$id", w, true)
