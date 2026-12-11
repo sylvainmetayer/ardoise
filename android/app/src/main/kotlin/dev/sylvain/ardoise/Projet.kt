@@ -104,6 +104,12 @@ internal val syncTurn = Mutex()
 
 private class Unreadable : Exception()
 
+/** Les répétitions du serveur, dans l'ordre du site. */
+private val REPEATS = linkedMapOf(
+    "n" to R.string.repeat_n, "d" to R.string.repeat_d, "w" to R.string.repeat_w, "b" to R.string.repeat_b,
+    "s" to R.string.repeat_s, "m" to R.string.repeat_m, "y" to R.string.repeat_y,
+)
+
 private const val PIECES = "dev.sylvain.ardoise.pieces" // l'autorité du FileProvider du manifeste
 private const val PIECE_MAX = 10 shl 20 // la limite du serveur
 private val PIECE_TYPES = arrayOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf")
@@ -310,7 +316,15 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
             }
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
             PullToRefreshBox(isRefreshing = false, onRefresh = { if (running[0]?.isActive != true) sync() }, modifier = Modifier.fillMaxSize()) {
-                if (tab == 0) Bills(d, canWrite, shared != null, ::viewPiece, ::attachPiece, ::removePiece) { editing = it } else Balances(d, canWrite) { settling = it }
+                if (tab == 0) {
+                    Bills(d, canWrite, shared != null, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b ->
+                        scope.launch {
+                            data = withContext(Dispatchers.IO) { base.restoreBill(pid, b); base.load(pid) }
+                            Envoi.schedule(context)
+                            sync()
+                        }
+                    }) { editing = it }
+                } else Balances(d, canWrite) { settling = it }
             }
         }
     }
@@ -319,7 +333,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
 @Composable
 private fun Bills(
     d: ProjectData, canWrite: Boolean, shared: Boolean,
-    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onOpen: (Long) -> Unit,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
@@ -344,6 +358,7 @@ private fun Bills(
     }
     var query by rememberSaveable { mutableStateOf("") }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
+    var trash by rememberSaveable { mutableStateOf(false) }
     val bills = remember(d.bills, texts, query) { d.bills.filter { found(query.trim(), texts[it.id].orEmpty()) } }
 
     d.bills.firstOrNull { it.id == detail }?.let { b ->
@@ -361,6 +376,10 @@ private fun Bills(
                     if (d.isReimbursement(b)) Text(reimbursement)
                     categories[b.categoryId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_category), it)) }
                     modes[b.paymentModeId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_mode), it)) }
+                    REPEATS[b.repeat ?: "n"]?.takeIf { b.repeat != "n" && b.repeat != null }?.let { r ->
+                        Text(stringResource(R.string.detail_field, stringResource(R.string.form_repeat), stringResource(r)))
+                        b.repeatUntil?.let { u -> runCatching { LocalDate.parse(u) }.getOrNull()?.let { Text(stringResource(R.string.form_until, showDate(it))) } }
+                    }
                     if (b.comment.isNotEmpty()) Text(b.comment, Modifier.padding(top = 12.dp))
                     if (b.id in d.waiting) Text(stringResource(R.string.bill_waiting), Modifier.padding(top = 12.dp))
                     Text(stringResource(R.string.piece_title), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
@@ -385,6 +404,28 @@ private fun Bills(
                 if (canWrite) TextButton(onClick = { detail = null; onOpen(b.id) }) { Text(stringResource(R.string.detail_edit)) }
             },
             dismissButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.close)) } },
+        )
+    }
+
+    if (trash && d.trashed.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { trash = false },
+            title = { Text(stringResource(R.string.trash_title)) },
+            text = {
+                LazyColumn {
+                    item { Text(stringResource(R.string.trash_help), style = MaterialTheme.typography.bodySmall) }
+                    items(d.trashed, key = { it.id }) { b ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                                Text(b.what)
+                                Text(showDate(dateOf(b.timestamp)) + ", " + money(b.amount, d.project.currency), style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (canWrite) TextButton(onClick = { onRestore(b) }) { Text(stringResource(R.string.trash_restore)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { trash = false }) { Text(stringResource(R.string.close)) } },
         )
     }
 
@@ -416,6 +457,9 @@ private fun Bills(
                 modifier = Modifier.clickable { detail = b.id },
             )
             HorizontalDivider()
+        }
+        if (d.trashed.isNotEmpty() && query.isBlank()) {
+            item(key = "trash") { TextButton(onClick = { trash = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.trash_open, d.trashed.size)) } }
         }
     }
 }
@@ -491,7 +535,10 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
     var comment by rememberSaveable { mutableStateOf(bill?.comment.orEmpty()) }
     // La personne liée au compte n'est connue qu'après la première lecture du serveur : proposée dès qu'elle arrive.
     LaunchedEffect(self) { if (bill == null && payer == 0L) payer = self }
-    var picking by remember { mutableStateOf(false) }
+    var repeat by rememberSaveable { mutableStateOf(bill?.repeat ?: "n") }
+    // Le jour de fin de la répétition, 0 : sans fin.
+    var until by rememberSaveable { mutableStateOf(bill?.repeatUntil?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() } ?: 0L) }
+    var picking by remember { mutableStateOf(0) } // 1 : la date de la dépense, 2 : la fin de la répétition
     var error by remember { mutableIntStateOf(0) }
 
     fun save() {
@@ -511,20 +558,29 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
             date == LocalDate.now() -> Instant.now().epochSecond
             else -> date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toEpochSecond()
         }
-        onSave(Bill(bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode, hasAttachment = bill?.hasAttachment ?: false))
+        onSave(
+            Bill(
+                bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
+                hasAttachment = bill?.hasAttachment ?: false,
+                // Inconnue et laissée sur « Jamais » : rien n'est envoyé, celle du serveur reste.
+                repeat = if (bill != null && bill.repeat == null && repeat == "n") null else repeat,
+                repeatUntil = if (repeat != "n" && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
+            ),
+        )
     }
 
-    if (picking) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.ofEpochDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    if (picking != 0) {
+        val shown = if (picking == 2 && until != 0L) until else day
+        val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.ofEpochDay(shown).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         DatePickerDialog(
-            onDismissRequest = { picking = false },
+            onDismissRequest = { picking = 0 },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { day = it / 86_400_000 }
-                    picking = false
+                    state.selectedDateMillis?.let { if (picking == 2) until = it / 86_400_000 else day = it / 86_400_000 }
+                    picking = 0
                 }) { Text(stringResource(R.string.ok)) }
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { picking = 0 }) { Text(stringResource(R.string.cancel)) } },
         ) { DatePicker(state) }
     }
 
@@ -553,7 +609,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
                 suffix = { Text(d.project.currency) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
-            OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { picking = 1 }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.form_date, showDate(LocalDate.ofEpochDay(day))))
             }
             Text(stringResource(R.string.form_payer), style = MaterialTheme.typography.titleSmall)
@@ -584,6 +640,19 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
                 Text(stringResource(R.string.form_mode), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     modes.forEach { c -> FilterChip(selected = mode == c.id, onClick = { mode = if (mode == c.id) 0 else c.id }, label = { Text(c.name) }) }
+                }
+            }
+            // Le serveur recrée la dépense à chaque échéance, jusqu'à la date de fin s'il y en a une.
+            Text(stringResource(R.string.form_repeat), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                REPEATS.forEach { (code, label) -> FilterChip(selected = repeat == code, onClick = { repeat = code }, label = { Text(stringResource(label)) }) }
+            }
+            if (repeat != "n") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { picking = 2 }, modifier = Modifier.weight(1f)) {
+                        Text(if (until == 0L) stringResource(R.string.form_until_none) else stringResource(R.string.form_until, showDate(LocalDate.ofEpochDay(until))))
+                    }
+                    if (until != 0L) TextButton(onClick = { until = 0 }) { Text(stringResource(R.string.form_until_clear)) }
                 }
             }
             OutlinedTextField(

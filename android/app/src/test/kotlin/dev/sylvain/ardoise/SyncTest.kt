@@ -1,12 +1,21 @@
 package dev.sylvain.ardoise
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
 class SyncTest {
+    @Test fun repetitionInconnueJamaisEnvoyee() {
+        val old = parseBill(org.json.JSONObject("""{"id":1,"what":"x","amount":1,"timestamp":1,"payer_id":1,"ower_ids":[1]}"""))
+        assertFalse(billJson(old).has("repeat"))
+        val known = parseBill(billJson(old.copy(repeat = "m", repeatUntil = "2027-01-31")))
+        assertEquals("m" to "2027-01-31", known.repeat to known.repeatUntil)
+        assertEquals("", billJson(known.copy(repeatUntil = null)).getString("repeat_until"))
+    }
+
     private fun bill(id: Long, what: String = "x") = Bill(id, what, "", 10.0, 1_800_000_000, 1, listOf(1), 0, 0)
     private val project = Project("p", "P", false)
 

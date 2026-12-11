@@ -19,6 +19,8 @@ data class Bill(
     val paymentModeId: Long,
     val deleted: Boolean = false,
     val hasAttachment: Boolean = false,
+    val repeat: String? = null, // nul : inconnue (copie d'une ancienne version), jamais envoyée ; n jamais, d jour, w semaine, b deux semaines, s le 1er et le 15, m mois, y année
+    val repeatUntil: String? = null, // AAAA-MM-JJ
 )
 
 data class Transfer(val from: Long, val to: Long, val amount: Double)

@@ -18,6 +18,7 @@ data class ProjectData(
     val paymentModes: List<Label>,
     val reimbursementCategory: Long,
     val bills: List<Bill>, // hors corbeille, la plus récente d'abord
+    val trashed: List<Bill>, // la corbeille
     val waiting: Set<Long>, // dépenses dont une modification n'est pas encore envoyée
     val refused: Int, // modifications que le serveur a refusées depuis la dernière lecture
     val synced: Boolean, // déjà lu une fois du serveur
@@ -27,7 +28,9 @@ data class ProjectData(
  * La copie des projets sur le téléphone, et la file des modifications à envoyer.
  * Une dépense est gardée telle que le serveur la décrit (JSON). Appels bloquants.
  */
-class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAME, null, 2), Local {
+private const val RESTORE = """{"deleted":false}"""
+
+class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAME, null, 3), Local {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
@@ -46,6 +49,8 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
             db.execSQL("ALTER TABLE member ADD COLUMN user_id TEXT")
             db.execSQL(MODES)
         }
+        // Répétition et pièce jointe de chaque dépense : tout est relu au prochain passage.
+        if (old < 3) db.execSQL("UPDATE project SET since=NULL")
     }
 
     // Dépenses provisoires déjà envoyées : (projet, identifiant provisoire) vers celui du serveur.
@@ -108,6 +113,8 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
         val head = db.rows("SELECT $projectColumns, reimb, since, refused FROM project WHERE id=?", pid) {
             Triple(readProject(it), it.getLong(6) to !it.isNull(7), it.getInt(8))
         }.firstOrNull() ?: return null
+        val all = db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }
+            .sortedWith(compareByDescending<Bill> { it.timestamp }.thenByDescending { it.id })
         return ProjectData(
             project = head.first,
             members = db.rows("SELECT id, name, weight, activated, user_id FROM member WHERE pid=? ORDER BY rowid", pid) {
@@ -116,8 +123,8 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
             paymentModes = db.rows("SELECT id, name FROM mode WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1)) },
             categories = db.rows("SELECT id, name FROM category WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1)) },
             reimbursementCategory = head.second.first,
-            bills = db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }
-                .filter { !it.deleted }.sortedWith(compareByDescending<Bill> { it.timestamp }.thenByDescending { it.id }),
+            bills = all.filter { !it.deleted },
+            trashed = all.filter { it.deleted },
             waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=?", pid) { it.getLong(0) }.toSet(),
             refused = head.third,
             synced = head.second.second,
@@ -144,12 +151,21 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
         // Provisoire : l'opposé de l'heure, jamais réutilisé. Une dépense ouverte sous son identifiant provisoire
         // et envoyée entre-temps est retrouvée sous celui du serveur.
         val b = if (bill.id == 0L) bill.copy(id = -System.currentTimeMillis()) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
-        val body = billJson(b).apply { remove("id"); remove("deleted") }.toString()
+        // Modifiée juste après sa sortie de la corbeille, avant l'envoi : la restauration part avec la modification.
+        val restoring = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=?", pid, b.id.toString()) { it.getString(0) }.any { it == RESTORE }
+        val body = billJson(b).apply { remove("id"); remove("deleted"); if (restoring) put("deleted", false) }.toString()
         db.putBill(pid, b)
         val set = ContentValues().apply { put("body", body) }
         if (db.update("outbox", set, "pid=? AND bill_id=?", arrayOf(pid, b.id.toString())) == 0) {
             db.queue(pid, b.id, if (b.id < 0) Op.CREATE else Op.PATCH, body)
         }
+    }
+
+    /** Sort une dépense de la corbeille : le serveur ne change que ce champ. */
+    fun restoreBill(pid: String, bill: Bill) = tx { db ->
+        db.putBill(pid, bill.copy(deleted = false))
+        db.delete("outbox", "pid=? AND bill_id=?", arrayOf(pid, bill.id.toString()))
+        db.queue(pid, bill.id, Op.PATCH, RESTORE)
     }
 
     /** Met une dépense à la corbeille. Jamais envoyée au serveur, elle disparaît simplement. */
