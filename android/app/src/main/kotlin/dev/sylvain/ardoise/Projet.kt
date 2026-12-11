@@ -102,13 +102,13 @@ fun parseAmount(text: String): Double? =
 // Une synchronisation à la fois dans toute l'appli : deux envois de la même file se marcheraient dessus.
 internal val syncTurn = Mutex()
 
-/** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 private class Unreadable : Exception()
 
 private const val PIECES = "dev.sylvain.ardoise.pieces" // l'autorité du FileProvider du manifeste
 private const val PIECE_MAX = 10 shl 20 // la limite du serveur
 private val PIECE_TYPES = arrayOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf")
 
+/** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: Long, shared: Uri?, sharedDone: () -> Unit, onBack: () -> Unit, onGone: () -> Unit, onSessionLost: () -> Unit) {
@@ -149,8 +149,11 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
     var settling by remember { mutableStateOf<Transfer?>(null) }
 
     // Les pièces jointes passent par le réseau, sans file d'attente : hors ligne, l'erreur s'affiche.
+    val piecing = remember { arrayOfNulls<Job>(1) }
+
     fun piece(work: () -> Unit, then: () -> Unit = {}) {
-        scope.launch {
+        if (piecing[0]?.isActive == true) return // une pièce à la fois : elles partagent le dossier du cache
+        piecing[0] = scope.launch {
             busy = true
             val failure = withContext(Dispatchers.IO) { runCatching(work).exceptionOrNull() }
             busy = false
@@ -159,6 +162,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
                 failure is ApiException && failure.status == 401 -> return@launch onSessionLost()
                 failure is ApiException && failure.status == 413 -> R.string.piece_too_big
                 failure is ApiException && failure.status == 415 -> R.string.piece_type
+                failure is ApiException && failure.status == 403 -> R.string.piece_forbidden
                 failure is ActivityNotFoundException -> R.string.piece_no_viewer
                 failure is Unreadable -> R.string.piece_unreadable
                 failure is ApiException -> R.string.sync_failed
@@ -172,6 +176,8 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
         val dir = File(context.cacheDir, "pieces").apply { deleteRecursively(); mkdirs() }
         val raw = File(dir, "piece")
         val type = api.attachment(pid, id, raw)
+        // Autre chose qu'une pièce (la page d'un portail Wi-Fi…) ne s'ouvre pas.
+        if (type !in PIECE_TYPES) throw Unreadable().also { raw.delete() }
         val ext = mapOf("application/pdf" to "pdf", "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/heic" to "heic", "image/heif" to "heif")[type] ?: "bin"
         val file = File(dir, "piece.$ext").also { raw.renameTo(it) }
         context.startActivity(
@@ -187,6 +193,7 @@ fun ProjectScreen(api: Api, base: Base, pid: String, me: String?, guestMember: L
             .getOrElse { throw Unreadable() }
         if (bytes.size > PIECE_MAX) throw ApiException(413, "trop gros", false)
         api.putAttachment(pid, id, bytes)
+        File(context.cacheDir, "pieces/photo.jpg").delete()
     }) {
         if (uri == null) sharedDone()
         sync()
@@ -365,7 +372,7 @@ private fun Bills(
                         if (canWrite) {
                             if (b.hasAttachment) Text(stringResource(R.string.piece_replaces), style = MaterialTheme.typography.bodySmall)
                             if (shared) TextButton(onClick = { act { onAttach(b.id, null) } }) { Text(stringResource(R.string.piece_attach_shared)) }
-                            TextButton(onClick = { act { File(context.cacheDir, "pieces").mkdirs(); camera.launch(photo) } }) { Text(stringResource(R.string.piece_photo)) }
+                            TextButton(onClick = { act { File(context.cacheDir, "pieces").apply { mkdirs(); resolve("photo.jpg").delete() }; camera.launch(photo) } }) { Text(stringResource(R.string.piece_photo)) }
                             TextButton(onClick = { act { picker.launch(PIECE_TYPES) } }) { Text(stringResource(R.string.piece_pick)) }
                             if (b.hasAttachment) TextButton(onClick = { act { onRemove(b.id) } }) { Text(stringResource(R.string.piece_remove)) }
                         } else if (!b.hasAttachment) {
@@ -504,7 +511,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> 
             date == LocalDate.now() -> Instant.now().epochSecond
             else -> date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toEpochSecond()
         }
-        onSave(Bill(bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode))
+        onSave(Bill(bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode, hasAttachment = bill?.hasAttachment ?: false))
     }
 
     if (picking) {

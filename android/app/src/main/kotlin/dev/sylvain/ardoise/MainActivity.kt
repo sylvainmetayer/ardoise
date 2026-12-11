@@ -72,7 +72,10 @@ class MainActivity : ComponentActivity() {
     private val shared = mutableStateOf<Uri?>(null)
 
     private fun read(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND) shared.value = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else redirect.value = intent?.data
+        if (intent?.action != Intent.ACTION_SEND) return run { redirect.value = intent?.data }
+        // Un fichier prêté par une autre appli seulement : ni chemin de fichier, ni fichier de cette appli-ci.
+        shared.value = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            ?.takeIf { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,7 +83,7 @@ class MainActivity : ComponentActivity() {
         // La barre du haut est une ardoise sombre dans les deux modes : icônes d'état claires.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // À la création seulement : après une rotation, le même retour ne doit pas être rejoué.
-        if (savedInstanceState == null) read(intent)
+        if (savedInstanceState == null) read(intent) else shared.value = savedInstanceState.getParcelable("shared", Uri::class.java)
         val session = Session(applicationContext)
         val base = Base.get(applicationContext)
         setContent {
@@ -88,6 +91,12 @@ class MainActivity : ComponentActivity() {
                 App(session, base, redirect.value, { redirect.value = null }, shared.value) { shared.value = null }
             }
         }
+    }
+
+    // Le fichier reçu survit à une rotation, et à l'activité tuée pendant que l'appareil photo est devant.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putParcelable("shared", shared.value)
     }
 
     override fun onNewIntent(intent: Intent) {

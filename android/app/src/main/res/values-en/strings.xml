@@ -67,6 +67,7 @@
     <string name="piece_type">This file type is not accepted: photo (JPEG, PNG, WebP, HEIC) or PDF.</string>
     <string name="piece_no_viewer">No app on this phone can open this file.</string>
     <string name="piece_unreadable">This file could not be read on the phone.</string>
+    <string name="piece_forbidden">This project does not allow replacing or removing an attachment.</string>
     <string name="piece_shared">File received: open a project, then tap the expense to attach it to.</string>
     <string name="piece_shared_here">File received: tap the expense to attach it to.</string>
     <string name="plan_empty">Everyone is settled.</string>
