@@ -26,7 +26,7 @@ components:
         error: { type: string }
     Project:
       type: object
-      required: [id, name, deletion_disabled, access_level, last_changed]
+      required: [id, name, currency, archived_at, deletion_disabled, access_level, last_changed]
       properties:
         id: { type: string }
         name: { type: string }
@@ -39,13 +39,14 @@ components:
         last_changed: { type: integer }
     Member:
       type: object
-      required: [id, name, weight, activated, last_changed]
+      required: [id, name, weight, activated, color, last_changed]
       properties:
         id: { type: integer }
         name: { type: string }
         weight: { type: number }
         activated: { type: boolean }
-        user_id: { type: [string, "null"], description: the account this person is linked to }
+        color: { type: [string, "null"] }
+        user_id: { type: [string, "null"], description: "the account this person is linked to; never sent to a guest" }
         last_changed: { type: integer }
     Label:
       type: object
@@ -78,7 +79,7 @@ components:
         last_changed: { type: integer }
   responses:
     Unauthorized:
-      description: Missing or invalid token.
+      description: Missing or invalid token (with a WWW-Authenticate header).
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     TooManyRequests:
       description: Too many failed logins from this address.
@@ -98,7 +99,7 @@ paths:
                 properties:
                   kind: { type: string, enum: [account, guest] }
                   user: { type: string, description: account only }
-                  name: { type: string, description: guest only }
+                  label: { type: [string, "null"], description: "guest only, the label of the link" }
                   project_id: { type: string, description: guest only }
                   member_id: { type: integer, description: guest only, the person the link is attached to }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -124,12 +125,17 @@ paths:
           schema: { type: integer, minimum: 0 }
           description: >
             The next_since of the previous answer. Only expenses changed after it are
-            returned. Without it, every expense is returned.
+            returned. Without it, every expense is returned. next_since overlaps the
+            previous call by a few minutes, so expenses already received come again:
+            replace them.
       responses:
         "200":
           description: >
-            People, categories and payment methods always come in full. Expenses the
-            client holds that are missing from bill_ids were deleted for good.
+            People, categories and payment methods always come in full. bill_ids lists
+            every expense the server still holds, trash included: expenses the client
+            holds that are missing from it were deleted for good; an id the client has
+            never seen calls for a sync without since. The answer is not one snapshot:
+            an expense may name a person added a moment later, found at the next call.
           content:
             application/json:
               schema:

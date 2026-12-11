@@ -14,7 +14,10 @@ import (
 // Le jeton voyage dans « Authorization: Bearer … » : un mot de passe d'appli (il désigne son compte)
 // ou le jeton d'un lien d'invité sans mot de passe (il désigne son projet).
 
-const apiV1 = "/api/v1"
+const (
+	apiV1       = "/api/v1"
+	syncOverlap = 300 // secondes
+)
 
 // apiCtx : qui appelle. Un compte (uid) ou un invité (share).
 type apiCtx struct {
@@ -39,6 +42,7 @@ func (s *Store) AppPasswordUser(token string) (string, error) {
 
 func (s *server) api(h func(w http.ResponseWriter, r *http.Request, c apiCtx) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		ip, now := s.clientIP(r), s.now()
 		if s.fails.blocked(ip, now) {
 			apiError(w, http.StatusTooManyRequests, "too many failed logins, retry later")
@@ -48,8 +52,9 @@ func (s *server) api(h func(w http.ResponseWriter, r *http.Request, c apiCtx) er
 			w.Header().Set("WWW-Authenticate", `Bearer realm="Ardoise"`)
 			apiError(w, http.StatusUnauthorized, msg)
 		}
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if token = strings.TrimSpace(token); !ok || token == "" {
+		// Le nom du schéma s'écrit en toute casse (RFC 7235).
+		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		if token = strings.TrimSpace(token); !strings.EqualFold(scheme, "Bearer") || token == "" {
 			deny("authentication required")
 			return
 		}
@@ -64,10 +69,15 @@ func (s *server) api(h func(w http.ResponseWriter, r *http.Request, c apiCtx) er
 				serverError(w, err)
 				return
 			}
-			// Un lien protégé par un mot de passe ne passe pas par ici : son jeton seul ne suffit pas.
-			if err != nil || (sh.Passwd != nil && *sh.Passwd != "") {
+			if err != nil {
 				s.fails.fail(ip, now)
 				deny("invalid token")
+				return
+			}
+			// Un lien protégé par un mot de passe ne passe pas par ici : son jeton seul ne suffit pas.
+			// Le jeton est le bon, ce n'est pas un essai au hasard : il ne compte pas comme un échec.
+			if sh.Passwd != nil && *sh.Passwd != "" {
+				deny("this guest link has a password, it cannot be used here")
 				return
 			}
 			c.share = &sh
@@ -75,7 +85,6 @@ func (s *server) api(h func(w http.ResponseWriter, r *http.Request, c apiCtx) er
 			serverError(w, err)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		if err := h(w, r, c); err != nil {
 			serverError(w, err)
 		}
@@ -98,6 +107,8 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+apiV1+"/me", s.api(s.apiMe))
 	mux.HandleFunc("GET "+apiV1+"/projects", s.api(s.apiProjects))
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/sync", s.api(s.apiSync))
+	// Une adresse inconnue de l'API répond en JSON, pas par la page 404 du web.
+	mux.HandleFunc(apiV1+"/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "unknown route") })
 }
 
 func (s *server) apiMe(w http.ResponseWriter, _ *http.Request, c apiCtx) error {
@@ -105,11 +116,8 @@ func (s *server) apiMe(w http.ResponseWriter, _ *http.Request, c apiCtx) error {
 		writeJSON(w, http.StatusOK, map[string]any{"kind": "account", "user": c.uid})
 		return nil
 	}
-	actor, err := s.linkActor(*c.share)
-	if err != nil {
-		return err
-	}
-	out := map[string]any{"kind": "guest", "name": actor, "project_id": c.share.ProjectID}
+	// label : le libellé du lien, tel quel ; le nom de la personne se lit dans la synchro par member_id.
+	out := map[string]any{"kind": "guest", "label": c.share.Label, "project_id": c.share.ProjectID}
 	if mid, err := s.st.LinkMember(c.share.ID); err != nil {
 		return err
 	} else if mid != nil {
@@ -162,7 +170,9 @@ func apiLabels(ls []Label) []map[string]any {
 
 // apiSync rend l'état d'un projet. Personnes, catégories et moyens de paiement viennent toujours en entier ;
 // les dépenses seulement si elles ont changé après ?since=, corbeille comprise (deleted). bill_ids liste toutes
-// les dépenses encore connues du serveur : celles que le client a en plus ont été supprimées pour de bon.
+// les dépenses encore connues du serveur, corbeille comprise : celles que le client a en plus ont été supprimées
+// pour de bon. Les lectures ne sont pas faites d'un seul trait : une dépense peut citer une personne arrivée
+// juste après, le client la retrouve à l'appel suivant.
 func (s *server) apiSync(w http.ResponseWriter, r *http.Request, c apiCtx) error {
 	pid := r.PathValue("pid")
 	level, err := s.apiLevel(c, pid)
@@ -181,7 +191,7 @@ func (s *server) apiSync(w http.ResponseWriter, r *http.Request, c apiCtx) error
 	if v := r.URL.Query().Get("since"); v != "" {
 		since, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || since < 0 {
-			apiError(w, http.StatusBadRequest, "since must be a positive integer")
+			apiError(w, http.StatusBadRequest, "since must be a non-negative integer")
 			return nil
 		}
 		f.Since, f.HasSince = since, true
@@ -209,8 +219,12 @@ func (s *server) apiSync(w http.ResponseWriter, r *http.Request, c apiCtx) error
 	}
 	ms := make([]map[string]any, 0, len(members))
 	for _, m := range members {
-		ms = append(ms, map[string]any{"id": m.ID, "name": m.Name, "weight": m.Weight, "activated": m.Activated,
-			"user_id": m.UserID, "last_changed": m.LastChanged})
+		row := map[string]any{"id": m.ID, "name": m.Name, "weight": m.Weight, "activated": m.Activated,
+			"color": m.Color, "last_changed": m.LastChanged}
+		if c.share == nil { // un invité n'a pas à connaître les identifiants de compte
+			row["user_id"] = m.UserID
+		}
+		ms = append(ms, row)
 	}
 	bs := make([]map[string]any, 0, len(bills))
 	for _, b := range bills {
@@ -228,8 +242,10 @@ func (s *server) apiSync(w http.ResponseWriter, r *http.Request, c apiCtx) error
 		ids = []int64{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		// À renvoyer tel quel dans ?since= : une seconde de recouvrement, pour ne rien manquer de la seconde en cours.
-		"next_since": now - 1,
+		// À renvoyer tel quel dans ?since=. Une dépense est datée au début de sa requête et écrite à la fin :
+		// le recouvrement couvre la plus longue (envoi d'une pièce jointe, 2 min). Le client reçoit donc
+		// des dépenses qu'il a déjà, et les remplace.
+		"next_since": now - syncOverlap,
 		"project":    apiProject(p, level), "members": ms, "categories": apiLabels(cats), "payment_modes": apiLabels(modes),
 		"reimbursement_category_id": categoryReimburse, "bills": bs, "bill_ids": ids,
 	})
