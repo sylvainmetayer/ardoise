@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// API v1 : l'API propre d'Ardoise, pour son appli Android (issue #5). Lecture seule pour l'instant ;
-// sa description est dans api/openapi.yaml.
+// API v1 : l'API propre d'Ardoise, pour son appli Android (issue #5). Ici la connexion et la lecture,
+// l'écriture dans api_v1_ecriture.go ; sa description est dans api/openapi.yaml.
 //
 // Le jeton voyage dans « Authorization: Bearer … » : un mot de passe d'appli (il désigne son compte)
 // ou le jeton d'un lien d'invité sans mot de passe (il désigne son projet).
@@ -107,6 +107,12 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+apiV1+"/me", s.api(s.apiMe))
 	mux.HandleFunc("GET "+apiV1+"/projects", s.api(s.apiProjects))
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/sync", s.api(s.apiSync))
+	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/bills", s.api(s.apiCreateBill))
+	mux.HandleFunc("PATCH "+apiV1+"/projects/{pid}/bills/{bid}", s.api(s.apiEditBill))
+	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/bills/{bid}", s.api(s.apiDeleteBill))
+	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiGetPiece))
+	mux.HandleFunc("PUT "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiPutPiece))
+	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiDeletePiece))
 	// Une adresse inconnue de l'API répond en JSON, pas par la page 404 du web.
 	mux.HandleFunc(apiV1+"/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "unknown route") })
 }
@@ -226,17 +232,13 @@ func (s *server) apiSync(w http.ResponseWriter, r *http.Request, c apiCtx) error
 		}
 		ms = append(ms, row)
 	}
+	attached, err := s.st.AttachedBills(pid)
+	if err != nil {
+		return err
+	}
 	bs := make([]map[string]any, 0, len(bills))
 	for _, b := range bills {
-		owers := b.OwerIDs
-		if owers == nil {
-			owers = []int64{}
-		}
-		bs = append(bs, map[string]any{"id": b.ID, "what": b.What, "comment": b.Comment, "amount": b.Amount,
-			"timestamp": b.Timestamp, "payer_id": b.PayerID, "ower_ids": owers, "category_id": b.CategoryID,
-			"payment_mode_id": b.PaymentModeID, "repeat": b.Repeat, "repeat_freq": b.RepeatFreq,
-			"repeat_all_active": b.RepeatAllActive != 0, "repeat_until": b.RepeatUntil,
-			"deleted": b.Deleted != 0, "last_changed": b.LastChanged})
+		bs = append(bs, apiBill(b, attached[b.ID]))
 	}
 	if ids == nil {
 		ids = []int64{}

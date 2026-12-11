@@ -222,8 +222,8 @@ Un projet personnel jeune, utilisé par le foyer de son auteur.
 ## API
 
 À côté de l'API de Cospend, Ardoise a la sienne sous `/api/v1`, décrite dans
-[`api/openapi.yaml`](api/openapi.yaml) : identité, liste des projets, synchro d'un projet.
-Lecture seule pour l'instant ; elle servira à l'appli Android
+[`api/openapi.yaml`](api/openapi.yaml) : identité, liste des projets, synchro d'un projet,
+création et modification d'une dépense, pièce jointe. Elle servira à l'appli Android
 ([issue 5](https://github.com/sylvainmetayer/ardoise/issues/5)). Le jeton
 (`Authorization: Bearer …`) est un mot de passe d'appli ou le jeton d'un lien d'invité sans
 mot de passe. Derrière un proxy d'authentification, `/api/v1/*` doit atteindre Ardoise sans

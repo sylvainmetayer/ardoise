@@ -346,6 +346,58 @@ func (s *server) webPiece(w http.ResponseWriter, r *http.Request, c wctx) error 
 
 var uploadSlots = make(chan struct{}, 2)
 
+// uploadSlot prend une des places d'envoi et borne la lecture du corps à deux minutes. Rend de quoi la libérer,
+// ou false si le client est parti avant d'en avoir une.
+func uploadSlot(w http.ResponseWriter, r *http.Request) (func(), bool) {
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(2 * time.Minute)) // sans effet (erreur ignorée) si la connexion ne le permet pas
+	select {
+	case uploadSlots <- struct{}{}:
+		return func() { <-uploadSlots; rc.SetReadDeadline(time.Time{}) }, true
+	case <-r.Context().Done():
+		rc.SetReadDeadline(time.Time{})
+		return nil, false
+	}
+}
+
+// savePiece vérifie le type et la place du projet, écrit le fichier et l'attache à la dépense, qui est marquée
+// modifiée pour que les applis la relisent. Rend 0 si c'est fait, sinon le code HTTP et le message (à traduire).
+func (s *server) savePiece(pid string, billID int64, data []byte, filename string) (int, string, error) {
+	typ, ext := sniffPiece(data[:min(len(data), 512)])
+	if typ == "" {
+		return http.StatusUnsupportedMediaType, "Ce type de fichier n’est pas accepté : envoie une photo (JPEG, PNG, WebP, HEIC) ou un PDF.", nil
+	}
+	// shortcut: plafond fixe par projet, sans réglage ; à rendre réglable si un projet en a vraiment besoin de plus.
+	if used, err := s.st.PiecesSize(pid, billID); err != nil {
+		return 0, "", err
+	} else if used+int64(len(data)) > pieceQuota {
+		return http.StatusRequestEntityTooLarge, "Ce projet a atteint la place permise pour ses pièces jointes (500 Mo) : retire d’abord des pièces.", nil
+	}
+	file, err := s.st.writePiece(data)
+	if err != nil {
+		return 0, "", err
+	}
+	sum := sha256.Sum256(data)
+	a := Attachment{ProjectID: pid, BillID: billID, Name: pieceName(filename, ext), Mime: typ, Size: int64(len(data)),
+		SHA256: hex.EncodeToString(sum[:]), Ts: s.now(), File: file}
+	old, err := s.st.SetAttachment(&a)
+	if err != nil {
+		s.st.removePieces([]string{file}) // la dépense a disparu entre-temps, ou la base a refusé : pas de fichier sans ligne
+		if errors.Is(err, errNotFound) {
+			return http.StatusNotFound, "Cette dépense n’existe pas ou plus.", nil
+		}
+		return 0, "", err
+	}
+	s.st.removePieces([]string{old})
+	return 0, "", s.st.TouchBill(pid, billID, s.now())
+}
+
+// TouchBill marque la dépense modifiée : sa pièce jointe a changé.
+func (s *Store) TouchBill(projectID string, billID, now int64) error {
+	_, err := s.db.Exec(`UPDATE bills SET last_changed=? WHERE id=? AND project_id=?`, now, billID, projectID)
+	return err
+}
+
 func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error {
 	b, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
@@ -368,15 +420,11 @@ func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error
 	}
 	// Un envoi tient une fois en mémoire : deux à la fois au plus, pour rester sous la mémoire du conteneur. Le corps
 	// doit arriver en deux minutes, sinon un envoi au goutte-à-goutte garderait sa place indéfiniment.
-	rc := http.NewResponseController(w)
-	rc.SetReadDeadline(time.Now().Add(2 * time.Minute)) // sans effet (erreur ignorée) si la connexion ne le permet pas
-	defer rc.SetReadDeadline(time.Time{})
-	select {
-	case uploadSlots <- struct{}{}:
-		defer func() { <-uploadSlots }()
-	case <-r.Context().Done():
+	release, ok := uploadSlot(w, r)
+	if !ok {
 		return nil
 	}
+	defer release()
 	tooBig := func() error {
 		return refuse(http.StatusRequestEntityTooLarge, "Ce fichier dépasse la taille permise (10 Mo).")
 	}
@@ -416,33 +464,14 @@ func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error
 	if len(data) == 0 && filename == "" {
 		return refuse(http.StatusUnprocessableEntity, "Aucun fichier reçu.")
 	}
-	typ, ext := sniffPiece(data[:min(len(data), 512)])
-	if typ == "" {
-		return refuse(http.StatusUnsupportedMediaType, "Ce type de fichier n’est pas accepté : envoie une photo (JPEG, PNG, WebP, HEIC) ou un PDF.")
-	}
-	// shortcut: plafond fixe par projet, sans réglage ; à rendre réglable si un projet en a vraiment besoin de plus.
-	if used, err := s.st.PiecesSize(c.page.P.ID, b.ID); err != nil {
+	if status, msg, err := s.savePiece(c.page.P.ID, b.ID, data, filename); err != nil {
 		return err
-	} else if used+int64(len(data)) > pieceQuota {
-		return refuse(http.StatusRequestEntityTooLarge, "Ce projet a atteint la place permise pour ses pièces jointes (500 Mo) : retire d’abord des pièces.")
+	} else if status == http.StatusNotFound {
+		s.errorPage(w, c.page, status, "Dépense introuvable", msg)
+		return nil
+	} else if status != 0 {
+		return refuse(status, msg)
 	}
-	file2, err := s.st.writePiece(data)
-	if err != nil {
-		return err
-	}
-	sum := sha256.Sum256(data)
-	a := Attachment{ProjectID: c.page.P.ID, BillID: b.ID, Name: pieceName(filename, ext), Mime: typ, Size: int64(len(data)),
-		SHA256: hex.EncodeToString(sum[:]), Ts: s.now(), File: file2}
-	old, err := s.st.SetAttachment(&a)
-	if err != nil {
-		s.st.removePieces([]string{file2}) // la dépense a disparu entre-temps, ou la base a refusé : pas de fichier sans ligne
-		if errors.Is(err, errNotFound) {
-			s.errorPage(w, c.page, http.StatusNotFound, "Dépense introuvable", "Cette dépense n’existe pas ou plus.")
-			return nil
-		}
-		return err
-	}
-	s.st.removePieces([]string{old})
 	s.record(c.page.P, c.actor, "attach", billLine(*b), false)
 	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "attached")
 }
@@ -465,6 +494,9 @@ func (s *server) webDetach(w http.ResponseWriter, r *http.Request, c wctx) error
 	}
 	if old != "" {
 		s.st.removePieces([]string{old})
+		if err := s.st.TouchBill(c.page.P.ID, b.ID, s.now()); err != nil {
+			return err
+		}
 		s.record(c.page.P, c.actor, "detach", billLine(*b), false)
 	}
 	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "detached")

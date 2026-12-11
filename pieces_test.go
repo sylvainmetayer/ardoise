@@ -533,7 +533,7 @@ func TestPieceCrossOriginRefused(t *testing.T) {
 
 func TestPieceMessagesTranslated(t *testing.T) {
 	src, _ := os.ReadFile("pieces.go")
-	for _, m := range regexp.MustCompile(`(?:refuse\([^"]*|errorPage\([^"]*"[^"]*", )"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`(?:refuse\([^")]*|return http\.Status\w+, |errorPage\([^")]*"[^"]*", )"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(string(src), -1) {
 		if _, ok := en[m[1]]; !ok {
 			t.Errorf("pas de traduction anglaise pour %q", m[1])
 		}

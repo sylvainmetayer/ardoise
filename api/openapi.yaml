@@ -3,7 +3,7 @@ info:
   title: Ardoise API
   version: "1"
   description: >
-    The API of Ardoise for its own clients. Read only for now. Amounts and weights are
+    The API of Ardoise for its own clients. Amounts and weights are
     floating point numbers, timestamps are Unix seconds. The Cospend-compatible API
     (`/ocs/v2.php/apps/cospend/api/v1`) lives beside it and is not described here.
 servers:
@@ -60,7 +60,7 @@ components:
         order: { type: integer }
     Bill:
       type: object
-      required: [id, what, amount, timestamp, payer_id, ower_ids, category_id, payment_mode_id, deleted, last_changed]
+      required: [id, what, amount, timestamp, payer_id, ower_ids, category_id, payment_mode_id, deleted, has_attachment, last_changed]
       properties:
         id: { type: integer }
         what: { type: string }
@@ -76,8 +76,45 @@ components:
         repeat_all_active: { type: boolean }
         repeat_until: { type: [string, "null"] }
         deleted: { type: boolean, description: true when the expense is in the trash }
+        has_attachment: { type: boolean }
         last_changed: { type: integer }
+    BillInput:
+      type: object
+      additionalProperties: false
+      description: >
+        On creation what, amount, timestamp, payer_id and ower_ids are required. On
+        modification only the fields sent change. A reimbursement is an expense whose
+        category_id is reimbursement_category_id.
+      properties:
+        what: { type: string, minLength: 1, maxLength: 300 }
+        comment: { type: string, maxLength: 1000 }
+        amount: { type: number, exclusiveMinimum: 0, description: rounded to cents }
+        timestamp: { type: integer, minimum: 1 }
+        payer_id: { type: integer }
+        ower_ids: { type: array, minItems: 1, items: { type: integer } }
+        category_id: { type: integer }
+        payment_mode_id: { type: integer }
+        repeat: { type: string, enum: [n, d, w, b, s, m, y] }
+        repeat_freq: { type: integer, minimum: 1 }
+        repeat_all_active: { type: boolean }
+        repeat_until: { type: [string, "null"], description: "YYYY-MM-DD, empty to clear" }
+        deleted: { type: boolean, description: "modification only: true sends to the trash, false restores" }
+  parameters:
+    pid: { name: pid, in: path, required: true, schema: { type: string } }
+    bid: { name: bid, in: path, required: true, schema: { type: integer } }
   responses:
+    BadRequest:
+      description: Unreadable body or parameter.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Forbidden:
+      description: The token may only read, or the project does not allow deletions.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: Unknown project or expense, or one the caller cannot read.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Invalid:
+      description: A field of the expense is not valid; error says which.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     Unauthorized:
       description: Missing or invalid token (with a WWW-Authenticate header).
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -157,4 +194,112 @@ paths:
         "404":
           description: Unknown project, or one the caller cannot read.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/bills:
+    post:
+      summary: Create an expense
+      parameters:
+        - { $ref: "#/components/parameters/pid" }
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string, minLength: 16, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" }
+          description: >
+            Chosen by the client (a UUID fits). The same request sent again with the
+            same key returns the expense already created instead of a second one.
+            Keys are kept 14 days.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/BillInput" } } }
+      responses:
+        "201":
+          description: Created.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Bill" } } }
+        "200":
+          description: Replay of a key already used, the expense created the first time.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Bill" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The key is in use by a request still running, or its expense was deleted for good.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/bills/{bid}:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { $ref: "#/components/parameters/bid" }
+    patch:
+      summary: Change an expense (the last write wins)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/BillInput" } } }
+      responses:
+        "200":
+          description: The expense as saved.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Bill" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      summary: Send an expense to the trash
+      description: Deleting for good stays a web action. Already in the trash is not an error.
+      responses:
+        "204": { description: In the trash. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/bills/{bid}/attachment:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { $ref: "#/components/parameters/bid" }
+    get:
+      summary: The attachment of an expense
+      responses:
+        "200":
+          description: The file, with its detected type.
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+            image/heic: {}
+            application/pdf: {}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    put:
+      summary: Attach a photo or a PDF (replaces the previous one)
+      description: >
+        The body is the file itself, 10 MB at most. Its type is read from its content
+        (JPEG, PNG, WebP, HEIC, PDF), never from a header. The expense is marked changed.
+      parameters:
+        - { name: name, in: query, schema: { type: string }, description: original file name, for display }
+      requestBody:
+        required: true
+        content: { application/octet-stream: { schema: { type: string, format: binary } } }
+      responses:
+        "204": { description: Attached. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: File over 10 MB, or the project used its 500 MB.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "415":
+          description: Not an accepted type.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      summary: Remove the attachment
+      responses:
+        "204": { description: Removed, or there was none. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }

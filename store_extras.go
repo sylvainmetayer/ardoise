@@ -5,8 +5,10 @@ package main
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"unicode/utf8"
 )
@@ -43,6 +45,8 @@ var addedColumns = []string{
 	// Rappel des soldes par ntfy : '' jamais, 'w' chaque semaine, 'm' chaque mois ; reminded_ts : l'envoi le plus récent.
 	`ALTER TABLE projects ADD COLUMN remind TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE projects ADD COLUMN reminded_ts INTEGER NOT NULL DEFAULT 0`,
+	// API v1 : la dépense créée avec cette clé, pour la rendre à l'appli qui rejoue sa demande. 0 : pas encore écrite.
+	`ALTER TABLE idempotency ADD COLUMN bill_id INTEGER NOT NULL DEFAULT 0`,
 }
 
 func (s *Store) migrate() error {
@@ -78,6 +82,21 @@ func (s *Store) IdemClaim(key, projectID string, now int64) (bool, error) {
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// IdemBill rend la dépense créée avec cette clé, 0 si elle n'est pas (encore) écrite.
+func (s *Store) IdemBill(key string) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(`SELECT bill_id FROM idempotency WHERE key=?`, key).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
+func (s *Store) IdemSetBill(key string, billID int64) error {
+	_, err := s.db.Exec(`UPDATE idempotency SET bill_id=? WHERE key=?`, billID, key)
+	return err
 }
 
 // IdemRelease rend l'identifiant quand l'enregistrement a échoué : la personne pourra réessayer.

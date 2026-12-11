@@ -223,8 +223,8 @@ A young personal project, used by its author's household.
 ## API
 
 Beside the Cospend API, Ardoise has its own under `/api/v1`, described in
-[`api/openapi.yaml`](api/openapi.yaml): identity, list of projects, sync of a project.
-Read only for now; it will serve the Android app
+[`api/openapi.yaml`](api/openapi.yaml): identity, list of projects, sync of a project,
+creating and changing an expense, its attachment. It will serve the Android app
 ([issue 5](https://github.com/sylvainmetayer/ardoise/issues/5)). The token
 (`Authorization: Bearer …`) is an app password or the token of a guest link that has no
 password. Behind an authentication proxy, `/api/v1/*` must reach Ardoise without going
