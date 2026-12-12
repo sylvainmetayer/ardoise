@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 /** Le solde de la personne dans le projet, comme l'onglet Soldes ; nul si aucune personne active ne lui est liée. */
@@ -17,18 +18,29 @@ fun myBalance(d: ProjectData, me: String?, guestMember: Long): Double? =
 
 /** Le widget : le solde du dernier projet ouvert, lu dans la base du téléphone, sans réseau. */
 class Widget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val pending = goAsync() // garde le processus en vie jusqu'à la fin de la lecture
+        refresh(context) { pending.finish() }
+    }
 
     override fun onDeleted(context: Context, ids: IntArray) =
         prefs(context).edit().apply { ids.forEach { remove(it.toString()) } }.apply()
 
     companion object {
-        /** Appelée après chaque écriture dans la base ; ne doit jamais faire échouer l'écriture. */
-        fun refresh(context: Context) {
-            runCatching {
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, Widget::class.java))
-                ids.forEach { manager.updateAppWidget(it, views(context, it)) }
+        private val worker = Executors.newSingleThreadExecutor()
+
+        /**
+         * Appelée après chaque écriture dans la base ; ne doit jamais la faire échouer ni la ralentir : la
+         * lecture du projet se fait sur un autre fil, une demande après l'autre.
+         */
+        fun refresh(context: Context, done: () -> Unit = {}) {
+            worker.execute {
+                runCatching {
+                    val manager = AppWidgetManager.getInstance(context)
+                    val ids = manager.getAppWidgetIds(ComponentName(context, Widget::class.java))
+                    ids.forEach { manager.updateAppWidget(it, views(context, it)) }
+                }
+                done()
             }
         }
 

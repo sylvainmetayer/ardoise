@@ -14,6 +14,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
+        android:text="@string/app_name"
         android:textColor="@color/board_ink"
         android:textSize="16sp"
         android:textStyle="bold" />
@@ -24,6 +25,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="2"
+        android:text="@string/widget_preview"
         android:textColor="@color/board_muted"
         android:textSize="20sp" />
 
