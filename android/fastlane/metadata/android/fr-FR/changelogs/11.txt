@@ -1,0 +1,1 @@
+Nouvelle dépense « Par articles » : pour un ticket où chacun prend des articles différents, saisissez chaque article, son prix et qui le prend. L'appli enregistre une dépense par personne, lisible aussi par le site et par MoneyBuster.

@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -214,9 +215,9 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             }
             BillForm(
                 d, bill, from, self,
-                onSave = { b ->
+                onSave = { bs ->
                     closeForm()
-                    vm.saveBill(b)
+                    vm.saveBills(bs)
                 },
                 onTrash = {
                     closeForm()
@@ -673,10 +674,18 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
     }
 }
 
+/** Un article en cours de saisie : son montant est encore du texte. */
+private data class Article(val label: String = "", val amount: String = "", val takers: List<Long> = emptyList())
+
+private val ArticlesSaver = listSaver<List<Article>, Any>(
+    save = { list -> list.flatMap { listOf(it.label, it.amount, it.takers.toLongArray()) } },
+    restore = { flat -> flat.chunked(3).map { Article(it[0] as String, it[1] as String, (it[2] as LongArray).toList()) } },
+)
+
 /** La saisie d'une dépense, nouvelle (bill nul) ou existante. Rien ne part au serveur d'ici : onSave la met en file. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSave: (Bill) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
+private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSave: (List<Bill>) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
     // Les personnes actives, et celles déjà sur la dépense même désactivées depuis.
     val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
     val init = bill ?: from // from : le modèle d'une copie, pour une nouvelle dépense
@@ -698,14 +707,19 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     var until by rememberSaveable { mutableStateOf(bill?.repeatUntil?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() } ?: 0L) }
     var picking by remember { mutableStateOf(0) } // 1 : la date de la dépense, 2 : la fin de la répétition
     var error by remember { mutableIntStateOf(0) }
+    // La saisie article par article, à la création seulement : chaque article a son prix et ses preneurs.
+    var byItems by rememberSaveable { mutableStateOf(false) }
+    var articles by rememberSaveable(stateSaver = ArticlesSaver) { mutableStateOf(listOf(Article(takers = people.map { it.id }))) }
+    val items = if (byItems) articles.map { a -> Item(a.label, parseAmount(a.amount)?.let { round(it * 100).toLong() } ?: 0, a.takers) } else null
 
     fun save() {
-        val value = parseAmount(amount)
+        val value = if (items == null) parseAmount(amount) else (items.sumOf { it.cents } / 100.0).takeIf { it > 0 }
         error = when {
             what.isBlank() -> R.string.form_error_what
+            items != null && items.any { it.cents <= 0 || it.takers.isEmpty() } -> R.string.form_error_items
             value == null -> R.string.form_error_amount
             payer == 0L -> R.string.form_error_payer
-            owers.isEmpty() -> R.string.form_error_owers
+            items == null && owers.isEmpty() -> R.string.form_error_owers
             else -> 0
         }
         if (error != 0 || value == null) return
@@ -716,14 +730,13 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             date == LocalDate.now() -> Instant.now().epochSecond
             else -> date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toEpochSecond()
         }
-        onSave(
-            Bill(
-                bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
-                hasAttachment = bill?.hasAttachment ?: false,
-                repeat = repeat.ifEmpty { null },
-                repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
-            ),
+        val saved = Bill(
+            bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
+            hasAttachment = bill?.hasAttachment ?: false,
+            repeat = repeat.ifEmpty { null },
+            repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
         )
+        onSave(if (items == null) listOf(saved) else itemBills(saved, items, d.members))
     }
 
     if (picking != 0) {
@@ -760,22 +773,67 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 label = { Text(stringResource(R.string.form_what)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
-            OutlinedTextField(
-                value = amountField, onValueChange = { amountField = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.form_amount)) },
-                suffix = { Text(d.project.currency) },
-                // Un calcul en cours : son résultat se lit avant d'enregistrer.
-                supportingText = parseAmount(amount)?.takeIf { amount.any { c -> c in OPERATORS } }?.let { v -> { Text("= " + money(v, d.project.currency)) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
-            // Le clavier des montants n'a pas ces touches.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf('+' to R.string.calc_plus, '−' to R.string.calc_minus, '×' to R.string.calc_times, '÷' to R.string.calc_divide).forEach { (op, label) ->
-                    val name = stringResource(label)
-                    OutlinedButton(onClick = {
-                        val at = amountField.selection
-                        amountField = TextFieldValue(amount.replaceRange(at.min, at.max, op.toString()), TextRange(at.min + 1))
-                    }, modifier = Modifier.weight(1f).semantics { contentDescription = name }) { Text(op.toString()) }
+            if (bill == null) {
+                FilterChip(selected = byItems, onClick = { byItems = !byItems }, label = { Text(stringResource(R.string.form_items)) })
+            }
+            if (items != null) {
+                Text(stringResource(R.string.form_items_help), style = MaterialTheme.typography.bodySmall)
+                articles.forEachIndexed { i, a ->
+                    fun set(n: Article) { articles = articles.toMutableList().also { it[i] = n } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = a.label, onValueChange = { set(a.copy(label = it)) }, singleLine = true, modifier = Modifier.weight(1f),
+                            label = { Text(stringResource(R.string.item_label, i + 1)) },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        )
+                        OutlinedTextField(
+                            value = a.amount, onValueChange = { set(a.copy(amount = it)) }, singleLine = true, modifier = Modifier.weight(0.6f),
+                            label = { Text(stringResource(R.string.form_amount)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        people.forEach { m ->
+                            FilterChip(
+                                selected = m.id in a.takers,
+                                onClick = { set(a.copy(takers = if (m.id in a.takers) a.takers - m.id else a.takers + m.id)) },
+                                label = { Text(m.name) },
+                            )
+                        }
+                        if (articles.size > 1) {
+                            val remove = stringResource(R.string.item_remove, i + 1)
+                            TextButton(onClick = { articles = articles.filterIndexed { j, _ -> j != i } }, modifier = Modifier.semantics { contentDescription = remove }) {
+                                Text(stringResource(R.string.manage_link_remove), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                OutlinedButton(onClick = { articles = articles + Article(takers = people.map { it.id }) }) { Text(stringResource(R.string.item_add)) }
+                // Ce que chacun devra : une dépense par personne sera enregistrée.
+                val due = itemBills(Bill(0, "", "", 0.0, 0, 0, emptyList(), 0, 0), items.filter { it.cents > 0 }, people)
+                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(stringResource(R.string.stats_total, money(due.sumOf { it.amount }, d.project.currency)), style = MaterialTheme.typography.titleSmall)
+                    due.forEach { b -> Text(stringResource(R.string.detail_field, people.first { it.id == b.owerIds[0] }.name, money(b.amount, d.project.currency))) }
+                }
+            } else {
+                OutlinedTextField(
+                    value = amountField, onValueChange = { amountField = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.form_amount)) },
+                    suffix = { Text(d.project.currency) },
+                    // Un calcul en cours : son résultat se lit avant d'enregistrer.
+                    supportingText = parseAmount(amount)?.takeIf { amount.any { c -> c in OPERATORS } }?.let { v -> { Text("= " + money(v, d.project.currency)) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                // Le clavier des montants n'a pas ces touches.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf('+' to R.string.calc_plus, '−' to R.string.calc_minus, '×' to R.string.calc_times, '÷' to R.string.calc_divide).forEach { (op, label) ->
+                        val name = stringResource(label)
+                        OutlinedButton(onClick = {
+                            val at = amountField.selection
+                            amountField = TextFieldValue(amount.replaceRange(at.min, at.max, op.toString()), TextRange(at.min + 1))
+                        }, modifier = Modifier.weight(1f).semantics { contentDescription = name }) { Text(op.toString()) }
+                    }
                 }
             }
             OutlinedButton(onClick = { picking = 1 }, modifier = Modifier.fillMaxWidth()) {
@@ -785,14 +843,16 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 people.forEach { m -> FilterChip(selected = payer == m.id, onClick = { payer = m.id }, label = { Text(m.name) }) }
             }
-            Text(stringResource(R.string.form_owers), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                people.forEach { m ->
-                    FilterChip(
-                        selected = m.id in owers,
-                        onClick = { owers = if (m.id in owers) owers - m.id else owers + m.id },
-                        label = { Text(m.name) },
-                    )
+            if (items == null) {
+                Text(stringResource(R.string.form_owers), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    people.forEach { m ->
+                        FilterChip(
+                            selected = m.id in owers,
+                            onClick = { owers = if (m.id in owers) owers - m.id else owers + m.id },
+                            label = { Text(m.name) },
+                        )
+                    }
                 }
             }
             val categories = d.categories.filter { it.name.isNotBlank() }

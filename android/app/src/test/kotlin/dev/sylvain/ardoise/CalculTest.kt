@@ -126,4 +126,23 @@ class CalculTest {
             csv("tête", d, bills, "Remboursement", java.time.ZoneOffset.UTC),
         )
     }
+
+    @Test fun articles() {
+        java.util.Locale.setDefault(java.util.Locale.FRANCE)
+        val members = listOf(Member(1, "Alice", 1.0, true), Member(2, "Bob", 1.0, true), Member(3, "Chloé", 1.0, true))
+        // 10,00 à trois : le centime de reste va à la première.
+        assertEquals(mapOf(1L to 334L, 2L to 333L, 3L to 333L), Item("", 1000, listOf(1, 2, 3)).parts())
+        val model = Bill(0, "Courses", "ticket", 0.0, 1000, 2, listOf(1, 2, 3), 5, 7, repeat = "n")
+        val got = itemBills(model, listOf(Item("Pain", 250, listOf(1)), Item(" Vin ", 1000, listOf(1, 2, 2)), Item("", 100, listOf(2))), members)
+        assertEquals(
+            listOf(
+                model.copy(what = "Courses (Alice)", comment = "ticket\nPain 2,50, Vin 5,00", amount = 7.5, owerIds = listOf(1)),
+                model.copy(what = "Courses (Bob)", comment = "ticket\nVin 5,00", amount = 6.0, owerIds = listOf(2)),
+            ),
+            got,
+        )
+        // Le total des dépenses est celui du ticket, au centime.
+        assertEquals(1350, got.sumOf { Math.round(it.amount * 100) })
+        assertEquals(300, itemBills(model.copy(what = "x".repeat(300)), listOf(Item("", 100, listOf(3))), members)[0].what.length)
+    }
 }

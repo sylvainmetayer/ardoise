@@ -174,3 +174,34 @@ fun csv(head: String, d: ProjectData, bills: List<Bill>, reimbursement: String, 
         ).joinToString(",") + "\n"
     }
 }
+
+/** Un article d'un ticket, en centimes, et qui le prend, à parts égales. */
+data class Item(val label: String, val cents: Long, val takers: List<Long>)
+
+/** La part de chacun sur l'article, au centime : le reste du partage va aux premiers preneurs. */
+fun Item.parts(): Map<Long, Long> {
+    val t = takers.distinct()
+    return t.withIndex().associate { (i, id) -> id to cents / t.size + if (i < cents % t.size) 1 else 0 }
+}
+
+/**
+ * Une dépense saisie article par article devient, comme la répartition « montants » du site, une dépense par
+ * personne, « quoi (nom) », pour elle seule : le serveur, Cospend et MoneyBuster n'y voient que des dépenses
+ * ordinaires. Le commentaire de chacune rappelle ses articles nommés. model : la dépense telle que saisie.
+ */
+fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill> {
+    val parts = items.map { it to it.parts() }
+    return members.mapNotNull { m ->
+        val mine = parts.filter { (_, p) -> (p[m.id] ?: 0) > 0 }
+        if (mine.isEmpty()) return@mapNotNull null
+        val detail = mine.filter { (i, _) -> i.label.isNotBlank() }
+            .joinToString(", ") { (i, p) -> i.label.trim() + " " + String.format(java.util.Locale.getDefault(), "%.2f", p.getValue(m.id) / 100.0) }
+        val suffix = " (${m.name})"
+        model.copy(
+            what = model.what.take((300 - suffix.length).coerceAtLeast(0)) + suffix,
+            comment = listOf(model.comment, detail).filter { it.isNotEmpty() }.joinToString("\n").take(1000),
+            amount = mine.sumOf { (_, p) -> p.getValue(m.id) } / 100.0,
+            owerIds = listOf(m.id),
+        )
+    }
+}

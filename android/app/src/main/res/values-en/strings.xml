@@ -216,4 +216,10 @@
     <string name="lock_locked">Ardoise is locked.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="widget_hidden">Balance hidden</string>
+    <string name="form_items">By items</string>
+    <string name="form_items_help">For a receipt where each person takes different items. An item is split equally between the people ticked. One expense per person will be saved.</string>
+    <string name="form_error_items">Each item needs an amount and at least one person.</string>
+    <string name="item_label">Item %1$d</string>
+    <string name="item_add">Add an item</string>
+    <string name="item_remove">Remove item %1$d</string>
 </resources>

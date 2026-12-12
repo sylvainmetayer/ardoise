@@ -1,0 +1,1 @@
+New expense "By items": for a receipt where each person takes different items, enter each item, its price and who takes it. The app saves one expense per person, which the website and MoneyBuster read too.
