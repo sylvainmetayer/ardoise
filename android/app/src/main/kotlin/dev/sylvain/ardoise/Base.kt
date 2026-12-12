@@ -68,6 +68,8 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     // En mémoire : un écran de saisie ne survit pas non plus à l'arrêt de l'appli.
     private val renamed = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, Long>()
 
+    private val provisional = java.util.concurrent.atomic.AtomicLong()
+
     /** Efface toute la copie : déconnexion, autre compte, autre serveur. */
     fun clear() = tx { db ->
         renamed.clear()
@@ -161,9 +163,10 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
      * provisoire négatif. Une dépense garde au plus une opération en attente : la dernière saisie la remplace.
      */
     fun saveBill(pid: String, bill: Bill) = tx { db ->
-        // Provisoire : l'opposé de l'heure, jamais réutilisé. Une dépense ouverte sous son identifiant provisoire
+        // Provisoire : l'opposé de l'heure, jamais réutilisé, même pour plusieurs dépenses créées dans la même
+        // milliseconde (un ticket saisi par articles). Une dépense ouverte sous son identifiant provisoire
         // et envoyée entre-temps est retrouvée sous celui du serveur.
-        val b = if (bill.id == 0L) bill.copy(id = -System.currentTimeMillis()) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
+        val b = if (bill.id == 0L) bill.copy(id = provisional.updateAndGet { minOf(-System.currentTimeMillis(), it - 1) }) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
         // Modifiée juste après sa sortie de la corbeille, avant l'envoi : la restauration part avec la modification.
         val queued = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=?", pid, b.id.toString()) { it.getString(0) }
             .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }

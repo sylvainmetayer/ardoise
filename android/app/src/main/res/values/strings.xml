@@ -221,6 +221,7 @@
     <string name="form_items_help">Pour un ticket où chacun prend des articles différents. Un article se partage à parts égales entre les personnes cochées. Une dépense par personne sera enregistrée.</string>
     <string name="form_error_items">Chaque article a besoin d’un montant et d’au moins une personne.</string>
     <string name="item_label">Article %1$d</string>
+    <string name="item_price">Prix %1$d</string>
     <string name="item_add">Ajouter un article</string>
     <string name="item_remove">Retirer l’article %1$d</string>
 </resources>

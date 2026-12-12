@@ -779,7 +779,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             if (items != null) {
                 Text(stringResource(R.string.form_items_help), style = MaterialTheme.typography.bodySmall)
                 articles.forEachIndexed { i, a ->
-                    fun set(n: Article) { articles = articles.toMutableList().also { it[i] = n } }
+                    fun set(n: Article) { if (i < articles.size) articles = articles.toMutableList().also { it[i] = n } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = a.label, onValueChange = { set(a.copy(label = it)) }, singleLine = true, modifier = Modifier.weight(1f),
@@ -788,7 +788,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                         )
                         OutlinedTextField(
                             value = a.amount, onValueChange = { set(a.copy(amount = it)) }, singleLine = true, modifier = Modifier.weight(0.6f),
-                            label = { Text(stringResource(R.string.form_amount)) },
+                            label = { Text(stringResource(R.string.item_price, i + 1)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
                     }
@@ -812,7 +812,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 OutlinedButton(onClick = { articles = articles + Article(takers = people.map { it.id }) }) { Text(stringResource(R.string.item_add)) }
                 // Ce que chacun devra : une dépense par personne sera enregistrée.
                 val due = itemBills(Bill(0, "", "", 0.0, 0, 0, emptyList(), 0, 0), items.filter { it.cents > 0 }, people)
-                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                Column {
                     Text(stringResource(R.string.stats_total, money(due.sumOf { it.amount }, d.project.currency)), style = MaterialTheme.typography.titleSmall)
                     due.forEach { b -> Text(stringResource(R.string.detail_field, people.first { it.id == b.owerIds[0] }.name, money(b.amount, d.project.currency))) }
                 }
