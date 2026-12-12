@@ -52,17 +52,17 @@
       </select></div>
       <fieldset class="field" aria-describedby="parts-note{{if index .Errors "parts"}} parts-help{{end}}"{{if index .Errors "parts"}} aria-invalid="true"{{end}}>
         <legend>{{.T "Montant ou pourcentage par personne, pour les répartitions à la main, perso et en pourcentages"}}</legend>
-        {{range $i, $m := .Members}}<div class="parts"><label for="part-{{$m.ID}}">{{$m.Name}}</label><input class="input num" id="part-{{$m.ID}}" name="part-{{$m.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts $m.ID}}"{{if and (eq $.Focus "parts") (eq $i 0)}} autofocus{{end}}></div>{{end}}
+        {{range $i, $m := .Members}}<div class="parts"><label for="part-{{$m.ID}}">{{$m.Name}}</label><input class="input num" id="part-{{$m.ID}}" name="part-{{$m.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts $m.ID}}"{{if and (eq $.Focus "parts") (eq $i 0) (not $.ArticleBad)}} autofocus{{end}}></div>{{end}}
         <p class="help" id="parts-note">{{.T "Avec « Pourcentages », écris le pourcentage de chaque personne : le total doit faire 100. Il est converti en montants à l’enregistrement, et la dépense se rouvre alors en montants."}}</p>
         <p class="help help-error" id="parts-help">{{index .Errors "parts"}}</p>
       </fieldset>
-      <details class="more"{{if eq .Split "articles"}} open{{end}}>
+      <details class="more articles"{{if eq .Split "articles"}} open{{end}}>
         <summary>{{.T "Articles du ticket, pour la répartition « Par articles »"}}</summary>
         <div>
           <p class="help">{{.T "Un article par ligne : son prix, et qui le prend. Un article se partage à parts égales entre les personnes cochées. Le montant de la dépense doit être le total du ticket. Une dépense par personne sera enregistrée."}}</p>
           {{range $r := .Articles}}<fieldset class="field">
             <legend>{{$.Tf "Article %d" $r.N}}</legend>
-            <div class="parts"><input class="input" name="art-{{$r.N}}" aria-label="{{$.Tf "Nom de l’article %d (facultatif)" $r.N}}" autocomplete="off" maxlength="60" value="{{$r.Label}}"><input class="input num" name="artp-{{$r.N}}" aria-label="{{$.Tf "Prix de l’article %d" $r.N}}" inputmode="decimal" autocomplete="off" value="{{$r.Price}}"></div>
+            <div class="parts"><input class="input" name="art-{{$r.N}}" aria-label="{{$.Tf "Nom de l’article %d (facultatif)" $r.N}}" autocomplete="off" maxlength="60" value="{{$r.Label}}"><input class="input num" name="artp-{{$r.N}}" aria-label="{{$.Tf "Prix de l’article %d" $r.N}}" inputmode="decimal" autocomplete="off" value="{{$r.Price}}"{{if eq $.ArticleBad $r.N}} aria-invalid="true" aria-describedby="parts-help" autofocus{{end}}></div>
             <div class="checks">{{range $m := $.Members}}<label class="check"><input type="checkbox" name="artm-{{$r.N}}" value="{{$m.ID}}"{{if or (not $.ArticlesSent) (index $r.Takers $m.ID)}} checked{{end}}> {{$m.Name}}</label>{{end}}</div>
           </fieldset>{{end}}
         </div>

@@ -590,6 +590,18 @@ func TestItemsSplit(t *testing.T) {
 	v.Set("artp-1", "abc")
 	refused("prix illisible", "Le prix de l’article 1 n’est pas lisible.")
 	v.Set("artp-1", "10")
+	// Un nom sans prix est une ligne oubliée, pas une ligne vide ; la première ligne fautive est signalée, son prix a le focus.
+	v.Set("art-3", "Pain")
+	v.Set("art-4", "Sel")
+	refused("nom sans prix", "Le prix de l’article 3 n’est pas lisible.")
+	if body := alice.do("POST", base+"/ajouter", v).Body.String(); !strings.Contains(body, `name="artp-3"`) || strings.Count(body, " autofocus") != 1 {
+		t.Error("le focus n'est pas sur le prix de l'article 3, et lui seul")
+	}
+	v.Del("art-3")
+	v.Del("art-4")
+	// Un prix peut être un calcul, un membre étranger au projet n'est pas un preneur.
+	v.Set("artp-2", "1,25*2")
+	v.Add("artm-2", "999999")
 	if len(allBills(t, srv, "maison")) != 0 {
 		t.Fatal("un ticket refusé a enregistré une dépense")
 	}

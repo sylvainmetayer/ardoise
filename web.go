@@ -924,6 +924,7 @@ type billForm struct {
 	Owers                              map[int64]bool
 	Parts                              map[int64]string
 	Articles                           []articleRow // répartition « Par articles » : les lignes du ticket
+	ArticleBad                         int          // numéro de la première ligne en erreur : son prix reçoit le focus
 	ArticlesSent                       bool         // lignes relues d'un envoi : sinon tout le monde est coché d'avance
 	Members                            []Member
 	Categories, PaymentModes           []Label
@@ -1196,17 +1197,23 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 					row.Takers[id] = true
 				}
 			}
-			if row.Price == "" {
+			if row.Price == "" && row.Label == "" {
 				continue
+			}
+			// La première ligne fautive est celle qu'on signale.
+			bad := func(format string) {
+				if f.Errors["parts"] == "" {
+					f.Errors["parts"], f.ArticleBad = f.Tf(format, i+1), i+1
+				}
 			}
 			v, ok := parseExpr(row.Price)
 			c, takers := int64(math.Round(v*100)), int64(len(row.Takers))
-			if !ok || c <= 0 || c > 1e11 {
-				f.Errors["parts"] = f.Tf("Le prix de l’article %d n’est pas lisible.", i+1)
+			if !ok || c <= 0 {
+				bad("Le prix de l’article %d n’est pas lisible.")
 				continue
 			}
 			if takers == 0 {
-				f.Errors["parts"] = f.Tf("Coche qui prend l’article %d.", i+1)
+				bad("Coche qui prend l’article %d.")
 				continue
 			}
 			priced, total = true, total+c
@@ -1317,8 +1324,10 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 				add(v, []int64{m.ID}, " ("+m.Name+")")
 				// Les articles nommés de la personne, à la suite du commentaire, dans la limite de sa taille.
 				if d := details[m.ID]; len(d) > 0 {
-					c := []rune(strings.TrimSpace(b.Comment + "\n" + strings.Join(d, ", ")))
-					bills[len(bills)-1].Comment = string(c[:min(len(c), 1000)])
+					// Un détail qui ne tient pas en entier n'est pas écrit : coupé, il mentirait.
+					if c := strings.TrimSpace(b.Comment + "\n" + strings.Join(d, ", ")); len([]rune(c)) <= 1000 {
+						bills[len(bills)-1].Comment = c
+					}
 				}
 			}
 		}
