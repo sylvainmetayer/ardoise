@@ -1,0 +1,1 @@
+Widget: on the home screen, the last project you opened, your balance and “Add an expense”. It works offline.

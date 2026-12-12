@@ -1,0 +1,1 @@
+Widget : sur l’écran d’accueil, le dernier projet ouvert, votre solde et « Ajouter une dépense ». Il se lit sans réseau.
