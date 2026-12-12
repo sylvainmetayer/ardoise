@@ -1,9 +1,9 @@
 name: Moteur OCR
 
 # La lecture de ticket de l'appli Android (#7) embarque deux modèles PP-OCRv5 et ONNX Runtime, compilé ici
-# depuis ses sources : réduit aux opérations des deux modèles (5 Mo au lieu de 36) et sans le client de
-# télémétrie que porte le paquet publié. Une étiquette ocr-vN publie le tout dans une release, où
-# android/app/build.gradle.kts le prend, empreinte contrôlée. Recette : android/ocr/LISEZMOI.md.
+# depuis ses sources : réduit aux opérations des deux modèles (3,5 Mo par architecture au lieu de 36) et sans
+# le client de télémétrie que porte le paquet publié. Une étiquette ocr-vN posée sur main publie le tout dans
+# une release, où android/app/build.gradle.kts le prend, empreinte contrôlée. Recette : android/ocr/LISEZMOI.md.
 on:
   push:
     tags: ["ocr-v*"]
@@ -12,6 +12,11 @@ on:
 
 permissions:
   contents: read
+
+# Une compilation dure près d'une heure : un nouveau commit sur la PR arrête la précédente.
+concurrency:
+  group: ocr-moteur-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   ORT_TAG: v1.32.0
@@ -22,12 +27,18 @@ jobs:
   moteur:
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    permissions:
-      contents: write # la release, sur une étiquette seulement
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Étiquette sur main
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Comme pour l'appli : seul un commit relu et fusionné est publié.
+          git fetch -q origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::$TAG n'est pas sur main"; exit 1; }
       - name: Modèles
         run: |
           docker build -q -t ocr-modeles -f android/ocr/Containerfile android/ocr
@@ -36,16 +47,16 @@ jobs:
           mkdir modeles dist
           cp "$RUNNER_TEMP/onnx/PP-OCRv5_mobile_det.onnx" modeles/det.onnx
           cp "$RUNNER_TEMP/onnx/latin_PP-OCRv5_mobile_rec.onnx" modeles/rec.onnx
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q "onnxruntime==${ORT_TAG#v}" onnx==1.23.2 flatbuffers==26.12.11 numpy==2.5.5 pyyaml==6.0.4
           # Le dictionnaire suivi par git doit être celui du modèle : sinon chaque lettre lue est fausse.
-          python3 - "$RUNNER_TEMP/onnx/latin_PP-OCRv5_mobile_rec.yml" android/app/src/main/assets/ocr/chars.txt <<'PY'
+          "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/onnx/latin_PP-OCRv5_mobile_rec.yml" android/app/src/main/assets/ocr/chars.txt <<'PY'
           import sys, yaml
           attendu = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["PostProcess"]["character_dict"]
           suivi = open(sys.argv[2], encoding="utf-8").read().split("\n")
           suivi = suivi[:-1] if suivi[-1] == "" else suivi
           assert suivi == [str(c) for c in attendu], "chars.txt ne correspond pas au modèle"
           PY
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q "onnxruntime==${ORT_TAG#v}" onnx flatbuffers numpy
           "$RUNNER_TEMP/venv/bin/python" -m onnxruntime.tools.convert_onnx_models_to_ort modeles --optimization_style Fixed --enable_type_reduction
           cat modeles/required_operators_and_types.config
           cp modeles/det.ort modeles/rec.ort dist/
@@ -63,15 +74,20 @@ jobs:
             --android_ndk_path "$ANDROID_HOME/ndk/$NDK" --build_dir "$RUNNER_TEMP/build" --config MinSizeRel \
             --include_ops_by_config "$GITHUB_WORKSPACE/modeles/required_operators_and_types.config" \
             "$GITHUB_WORKSPACE/android/ocr/reglages.json"
-          cp "$RUNNER_TEMP"/build/aar_out/MinSizeRel/com/microsoft/onnxruntime/onnxruntime-android/*/onnxruntime-android-*.aar "$GITHUB_WORKSPACE/dist/"
+          cp "$RUNNER_TEMP/build/aar_out/MinSizeRel/com/microsoft/onnxruntime/onnxruntime-android/${ORT_TAG#v}/onnxruntime-android-${ORT_TAG#v}.aar" "$GITHUB_WORKSPACE/dist/"
       - name: Contrôles
         run: |
-          mkdir "$RUNNER_TEMP/aar" && unzip -q dist/*.aar -d "$RUNNER_TEMP/aar"
+          set -o pipefail
+          mkdir "$RUNNER_TEMP/aar" && unzip -q "dist/onnxruntime-android-${ORT_TAG#v}.aar" -d "$RUNNER_TEMP/aar"
           ls -l "$RUNNER_TEMP"/aar/jni/*/
-          # Aucune trace du client de télémétrie, ni de permission réseau apportée par le moteur.
           unzip -l "$RUNNER_TEMP/aar/classes.jar" > "$RUNNER_TEMP/classes.txt"
-          cat "$RUNNER_TEMP"/aar/jni/*/*.so | strings > "$RUNNER_TEMP/chaines.txt"
-          if grep -q "ai/onnxruntime/telemetry" "$RUNNER_TEMP/classes.txt"; then echo "::error::classes de télémétrie"; exit 1; fi
+          cat "$RUNNER_TEMP"/aar/jni/arm64-v8a/*.so "$RUNNER_TEMP"/aar/jni/x86_64/*.so | strings > "$RUNNER_TEMP/chaines.txt"
+          # Le contrôle ne vaut que s'il a bien lu le moteur : ce que tout paquet contient doit s'y trouver.
+          grep -q "ai/onnxruntime/OrtSession" "$RUNNER_TEMP/classes.txt"
+          grep -q "Java_ai_onnxruntime_OrtSession" "$RUNNER_TEMP/chaines.txt"
+          # Aucune trace du client de télémétrie (ai.onnxruntime.telemetry.HttpClient et son code natif dans le
+          # paquet compilé sans --no_telemetry), ni de permission apportée par le moteur.
+          if grep -qi "onnxruntime/telemetry" "$RUNNER_TEMP/classes.txt"; then echo "::error::classes de télémétrie"; exit 1; fi
           if grep -q "Java_ai_onnxruntime_telemetry" "$RUNNER_TEMP/chaines.txt"; then echo "::error::télémétrie dans le moteur"; exit 1; fi
           if grep -q "uses-permission" "$RUNNER_TEMP/aar/AndroidManifest.xml"; then echo "::error::le moteur demande une permission"; exit 1; fi
           cd dist && sha256sum -- * | tee checksums.txt
@@ -81,11 +97,25 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  # À part : le code d'une PR ne tourne jamais avec le droit d'écrire dans le dépôt.
+  release:
+    if: github.ref_type == 'tag'
+    needs: moteur
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read # la pièce jointe du job d'avant
+    steps:
       - name: Release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Moteur de lecture de ticket ($TAG)" --verify-tag --latest=false \
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name moteur-ocr --dir dist
+          (cd dist && sha256sum -c checksums.txt)
+          # En brouillon tant que tous les fichiers ne sont pas montés : jamais de release publiée à moitié.
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Moteur de lecture de ticket ($TAG)" --verify-tag --latest=false --draft \
             --notes "ONNX Runtime ${ORT_TAG#v} réduit, sans télémétrie, et les deux modèles PP-OCRv5 (Apache 2.0) que l'appli Android embarque. Pas une version de l'appli." dist/*
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
