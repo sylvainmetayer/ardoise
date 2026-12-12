@@ -57,6 +57,7 @@
     <string name="detail_field">%1$s : %2$s</string>
     <string name="detail_open">voir le détail</string>
     <string name="detail_edit">Modifier</string>
+    <string name="detail_copy">Dupliquer</string>
     <string name="close">Fermer</string>
     <string name="piece_title">Pièce jointe</string>
     <string name="piece_none">Aucune.</string>

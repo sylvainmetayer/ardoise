@@ -8,6 +8,13 @@ import kotlin.math.abs
 
 /** Les mêmes cas que calc_test.go du serveur : les deux calculs doivent rester d'accord. */
 class CalculTest {
+    @Test
+    fun `une copie repart de zéro, sans les personnes désactivées`() {
+        val src = Bill(7, "Courses", "note", 12.5, 100, 3, listOf(1, 2, 3), 4, 5, hasAttachment = true, repeat = "m", repeatUntil = "2030-01-01")
+        assertEquals(Bill(0, "Courses", "", 12.5, 900, 1, listOf(1, 2), 4, 5, repeat = "n"), src.duplicate(setOf(1, 2), 1, 900))
+        assertEquals(3L, src.duplicate(setOf(1, 2, 3), 1, 900).payerId)
+    }
+
     @Test fun totaux() {
         fun b(id: Long, amount: Double, t: Long, payer: Long, cat: Long, deleted: Boolean = false) = Bill(id, "x", "", amount, t, payer, listOf(1), cat, 0, deleted)
         val s = stats(listOf(b(1, 10.0, 100, 1, 5), b(2, 4.0, 150, 2, 5), b(3, 7.0, 150, 1, 0), b(4, 99.0, 50, 1, 5), b(5, 99.0, 150, 1, -11), b(6, 99.0, 150, 1, 5, true)), 100, 200, -11)

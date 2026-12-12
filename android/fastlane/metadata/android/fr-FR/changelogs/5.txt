@@ -1,0 +1,1 @@
+Dupliquer une dépense : depuis son détail, « Dupliquer » ouvre une nouvelle dépense préremplie, à la date du jour.

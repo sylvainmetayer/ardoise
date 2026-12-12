@@ -128,6 +128,8 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     val status = ui.status
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editing by rememberSaveable { mutableStateOf<Long?>(null) } // 0 : nouvelle dépense
+    var copying by rememberSaveable { mutableStateOf(0L) } // la dépense que la nouvelle copie, 0 : aucune
+    fun closeForm() { editing = null; copying = 0 }
     var settling by remember { mutableStateOf<Transfer?>(null) }
 
     // À l'ouverture, et à chaque retour dans l'appli.
@@ -195,20 +197,24 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         // pendant la saisie, la base la retrouve à l'enregistrement.
         val bill = remember(edited) { d.bills.firstOrNull { it.id == edited } }
         if (edited == 0L || bill != null) {
-            BackHandler { editing = null }
+            BackHandler { closeForm() }
             // Proposé comme payeur : la personne liée au compte, ou celle du lien d'invité.
             val self = d.members.firstOrNull { it.activated && ((me != null && it.userId == me) || it.id == guestMember) }?.id ?: 0L
+            val from = remember(edited, copying) {
+                if (edited != 0L) null else d.bills.firstOrNull { it.id == copying }
+                    ?.duplicate(d.members.filter { it.activated }.map { it.id }.toSet(), self, System.currentTimeMillis() / 1000)
+            }
             BillForm(
-                d, bill, self,
+                d, bill, from, self,
                 onSave = { b ->
-                    editing = null
+                    closeForm()
                     vm.saveBill(b)
                 },
                 onTrash = {
-                    editing = null
+                    closeForm()
                     vm.trashBill(edited)
                 },
-                onCancel = { editing = null },
+                onCancel = { closeForm() },
             )
             return
         }
@@ -285,7 +291,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
                     Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
-                    }, onBulk = { vm.saveBills(it) }) { editing = it }
+                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
@@ -301,7 +307,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 @Composable
 private fun Bills(
     d: ProjectData, canWrite: Boolean, shared: Boolean, busy: Boolean, status: Int,
-    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onOpen: (Long) -> Unit,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
@@ -416,7 +422,11 @@ private fun Bills(
                 }
             },
             confirmButton = {
-                if (canWrite) TextButton(onClick = { detail = null; onOpen(b.id) }) { Text(stringResource(R.string.detail_edit)) }
+                if (canWrite) {
+                    // Affichés de droite à gauche : « Modifier » reste au bord, à sa place d'avant.
+                    TextButton(onClick = { detail = null; onOpen(b.id) }) { Text(stringResource(R.string.detail_edit)) }
+                    TextButton(onClick = { detail = null; onCopy(b.id) }) { Text(stringResource(R.string.detail_copy)) }
+                }
             },
             dismissButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.close)) } },
         )
@@ -569,16 +579,17 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
 /** La saisie d'une dépense, nouvelle (bill nul) ou existante. Rien ne part au serveur d'ici : onSave la met en file. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun BillForm(d: ProjectData, bill: Bill?, self: Long, onSave: (Bill) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
+private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSave: (Bill) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
     // Les personnes actives, et celles déjà sur la dépense même désactivées depuis.
     val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
-    var what by rememberSaveable { mutableStateOf(bill?.what.orEmpty()) }
-    var amount by rememberSaveable { mutableStateOf(bill?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty()) }
+    val init = bill ?: from // from : le modèle d'une copie, pour une nouvelle dépense
+    var what by rememberSaveable { mutableStateOf(init?.what.orEmpty()) }
+    var amount by rememberSaveable { mutableStateOf(init?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty()) }
     var day by rememberSaveable { mutableStateOf((bill?.let { dateOf(it.timestamp) } ?: LocalDate.now()).toEpochDay()) }
-    var payer by rememberSaveable { mutableStateOf(bill?.payerId ?: self) }
-    var owers by rememberSaveable { mutableStateOf(bill?.owerIds ?: people.map { it.id }) }
-    var category by rememberSaveable { mutableStateOf(bill?.categoryId ?: 0L) }
-    var mode by rememberSaveable { mutableStateOf(bill?.paymentModeId ?: 0L) }
+    var payer by rememberSaveable { mutableStateOf(init?.payerId ?: self) }
+    var owers by rememberSaveable { mutableStateOf(init?.owerIds ?: people.map { it.id }) }
+    var category by rememberSaveable { mutableStateOf(init?.categoryId ?: 0L) }
+    var mode by rememberSaveable { mutableStateOf(init?.paymentModeId ?: 0L) }
     var comment by rememberSaveable { mutableStateOf(bill?.comment.orEmpty()) }
     // La personne liée au compte n'est connue qu'après la première lecture du serveur : proposée dès qu'elle arrive.
     LaunchedEffect(self) { if (bill == null && payer == 0L) payer = self }

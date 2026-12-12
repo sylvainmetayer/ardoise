@@ -23,6 +23,10 @@ data class Bill(
     val repeatUntil: String? = null, // AAAA-MM-JJ
 )
 
+/** Le modèle d'une copie, comme sur le site : datée de maintenant, sans commentaire, répétition ni pièce ; les personnes désactivées en sortent. */
+fun Bill.duplicate(active: Set<Long>, self: Long, now: Long) =
+    Bill(0, what, "", amount, now, if (payerId in active) payerId else self, owerIds.filter { it in active }, categoryId, paymentModeId, repeat = "n")
+
 /**
  * Modification en masse : rend les seules dépenses qui changent. Nul : ne pas toucher à ce champ.
  * Un remboursement garde sa catégorie et son payeur, comme sur le site : les changer fausserait soldes et stats.
