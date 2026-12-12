@@ -119,16 +119,28 @@ class MainActivity : ComponentActivity() {
 
     /** Demande l'empreinte ou le code du téléphone. failed : le téléphone n'a aucun verrouillage d'écran. */
     private fun authenticate(done: () -> Unit, failed: () -> Unit) {
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (getSystemService(BiometricManager::class.java).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) return failed()
+        asking.cancel() // une seule demande à la fois
+        asking = CancellationSignal()
         BiometricPrompt.Builder(this)
             .setTitle(getString(R.string.app_name))
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            .setAllowedAuthenticators(allowed)
             .build()
-            .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            .authenticate(asking, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = done()
                 override fun onAuthenticationError(code: Int, message: CharSequence) {
                     if (code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) failed()
                 }
             })
+    }
+
+    private var asking = CancellationSignal()
+
+    // Une rotation pendant la demande : l'activité suivante posera la sienne.
+    override fun onDestroy() {
+        asking.cancel()
+        super.onDestroy()
     }
 
     private fun unlock() {
@@ -160,7 +172,7 @@ class MainActivity : ComponentActivity() {
         val base = Base.get(applicationContext)
         setContent {
             ArdoiseTheme {
-                // Verrouillée, l'appli sort de l'écran mais garde ses saisies en cours (formulaire, recherche).
+                // Verrouillée, l'appli sort de l'écran mais garde ce que ses écrans sauvegardent (formulaire, recherche, filtres).
                 val holder = rememberSaveableStateHolder()
                 if (locked.value) Locked(::unlock)
                 else holder.SaveableStateProvider("appli") { App(session, base, redirect.value, { redirect.value = null }, shared.value) { shared.value = null } }

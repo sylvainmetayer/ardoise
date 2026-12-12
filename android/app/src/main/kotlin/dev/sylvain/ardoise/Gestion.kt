@@ -126,7 +126,8 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
     val budgets = ui.budgets
     var person by remember { mutableStateOf<Member?>(null) } // id 0 : une nouvelle personne
     var linking by remember { mutableStateOf(false) }
-    var qr by remember { mutableStateOf<GuestLink?>(null) }
+    var qrId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val qr = ui.links.orEmpty().firstOrNull { it.id == qrId }
 
     fun share(url: String) = context.startActivity(
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null),
@@ -134,7 +135,7 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
     DisposableEffect(vm) { onDispose { vm.manageLeft() } }
     qr?.let { l ->
         AlertDialog(
-            onDismissRequest = { qr = null },
+            onDismissRequest = { qrId = null },
             title = { Text(l.label) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -142,7 +143,7 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
                     Text(stringResource(R.string.qr_help), style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { qr = null }) { Text(stringResource(R.string.close)) } },
+            confirmButton = { TextButton(onClick = { qrId = null }) { Text(stringResource(R.string.close)) } },
         )
     }
     // Un lien tout juste créé part aussitôt par le partage d'Android.
@@ -246,7 +247,7 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
                     val remove = stringResource(R.string.manage_link_remove)
                     val code = stringResource(R.string.qr_show)
                     TextButton(onClick = { share(l.url) }, modifier = Modifier.semantics { contentDescription = "$send, ${l.label}" }) { Text(send) }
-                    TextButton(onClick = { qr = l }, modifier = Modifier.semantics { contentDescription = "$code, ${l.label}" }) { Text(code) }
+                    TextButton(onClick = { qrId = l.id }, modifier = Modifier.semantics { contentDescription = "$code, ${l.label}" }) { Text(code) }
                     TextButton(enabled = !busy, onClick = { vm.deleteLink(l.id) }, modifier = Modifier.semantics { contentDescription = "$remove, ${l.label}" }) {
                         Text(stringResource(R.string.manage_link_remove), color = MaterialTheme.colorScheme.error)
                     }

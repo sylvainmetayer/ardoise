@@ -21,7 +21,7 @@ import kotlin.concurrent.thread
  */
 class Envoi : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        stopped = false
+        stopped.remove(params.jobId)
         thread {
             var again = true // une panne imprévue (coffre, base) se réessaie aussi
             try {
@@ -35,7 +35,7 @@ class Envoi : JobService() {
                     val periodic = params.jobId == PERIODIC
                     val shown = if (periodic) listOfNotNull(session.lastProject) + Widget.prefs(applicationContext).all.values.filterIsInstance<String>() else emptyList()
                     for (pid in (base.waitingProjects() + shown).distinct()) {
-                        if (stopped) break
+                        if (params.jobId in stopped) break
                         val e = runCatching { runBlocking { syncTurn.withLock { synchronize(pid, base, api) } } }.exceptionOrNull()
                         // Jeton révoqué : inutile d'insister, la personne se reconnectera.
                         // Le travail périodique revient de lui-même : pas de nouvel essai rapproché.
@@ -51,11 +51,12 @@ class Envoi : JobService() {
 
     // Interrompu (réseau reperdu, ou remplacé par un travail plus récent) : le fil s'arrête au projet suivant.
     override fun onStopJob(params: JobParameters): Boolean {
-        stopped = true
+        stopped.add(params.jobId)
         return true
     }
 
-    @Volatile private var stopped = false
+    // Par travail : l'envoi et le travail périodique peuvent tourner ensemble sur ce même service.
+    private val stopped = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
 
     companion object {
         private const val PERIODIC = 2

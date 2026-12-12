@@ -142,7 +142,7 @@ fun compute(text: String): Double? {
     return terms.sum()
 }
 
-/** Les filtres de la liste des dépenses. Nul ou 0 : tout. person : payeur ou bénéficiaire. from compris, to exclu. */
+/** Les filtres de la liste des dépenses. Nul (0 pour person) : tout ; category 0 : sans catégorie. person : payeur ou bénéficiaire. from compris, to exclu. */
 data class Filter(val category: Long? = null, val mode: Long? = null, val person: Long = 0, val from: Long = 0, val to: Long = Long.MAX_VALUE) {
     val active get() = this != Filter()
 

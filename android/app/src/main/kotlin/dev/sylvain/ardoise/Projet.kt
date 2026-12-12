@@ -344,7 +344,7 @@ private fun Bills(
     var fMode by rememberSaveable { mutableStateOf<Long?>(null) }
     var fPerson by rememberSaveable { mutableStateOf(0L) }
     var fPeriod by rememberSaveable { mutableIntStateOf(0) } // 1 ce mois-ci, 2 le mois dernier, 3 cette année
-    var filtering by remember { mutableStateOf(false) }
+    var filtering by rememberSaveable { mutableStateOf(false) }
     val filter = remember(fCategory, fMode, fPerson, fPeriod) {
         val month = LocalDate.now().withDayOfMonth(1)
         val (from, to) = when (fPeriod) {
@@ -389,7 +389,8 @@ private fun Bills(
         runCatching {
             val file = File(context.cacheDir, "pieces/ardoise.csv")
             file.parentFile?.mkdirs()
-            file.writeText(csv(csvHead, d, bills, reimbursement, ZoneId.systemDefault()))
+            // Avec la marque UTF-8 : sans elle, Excel lit mal les accents.
+            file.writeText("\uFEFF" + csv(csvHead, d, bills, reimbursement, ZoneId.systemDefault()))
             val uri = FileProvider.getUriForFile(context, PIECES, file)
             context.startActivity(
                 Intent.createChooser(
@@ -561,10 +562,11 @@ private fun Bills(
                     if (bills.isNotEmpty()) TextButton(onClick = { export() }) { Text(stringResource(R.string.csv_export)) }
                 }
             }
-            // Le total de ce qui est montré : « combien en courses ce mois-ci ».
-            if ((filter.active || query.isNotBlank()) && bills.isNotEmpty()) item(key = "total") {
+            // Le total de ce qui est montré : « combien en courses ce mois-ci ». Hors remboursements, comme les stats.
+            val spent = bills.filterNot { d.isReimbursement(it) }
+            if ((filter.active || query.isNotBlank()) && spent.isNotEmpty()) item(key = "total") {
                 Text(
-                    pluralStringResource(R.plurals.filter_total, bills.size, bills.size, money(bills.sumOf { it.amount }, d.project.currency)),
+                    pluralStringResource(R.plurals.filter_total, spent.size, spent.size, money(spent.sumOf { it.amount }, d.project.currency)),
                     Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall,
                 )
