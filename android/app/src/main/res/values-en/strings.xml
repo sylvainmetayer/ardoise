@@ -194,9 +194,8 @@
     <string name="qr_help">Have it scanned from the first screen of the Ardoise app (“Scan a QR code”), or with a camera to open the website.</string>
     <string name="qr_of">QR code of the link of %1$s</string>
     <string name="qr_scan">Scan a QR code</string>
-    <string name="qr_scan_help">Take a picture of the QR code of a guest link.</string>
-    <string name="qr_none">No QR code read on the picture. Try again closer, facing it.</string>
-    <string name="qr_no_camera">No camera app on this phone.</string>
+    <string name="qr_scan_help">Point at the QR code of a guest link: it is read on its own.</string>
+    <string name="qr_no_camera">No usable camera on this phone.</string>
     <string name="filter_title">Filter</string>
     <string name="filter_on">Filters on</string>
     <string name="filter_clear">Clear all</string>
@@ -223,4 +222,7 @@
     <string name="item_price">Price %1$d</string>
     <string name="item_add">Add an item</string>
     <string name="item_remove">Remove item %1$d</string>
+    <string name="camera_denied">The camera is not allowed for Ardoise: allow it in the phone settings.</string>
+    <string name="sync_setting">Synchronise in the background</string>
+    <string name="sync_help">Sends the waiting entries and updates the widget about every six hours, with the app closed.</string>
 </resources>

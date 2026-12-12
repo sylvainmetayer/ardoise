@@ -1,5 +1,6 @@
 package dev.sylvain.ardoise
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -11,6 +12,7 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,7 +54,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -78,10 +79,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.core.content.FileProvider
-import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -341,17 +339,25 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
     var input by rememberSaveable { mutableStateOf(lastServer) }
     var password by remember { mutableStateOf("") } // un secret : jamais dans l'état sauvegardé
     val busy = ui.busy
-    // Le QR code d'un lien d'invité, pris en photo par l'appli d'appareil photo : ni permission, ni aperçu à écrire.
-    // shortcut: une photo et non une lecture en direct, à remplacer par un aperçu si la photo rate trop souvent.
+    // Le QR code d'un lien d'invité, lu en direct par l'appareil photo.
     var qrError by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
-    val photo = remember { File(context.cacheDir, "pieces/photo.jpg") }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        if (taken) scope.launch {
-            // La photo porte le jeton du lien : elle ne reste pas dans le cache.
-            val link = withContext(Dispatchers.IO) { runCatching { readQrFile(photo) }.getOrNull().also { photo.delete() } }
-            if (link == null) qrError = R.string.qr_none else { input = link; vm.next(link) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scanning = true else qrError = R.string.camera_denied
+    }
+    if (scanning) {
+        BackHandler { scanning = false }
+        Scaffold(topBar = { BoardBar(stringResource(R.string.qr_scan), navigation = { TextButton(onClick = { scanning = false }) { Text(stringResource(R.string.cancel)) } }) }) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                Text(stringResource(R.string.qr_scan_help), Modifier.padding(16.dp))
+                QrScanner(Modifier.fillMaxSize(), onFailed = { scanning = false; qrError = R.string.qr_no_camera }) { link ->
+                    scanning = false
+                    input = link
+                    vm.next(link)
+                }
+            }
         }
+        return
     }
 
     LaunchedEffect(redirect) {
@@ -397,12 +403,7 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
                 Button(onClick = { vm.next(input) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.continue_button))
                 }
-                OutlinedButton(onClick = {
-                    qrError = 0
-                    photo.parentFile?.mkdirs()
-                    photo.delete()
-                    runCatching { camera.launch(FileProvider.getUriForFile(context, PIECES, photo)) }.onFailure { qrError = R.string.qr_no_camera }
-                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
+                OutlinedButton(onClick = { qrError = 0; askCamera.launch(Manifest.permission.CAMERA) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 Text(stringResource(R.string.qr_scan_help), style = MaterialTheme.typography.bodySmall)
                 ErrorLine(qrError)
             } else {
@@ -463,6 +464,7 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
     val main = LocalActivity.current as MainActivity
     var lock by remember { mutableStateOf(main.session.lock) }
     var lockError by remember { mutableIntStateOf(0) }
+    var sync by remember { mutableStateOf(main.session.backgroundSync) }
     val app = LocalContext.current.applicationContext
     LaunchedEffect(projects) { projects?.let { publishShortcuts(app, it) } }
 
@@ -567,6 +569,18 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
                         ErrorLine(lockError)
                     }
                     Switch(checked = lock, onCheckedChange = null)
+                }
+            }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(sync, role = Role.Switch) { on -> sync = on; main.session.backgroundSync = on; Envoi.schedulePeriodic(app) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.sync_setting))
+                        Text(stringResource(R.string.sync_help), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = sync, onCheckedChange = null)
                 }
             }
         }

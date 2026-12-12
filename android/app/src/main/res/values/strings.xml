@@ -195,9 +195,8 @@
     <string name="qr_help">À faire scanner depuis l’écran d’accueil de l’appli Ardoise (« Scanner un QR code »), ou avec un appareil photo pour ouvrir le site.</string>
     <string name="qr_of">QR code du lien de %1$s</string>
     <string name="qr_scan">Scanner un QR code</string>
-    <string name="qr_scan_help">Prenez en photo le QR code d’un lien d’invité.</string>
-    <string name="qr_none">Aucun QR code lu sur la photo. Réessayez de plus près, bien en face.</string>
-    <string name="qr_no_camera">Aucune appli d’appareil photo sur ce téléphone.</string>
+    <string name="qr_scan_help">Visez le QR code d’un lien d’invité : il est lu tout seul.</string>
+    <string name="qr_no_camera">Aucun appareil photo utilisable sur ce téléphone.</string>
     <string name="filter_title">Filtrer</string>
     <string name="filter_on">Filtres actifs</string>
     <string name="filter_clear">Tout effacer</string>
@@ -224,4 +223,7 @@
     <string name="item_price">Prix %1$d</string>
     <string name="item_add">Ajouter un article</string>
     <string name="item_remove">Retirer l’article %1$d</string>
+    <string name="camera_denied">L’appareil photo n’est pas autorisé pour Ardoise : autorisez-le dans les réglages du téléphone.</string>
+    <string name="sync_setting">Synchroniser en arrière-plan</string>
+    <string name="sync_help">Envoie les saisies en attente et met à jour le widget environ toutes les six heures, appli fermée.</string>
 </resources>

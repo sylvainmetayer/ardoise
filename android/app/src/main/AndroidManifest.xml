@@ -5,6 +5,12 @@
     <!-- Exigée par Android pour un travail qui attend le réseau (Envoi). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Les travaux d'envoi et de synchronisation reprennent après un redémarrage du téléphone. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lire en direct le QR code d'un lien d'invité ; demandée aussi, dès lors, pour photographier une pièce jointe. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <!-- Le verrou de l'appli : demander l'empreinte ou le code du téléphone. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 

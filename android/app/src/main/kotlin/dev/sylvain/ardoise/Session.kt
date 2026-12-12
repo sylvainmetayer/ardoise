@@ -63,6 +63,11 @@ class Session(context: Context) {
         get() = prefs.getBoolean("lock", false)
         set(v) = prefs.edit().putBoolean("lock", v).apply()
 
+    /** Envoyer les saisies en attente et relire les projets affichés de temps en temps, appli fermée. Survit à clear(). */
+    var backgroundSync: Boolean
+        get() = prefs.getBoolean("background_sync", true)
+        set(v) = prefs.edit().putBoolean("background_sync", v).apply()
+
     /** Le compte dont la copie est sur le téléphone ; nul pour un invité. Survit à clear(). */
     var who: String?
         get() = prefs.getString("who", null)

@@ -1,0 +1,2 @@
+Le QR code d'un lien d'invité se lit maintenant en direct : visez-le, il est lu tout seul. L'appli demande pour cela l'accès à l'appareil photo, qui sert aussi aux photos de pièces jointes.
+La synchronisation en arrière-plan a son interrupteur sous la liste des projets, et elle reprend après un redémarrage du téléphone.

@@ -1,45 +1,98 @@
 package dev.sylvain.ardoise
 
-import android.graphics.ImageDecoder
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
-import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.LuminanceSource
+import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
-import java.io.File
+import java.util.concurrent.Executors
 
 /** Le QR code d'un texte, une case par module, marge comprise ; nul si le texte est trop long. */
 fun qrMatrix(text: String): BitMatrix? = runCatching { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0) }.getOrNull()
 
-/** Le texte du QR code d'une image (pixels ARGB, ligne par ligne) ; nul si aucun ne s'y lit. */
-fun readQr(pixels: IntArray, width: Int, height: Int): String? = runCatching {
-    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(width, height, pixels))), mapOf(DecodeHintType.TRY_HARDER to true)).text
+/** Le texte du QR code d'une image ; nul si aucun ne s'y lit. */
+fun readQr(image: LuminanceSource): String? = runCatching {
+    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(image)), mapOf(DecodeHintType.TRY_HARDER to true)).text
 }.getOrNull()
 
-/** Le QR code d'une photo, réduite d'abord : un téléphone donne bien plus de points qu'il n'en faut. */
-fun readQrFile(file: File): String? {
-    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE // getPixels ne lit pas une image gardée par la carte graphique
-        decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 1600))
+/** Le QR code d'une image d'appareil photo, par son plan de luminance (stride octets par ligne, dont width utiles). */
+fun readQrLuma(bytes: ByteArray, stride: Int, width: Int, height: Int): String? =
+    readQr(PlanarYUVLuminanceSource(bytes, stride, height, 0, 0, width, height, false))
+
+/**
+ * L'aperçu de l'appareil photo, qui cherche un QR code dans chaque image et le rend une fois. La permission
+ * est déjà accordée. onFailed : pas d'appareil photo utilisable.
+ */
+@Composable
+fun QrScanner(modifier: Modifier = Modifier, onFailed: () -> Unit, onRead: (String) -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    val read by rememberUpdatedState(onRead)
+    val failed by rememberUpdatedState(onFailed)
+    val worker = remember { Executors.newSingleThreadExecutor() }
+    var camera by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            camera?.unbindAll()
+            worker.shutdown()
+        }
     }
-    val pixels = IntArray(bitmap.width * bitmap.height)
-    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    return readQr(pixels, bitmap.width, bitmap.height)
+    AndroidView(modifier = modifier, factory = { context ->
+        val view = PreviewView(context)
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            runCatching {
+                val provider = future.get()
+                val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                var found = false
+                analysis.setAnalyzer(worker) { image ->
+                    // Le premier plan de l'image est sa luminance : tout ce qu'il faut pour un QR code.
+                    val text = if (found) null else image.use {
+                        val plane = it.planes[0]
+                        val bytes = ByteArray(plane.rowStride * it.height)
+                        plane.buffer.get(bytes, 0, minOf(bytes.size, plane.buffer.remaining()))
+                        readQrLuma(bytes, plane.rowStride, it.width, it.height)
+                    }
+                    if (text != null) {
+                        found = true
+                        view.post { read(text) }
+                    }
+                }
+                provider.unbindAll()
+                provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                camera = provider
+            }.onFailure { failed() }
+        }, context.mainExecutor)
+        view
+    })
 }
 
 /** Noir sur blanc dans les deux modes : un lecteur de QR code ne lit pas l'inverse. */

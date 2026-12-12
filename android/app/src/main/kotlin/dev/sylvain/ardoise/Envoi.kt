@@ -13,8 +13,7 @@ import kotlin.concurrent.thread
 /**
  * Envoie les saisies en attente quand le réseau revient, appli fermée. Android lance ce travail dès qu'une
  * connexion existe et le relance, en espaçant, tant qu'il reste quelque chose.
- * shortcut: le travail ne survit pas à un redémarrage du téléphone (il faudrait la permission de démarrage) ;
- * les saisies partent alors à la prochaine ouverture de l'appli.
+ * Il survit à un redémarrage du téléphone (travail persistant, permission de démarrage).
  *
  * Le même travail, périodique ([schedulePeriodic]), relit aussi le dernier projet ouvert et ceux des widgets :
  * leur solde reste à jour sans ouvrir l'appli.
@@ -61,22 +60,24 @@ class Envoi : JobService() {
     companion object {
         private const val PERIODIC = 2
 
-        /** Toutes les six heures environ, avec du réseau et de la batterie, quand Android le juge bon. */
+        /** Toutes les six heures environ, avec du réseau et de la batterie, quand Android le juge bon ; retiré si le réglage est coupé. */
         fun schedulePeriodic(context: Context) {
             runCatching {
                 val scheduler = context.getSystemService(JobScheduler::class.java)
-                if (scheduler.getPendingJob(PERIODIC) != null) return // déjà prévu : le reprogrammer repousserait l'échéance
+                if (!Session(context).backgroundSync) return scheduler.cancel(PERIODIC)
+                // Déjà prévu : le reprogrammer repousserait l'échéance. Celui d'une version d'avant, non persistant, est remplacé.
+                if (scheduler.getPendingJob(PERIODIC)?.isPersisted == true) return
                 scheduler.schedule(
                     JobInfo.Builder(PERIODIC, ComponentName(context, Envoi::class.java))
                         .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true)
-                        .setPeriodic(6 * 60 * 60 * 1000L).build(),
+                        .setPeriodic(6 * 60 * 60 * 1000L).setPersisted(true).build(),
                 )
             }
         }
 
         fun schedule(context: Context) {
             val job = JobInfo.Builder(1, ComponentName(context, Envoi::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
                 .build()
             // Un refus d'Android ne doit pas faire tomber la saisie : elle partira à la prochaine ouverture.
             runCatching { context.getSystemService(JobScheduler::class.java).schedule(job) }

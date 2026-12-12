@@ -258,7 +258,9 @@ talks to an Ardoise server over HTTPS.
 
 It also sends what is waiting and refreshes its widget in the background, about every six hours,
 and can ask for the fingerprint or the code of the phone on opening ("Lock the app", under the list of
-projects). A guest link can be shown as a QR code and read from the first screen.
+projects); the background work has its switch there too and resumes after a restart. A guest link
+can be shown as a QR code and read live from the first screen, which needs the camera permission
+(also asked before photographing an attachment).
 
 Each version is a GitHub release named "Ardoise Android X.Y.Z" (tag `android-vX.Y.Z`) with its
 signed APK `ardoise-X.Y.Z.apk` and a `checksums.txt`. To install it and keep it up to date with

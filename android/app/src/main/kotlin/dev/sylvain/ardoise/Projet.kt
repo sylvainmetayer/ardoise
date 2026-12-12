@@ -1,9 +1,11 @@
 package dev.sylvain.ardoise
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -323,6 +325,12 @@ private fun Bills(
     var target by rememberSaveable { mutableStateOf(0L) }
     val photo = remember { FileProvider.getUriForFile(context, PIECES, File(context.cacheDir, "pieces/photo.jpg")) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) onAttach(target, photo) }
+    // L'appli déclare la permission de l'appareil photo (lecture des QR codes) : Android l'exige alors aussi
+    // pour demander une photo à l'appli d'appareil photo.
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runCatching { camera.launch(photo) }
+        else Toast.makeText(context, R.string.camera_denied, Toast.LENGTH_LONG).show()
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onAttach(target, uri) }
 
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
@@ -482,7 +490,7 @@ private fun Bills(
                         if (canWrite) {
                             if (b.hasAttachment) Text(stringResource(R.string.piece_replaces), style = MaterialTheme.typography.bodySmall)
                             if (shared) TextButton(onClick = { act { onAttach(b.id, null) } }) { Text(stringResource(R.string.piece_attach_shared)) }
-                            TextButton(onClick = { act { File(context.cacheDir, "pieces").apply { mkdirs(); resolve("photo.jpg").delete() }; camera.launch(photo) } }) { Text(stringResource(R.string.piece_photo)) }
+                            TextButton(onClick = { act { File(context.cacheDir, "pieces").apply { mkdirs(); resolve("photo.jpg").delete() }; askCamera.launch(Manifest.permission.CAMERA) } }) { Text(stringResource(R.string.piece_photo)) }
                             TextButton(onClick = { act { picker.launch(PIECE_TYPES) } }) { Text(stringResource(R.string.piece_pick)) }
                             if (b.hasAttachment) TextButton(onClick = { act { onRemove(b.id) } }) { Text(stringResource(R.string.piece_remove)) }
                         } else if (!b.hasAttachment) {

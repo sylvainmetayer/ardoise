@@ -15,8 +15,8 @@ android {
         applicationId = "dev.sylvain.ardoise"
         minSdk = 33 // Android 13
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.6.0"
+        versionCode = 12
+        versionName = "0.7.0"
     }
     // La clé fixe des secrets du dépôt ne signe que la publication : une version s'installe par-dessus la
     // précédente. Sans elle (poste de travail, CI ordinaire), la publication n'est pas signée. L'essai garde
@@ -64,7 +64,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("com.google.zxing:core:3.5.4") // les QR codes des liens d'invité : les dessiner, en lire un sur une photo
+    // L'aperçu de l'appareil photo et ses images, pour lire un QR code en direct.
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
+    implementation("com.google.zxing:core:3.5.4") // les QR codes des liens d'invité : les dessiner, en lire un
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0") // les ViewModel, sans téléphone

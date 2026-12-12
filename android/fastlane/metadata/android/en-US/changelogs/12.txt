@@ -1,0 +1,2 @@
+The QR code of a guest link is now read live: point at it and it is read on its own. The app asks for camera access for this, which is also used for attachment photos.
+Background synchronisation has its switch under the list of projects, and it resumes after the phone restarts.
