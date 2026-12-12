@@ -1,0 +1,2 @@
+L'aperçu du widget, dans le sélecteur de widgets, montre un nom et un solde.
+La mise à jour du widget ne ralentit plus les écritures de l'appli.

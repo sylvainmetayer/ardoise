@@ -1,0 +1,2 @@
+The widget preview, in the widget picker, shows a name and a balance.
+Updating the widget no longer slows down the app's writes.
