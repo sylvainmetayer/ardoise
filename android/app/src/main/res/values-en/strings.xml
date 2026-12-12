@@ -197,4 +197,23 @@
     <string name="qr_scan_help">Take a picture of the QR code of a guest link.</string>
     <string name="qr_none">No QR code read on the picture. Try again closer, facing it.</string>
     <string name="qr_no_camera">No camera app on this phone.</string>
+    <string name="filter_title">Filter</string>
+    <string name="filter_on">Filters on</string>
+    <string name="filter_clear">Clear all</string>
+    <string name="filter_period">Period</string>
+    <string name="filter_last_month">Last month</string>
+    <string name="filter_person">Person (paid or benefits)</string>
+    <plurals name="filter_total">
+        <item quantity="one">%1$d expense, %2$s in total</item>
+        <item quantity="other">%1$d expenses, %2$s in total</item>
+    </plurals>
+    <string name="csv_export">Export (CSV)</string>
+    <string name="csv_head">Date,Label,Amount,Paid by,For,Category,Payment method,Comment</string>
+    <string name="balance_share">Share the balances</string>
+    <string name="lock_setting">Lock the app</string>
+    <string name="lock_help">Asks for the fingerprint or the code of the phone on opening. The widget then hides the balance.</string>
+    <string name="lock_none">This phone has no screen lock: set one first.</string>
+    <string name="lock_locked">Ardoise is locked.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="widget_hidden">Balance hidden</string>
 </resources>

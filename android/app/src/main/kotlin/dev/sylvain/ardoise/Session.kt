@@ -58,6 +58,11 @@ class Session(context: Context) {
         get() = prefs.getLong("guest_member", 0)
         set(v) = prefs.edit().putLong("guest_member", v).apply()
 
+    /** Demander l'empreinte ou le code du téléphone à l'ouverture de l'appli. Survit à clear(). */
+    var lock: Boolean
+        get() = prefs.getBoolean("lock", false)
+        set(v) = prefs.edit().putBoolean("lock", v).apply()
+
     /** Le compte dont la copie est sur le téléphone ; nul pour un invité. Survit à clear(). */
     var who: String?
         get() = prefs.getString("who", null)

@@ -98,4 +98,32 @@ class CalculTest {
         val bal = balances(listOf(m(1, 1.0), m(2, 1.0), m(3, 1.0)), listOf(b(10.0, 1, 1, 2, 3)))
         assertEquals(listOf(Transfer(2, 1, 3.33), Transfer(3, 1, 3.33)), settlePlan(bal, listOf(1, 2, 3)).sortedBy { it.from })
     }
+
+    @Test fun filtres() {
+        val b = Bill(1, "Courses", "", 10.0, 1000, 1, listOf(2, 3), 5, 7)
+        assertEquals(false, Filter().active)
+        assertEquals(true, Filter().keeps(b))
+        assertEquals(true, Filter(category = 5, mode = 7, person = 3, from = 1000, to = 1001).keeps(b))
+        assertEquals(true, Filter(person = 1).keeps(b)) // le payeur compte aussi
+        for (f in listOf(Filter(category = 0), Filter(mode = 0), Filter(person = 4), Filter(from = 1001), Filter(to = 1000))) {
+            assertEquals(f.toString(), false, f.keeps(b))
+        }
+    }
+
+    @Test fun exportCsv() {
+        val d = ProjectData(
+            Project("p", "Projet", false), listOf(Member(1, "Alice", 1.0, true), Member(2, "Bob, dit \"B\"", 1.0, true)),
+            listOf(Label(5, "Courses")), listOf(Label(7, "Carte")), 9, emptyList(), emptyList(), emptySet(), 0, true,
+        )
+        val bills = listOf(
+            Bill(1, "=SOMME(A1)", "ligne 1\nligne 2", 12.5, 0, 1, listOf(1, 2), 5, 7),
+            Bill(2, "Alice → Bob", "", 3.0, 86_400, 1, listOf(2), 9, 0),
+        )
+        assertEquals(
+            "tête\n" +
+                "1970-01-01,'=SOMME(A1),12.50,Alice,\"Alice, Bob, dit \"\"B\"\"\",Courses,Carte,\"ligne 1\nligne 2\"\n" +
+                "1970-01-02,Alice → Bob,3.00,Alice,\"Bob, dit \"\"B\"\"\",Remboursement,,\n",
+            csv("tête", d, bills, "Remboursement", java.time.ZoneOffset.UTC),
+        )
+    }
 }

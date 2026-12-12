@@ -1,0 +1,6 @@
+Entry: the amount accepts a calculation (12.50+8, 45/3), a quick settings tile and one shortcut per project open the entry form.
+Guest links: shown as a QR code, and a QR code can be read on first launch.
+List: filters by period, category, person and payment method, total shown, CSV export.
+Balances: "Share the balances" button.
+Background synchronisation, about every six hours.
+"Lock the app" option, by fingerprint or phone code.

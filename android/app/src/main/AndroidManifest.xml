@@ -5,6 +5,9 @@
     <!-- Exigée par Android pour un travail qui attend le réseau (Envoi). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Le verrou de l'appli : demander l'empreinte ou le code du téléphone. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <!-- Ni sauvegarde ni transfert vers un autre téléphone : le jeton ne quitte pas celui-ci. -->
     <application
         android:allowBackup="false"

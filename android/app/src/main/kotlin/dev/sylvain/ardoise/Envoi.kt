@@ -15,6 +15,9 @@ import kotlin.concurrent.thread
  * connexion existe et le relance, en espaçant, tant qu'il reste quelque chose.
  * shortcut: le travail ne survit pas à un redémarrage du téléphone (il faudrait la permission de démarrage) ;
  * les saisies partent alors à la prochaine ouverture de l'appli.
+ *
+ * Le même travail, périodique ([schedulePeriodic]), relit aussi le dernier projet ouvert et ceux des widgets :
+ * leur solde reste à jour sans ouvrir l'appli.
  */
 class Envoi : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
@@ -29,11 +32,14 @@ class Envoi : JobService() {
                 again = false
                 if (server != null && token != null) {
                     val api = Api(server, token)
-                    for (pid in base.waitingProjects()) {
+                    val periodic = params.jobId == PERIODIC
+                    val shown = if (periodic) listOfNotNull(session.lastProject) + Widget.prefs(applicationContext).all.values.filterIsInstance<String>() else emptyList()
+                    for (pid in (base.waitingProjects() + shown).distinct()) {
                         if (stopped) break
                         val e = runCatching { runBlocking { syncTurn.withLock { synchronize(pid, base, api) } } }.exceptionOrNull()
                         // Jeton révoqué : inutile d'insister, la personne se reconnectera.
-                        if (e != null && !(e is ApiException && e.status == 401)) again = true
+                        // Le travail périodique revient de lui-même : pas de nouvel essai rapproché.
+                        if (e != null && !(e is ApiException && e.status == 401) && !periodic) again = true
                     }
                 }
             } finally {
@@ -52,6 +58,21 @@ class Envoi : JobService() {
     @Volatile private var stopped = false
 
     companion object {
+        private const val PERIODIC = 2
+
+        /** Toutes les six heures environ, avec du réseau et de la batterie, quand Android le juge bon. */
+        fun schedulePeriodic(context: Context) {
+            runCatching {
+                val scheduler = context.getSystemService(JobScheduler::class.java)
+                if (scheduler.getPendingJob(PERIODIC) != null) return // déjà prévu : le reprogrammer repousserait l'échéance
+                scheduler.schedule(
+                    JobInfo.Builder(PERIODIC, ComponentName(context, Envoi::class.java))
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true)
+                        .setPeriodic(6 * 60 * 60 * 1000L).build(),
+                )
+            }
+        }
+
         fun schedule(context: Context) {
             val job = JobInfo.Builder(1, ComponentName(context, Envoi::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)

@@ -1,6 +1,7 @@
 package dev.sylvain.ardoise
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -63,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -103,6 +105,9 @@ fun money(v: Double, currency: String): String {
     val shown = if (abs(v) < 0.005) 0.0 else v // pas de « -0,00 »
     return String.format(Locale.getDefault(), "%.2f", shown) + if (currency.isBlank()) "" else " $currency"
 }
+
+/** Un solde avec son signe : « +12,50 € » à recevoir, « -3,00 € » à payer. */
+fun signed(v: Double, currency: String) = (if (v >= 0.005) "+" else "") + money(v, currency)
 
 /** Le montant saisi ou le résultat du calcul saisi, ou null s'il n'est pas un montant strictement positif. */
 fun parseAmount(text: String): Double? =
@@ -334,7 +339,67 @@ private fun Bills(
     var query by rememberSaveable { mutableStateOf("") }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
     var trash by rememberSaveable { mutableStateOf(false) }
-    val bills = remember(d.bills, texts, query) { d.bills.filter { found(query.trim(), texts[it.id].orEmpty()) } }
+    // Les filtres s'ajoutent à la recherche. 0 ou nul : tout.
+    var fCategory by rememberSaveable { mutableStateOf<Long?>(null) }
+    var fMode by rememberSaveable { mutableStateOf<Long?>(null) }
+    var fPerson by rememberSaveable { mutableStateOf(0L) }
+    var fPeriod by rememberSaveable { mutableIntStateOf(0) } // 1 ce mois-ci, 2 le mois dernier, 3 cette année
+    var filtering by remember { mutableStateOf(false) }
+    val filter = remember(fCategory, fMode, fPerson, fPeriod) {
+        val month = LocalDate.now().withDayOfMonth(1)
+        val (from, to) = when (fPeriod) {
+            1 -> month to month.plusMonths(1)
+            2 -> month.minusMonths(1) to month
+            3 -> month.withDayOfYear(1) to month.withDayOfYear(1).plusYears(1)
+            else -> null to null
+        }
+        fun start(day: LocalDate?) = day?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
+        Filter(fCategory, fMode, fPerson, start(from) ?: 0, start(to) ?: Long.MAX_VALUE)
+    }
+    val bills = remember(d.bills, texts, query, filter) { d.bills.filter { filter.keeps(it) && found(query.trim(), texts[it.id].orEmpty()) } }
+    if (filtering) {
+        @Composable fun <T> group(title: Int, options: List<Pair<T, String>>, chosen: T?, pick: (T?) -> Unit) {
+            if (options.isEmpty()) return
+            Text(stringResource(title), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Un second appui retire le filtre.
+                options.forEach { (id, name) -> FilterChip(selected = chosen == id, onClick = { pick(if (chosen == id) null else id) }, label = { Text(name) }) }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { filtering = false },
+            title = { Text(stringResource(R.string.filter_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    group(R.string.filter_period, listOf(1 to stringResource(R.string.stats_month), 2 to stringResource(R.string.filter_last_month), 3 to stringResource(R.string.stats_year)), fPeriod.takeIf { it != 0 }) { fPeriod = it ?: 0 }
+                    group(R.string.form_category, d.categories.filter { it.name.isNotBlank() }.map { it.id to it.name } + (0L to stringResource(R.string.bulk_no_category)), fCategory) { fCategory = it }
+                    group(R.string.filter_person, d.members.map { it.id to it.name }, fPerson.takeIf { it != 0L }) { fPerson = it ?: 0 }
+                    group(R.string.form_mode, d.paymentModes.filter { it.name.isNotBlank() }.map { it.id to it.name }, fMode) { fMode = it }
+                }
+            },
+            confirmButton = { TextButton(onClick = { filtering = false }) { Text(stringResource(R.string.close)) } },
+            dismissButton = {
+                if (filter.active) TextButton(onClick = { fCategory = null; fMode = null; fPerson = 0; fPeriod = 0 }) { Text(stringResource(R.string.filter_clear)) }
+            },
+        )
+    }
+    // Ce que la liste montre, en CSV, par le partage d'Android : un fichier du cache prêté à l'appli choisie.
+    val csvHead = stringResource(R.string.csv_head)
+    fun export() {
+        runCatching {
+            val file = File(context.cacheDir, "pieces/ardoise.csv")
+            file.parentFile?.mkdirs()
+            file.writeText(csv(csvHead, d, bills, reimbursement, ZoneId.systemDefault()))
+            val uri = FileProvider.getUriForFile(context, PIECES, file)
+            context.startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
+                        .apply { clipData = ClipData.newRawUri(null, uri) }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    null,
+                ),
+            )
+        }
+    }
 
     // Sélection multiple : un appui long (ou le bouton sous la recherche) l'ouvre, un appui coche ensuite.
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -490,6 +555,20 @@ private fun Bills(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+            item(key = "filter") {
+                FlowRow(Modifier.padding(horizontal = 4.dp)) {
+                    TextButton(onClick = { filtering = true }) { Text(stringResource(if (filter.active) R.string.filter_on else R.string.filter_title)) }
+                    if (bills.isNotEmpty()) TextButton(onClick = { export() }) { Text(stringResource(R.string.csv_export)) }
+                }
+            }
+            // Le total de ce qui est montré : « combien en courses ce mois-ci ».
+            if ((filter.active || query.isNotBlank()) && bills.isNotEmpty()) item(key = "total") {
+                Text(
+                    pluralStringResource(R.plurals.filter_total, bills.size, bills.size, money(bills.sumOf { it.amount }, d.project.currency)),
+                    Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (bills.isEmpty()) item { Text(stringResource(R.string.search_none), Modifier.padding(16.dp)) }
             else if (canWrite && !picking) item(key = "pick") { TextButton(onClick = { picking = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.bulk_start)) } }
         }
@@ -528,6 +607,18 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
     val plan = remember(bal) { settlePlan(bal, d.members.map { it.id }) }
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
     val shown = d.members.filter { it.activated || abs(bal[it.id] ?: 0.0) >= 0.005 }
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    // Le bilan en texte, pour n'importe quelle messagerie : les soldes, puis qui doit combien à qui.
+    fun share() {
+        val text = buildString {
+            appendLine(d.project.name)
+            shown.forEach { m -> appendLine(resources.getString(R.string.detail_field, m.name, signed(bal[m.id] ?: 0.0, d.project.currency))) }
+            if (plan.isNotEmpty()) appendLine().appendLine(resources.getString(R.string.plan_title))
+            plan.forEach { t -> appendLine(resources.getString(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?")) }
+        }.trim()
+        runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) }
+    }
     // Le tableau des soldes est l'ardoise elle-même : fond sombre, écriture à la craie, dans les deux modes.
     OnBoard {
         Surface(Modifier.fillMaxSize(), color = Board.background, contentColor = Board.Ink) {
@@ -572,6 +663,7 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
                         if (canWrite) TextButton(onClick = { onSettle(t) }) { Text(stringResource(R.string.plan_settle)) }
                     }
                 }
+                item { TextButton(onClick = { share() }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) { Text(stringResource(R.string.balance_share)) } }
             }
         }
     }

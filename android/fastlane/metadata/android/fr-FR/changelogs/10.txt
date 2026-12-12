@@ -1,0 +1,6 @@
+Saisie : le montant accepte un calcul (12,50+8, 45/3), une tuile des réglages rapides et un raccourci par projet ouvrent la saisie.
+Liens d'invité : affichage en QR code, et lecture d'un QR code à la première ouverture.
+Liste : filtres par période, catégorie, personne et moyen de paiement, total affiché, export CSV.
+Soldes : bouton « Partager le bilan ».
+Synchronisation en arrière-plan, environ toutes les six heures.
+Option « Verrouiller l'appli » par empreinte ou code du téléphone.

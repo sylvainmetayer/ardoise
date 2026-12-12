@@ -77,7 +77,11 @@ class Widget : AppWidgetProvider() {
             v.setContentDescription(R.id.widget_add, context.getString(R.string.widget_add_in, d.project.name))
             val bal = myBalance(d, session.who, session.guestMember)
             v.setViewVisibility(R.id.widget_balance, if (bal == null) View.GONE else View.VISIBLE)
-            if (bal != null) {
+            if (bal != null && session.lock) {
+                // L'appli est verrouillée : l'écran d'accueil ne montre pas ce qu'elle protège.
+                v.setTextViewText(R.id.widget_balance, context.getString(R.string.widget_hidden))
+                v.setTextColor(R.id.widget_balance, context.getColor(R.color.board_muted))
+            } else if (bal != null) {
                 val gets = bal >= 0.005
                 val owes = bal <= -0.005
                 val word = context.getString(if (gets) R.string.widget_gets else if (owes) R.string.widget_owes else R.string.balance_even)

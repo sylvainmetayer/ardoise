@@ -198,4 +198,23 @@
     <string name="qr_scan_help">Prenez en photo le QR code d’un lien d’invité.</string>
     <string name="qr_none">Aucun QR code lu sur la photo. Réessayez de plus près, bien en face.</string>
     <string name="qr_no_camera">Aucune appli d’appareil photo sur ce téléphone.</string>
+    <string name="filter_title">Filtrer</string>
+    <string name="filter_on">Filtres actifs</string>
+    <string name="filter_clear">Tout effacer</string>
+    <string name="filter_period">Période</string>
+    <string name="filter_last_month">Le mois dernier</string>
+    <string name="filter_person">Personne (a payé ou en profite)</string>
+    <plurals name="filter_total">
+        <item quantity="one">%1$d dépense, %2$s au total</item>
+        <item quantity="other">%1$d dépenses, %2$s au total</item>
+    </plurals>
+    <string name="csv_export">Exporter (CSV)</string>
+    <string name="csv_head">Date,Libellé,Montant,Payé par,Pour,Catégorie,Moyen de paiement,Commentaire</string>
+    <string name="balance_share">Partager le bilan</string>
+    <string name="lock_setting">Verrouiller l’appli</string>
+    <string name="lock_help">Demande l’empreinte ou le code du téléphone à l’ouverture. Le widget masque alors le solde.</string>
+    <string name="lock_none">Ce téléphone n’a pas de verrouillage d’écran : réglez-en un d’abord.</string>
+    <string name="lock_locked">Ardoise est verrouillée.</string>
+    <string name="lock_unlock">Déverrouiller</string>
+    <string name="widget_hidden">Solde masqué</string>
 </resources>

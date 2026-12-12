@@ -5,7 +5,11 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -24,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,13 +55,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -88,19 +98,80 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
     }
 
+    internal val session by lazy { Session(applicationContext) }
+
+    // Le verrou : l'appli demande l'empreinte ou le code du téléphone à l'ouverture, et au retour après une absence.
+    private val locked = mutableStateOf(false)
+
+    override fun onStart() {
+        super.onStart()
+        // Un aller-retour court (appareil photo, choix d'un fichier, rotation) ne redemande rien.
+        if (session.lock && (!unlocked || SystemClock.elapsedRealtime() - leftAt > 60_000)) {
+            unlocked = false
+            locked.value = true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        leftAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Demande l'empreinte ou le code du téléphone. failed : le téléphone n'a aucun verrouillage d'écran. */
+    private fun authenticate(done: () -> Unit, failed: () -> Unit) {
+        BiometricPrompt.Builder(this)
+            .setTitle(getString(R.string.app_name))
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            .build()
+            .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = done()
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                    if (code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) failed()
+                }
+            })
+    }
+
+    private fun unlock() {
+        val open = { unlocked = true; locked.value = false }
+        // Le verrouillage d'écran a été retiré du téléphone depuis : rien ne peut plus être demandé.
+        authenticate(open, open)
+    }
+
+    /** Le verrou ne s'active qu'après une vérification réussie ; failed : le téléphone n'a aucun verrouillage d'écran. */
+    internal fun setLock(on: Boolean, done: () -> Unit, failed: () -> Unit) {
+        val apply = {
+            session.lock = on
+            unlocked = true
+            setRecentsScreenshotEnabled(!on) // pas de soldes dans l'aperçu des applis récentes
+            Widget.refresh(applicationContext) // le widget masque ou remontre le solde
+            done()
+        }
+        if (on) authenticate(apply, failed) else apply()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setRecentsScreenshotEnabled(!session.lock)
+        Envoi.schedulePeriodic(applicationContext)
         // La barre du haut est une ardoise sombre dans les deux modes : icônes d'état claires.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // À la création seulement : après une rotation, le même retour ne doit pas être rejoué.
         if (savedInstanceState == null) read(intent) else shared.value = savedInstanceState.getParcelable("shared", Uri::class.java)
-        val session = Session(applicationContext)
         val base = Base.get(applicationContext)
         setContent {
             ArdoiseTheme {
-                App(session, base, redirect.value, { redirect.value = null }, shared.value) { shared.value = null }
+                // Verrouillée, l'appli sort de l'écran mais garde ses saisies en cours (formulaire, recherche).
+                val holder = rememberSaveableStateHolder()
+                if (locked.value) Locked(::unlock)
+                else holder.SaveableStateProvider("appli") { App(session, base, redirect.value, { redirect.value = null }, shared.value) { shared.value = null } }
             }
         }
+    }
+
+    private companion object {
+        // Pour le processus : une rotation ne reverrouille pas, un processus tué si.
+        var unlocked = false
+        var leftAt = 0L
     }
 
     // Le fichier reçu survit à une rotation, et à l'activité tuée pendant que l'appareil photo est devant.
@@ -112,6 +183,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         read(intent)
+    }
+}
+
+@Composable
+private fun Locked(unlock: () -> Unit) {
+    LaunchedEffect(Unit) { unlock() }
+    Scaffold(topBar = { BoardBar(stringResource(R.string.app_name)) }) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.lock_locked))
+            Button(onClick = unlock, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.lock_unlock)) }
+        }
     }
 }
 
@@ -366,6 +448,9 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
     val error = ui.error
     val busy = ui.busy
     var creating by rememberSaveable { mutableStateOf(false) }
+    val main = LocalActivity.current as MainActivity
+    var lock by remember { mutableStateOf(main.session.lock) }
+    var lockError by remember { mutableIntStateOf(0) }
     val app = LocalContext.current.applicationContext
     LaunchedEffect(projects) { projects?.let { publishShortcuts(app, it) } }
 
@@ -457,6 +542,20 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
             // Un invité n'a que le projet de son lien.
             if (me?.guest == false) {
                 item { TextButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.project_new)) } }
+            }
+            item {
+                HorizontalDivider()
+                Row(
+                    Modifier.fillMaxWidth().toggleable(lock, role = Role.Switch) { on -> lockError = 0; main.setLock(on, { lock = on }) { lockError = R.string.lock_none } }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.lock_setting))
+                        Text(stringResource(R.string.lock_help), style = MaterialTheme.typography.bodySmall)
+                        ErrorLine(lockError)
+                    }
+                    Switch(checked = lock, onCheckedChange = null)
+                }
             }
         }
     }

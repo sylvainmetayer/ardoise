@@ -141,3 +141,36 @@ fun compute(text: String): Double? {
     }
     return terms.sum()
 }
+
+/** Les filtres de la liste des dépenses. Nul ou 0 : tout. person : payeur ou bénéficiaire. from compris, to exclu. */
+data class Filter(val category: Long? = null, val mode: Long? = null, val person: Long = 0, val from: Long = 0, val to: Long = Long.MAX_VALUE) {
+    val active get() = this != Filter()
+
+    fun keeps(b: Bill) = (category == null || b.categoryId == category) && (mode == null || b.paymentModeId == mode) &&
+        (person == 0L || b.payerId == person || person in b.owerIds) && b.timestamp >= from && b.timestamp < to
+}
+
+/** Une cellule de CSV : désamorcée si un tableur la prendrait pour une formule (comme le serveur), entre guillemets au besoin. */
+private fun csvCell(v: String): String {
+    val safe = if (v.isNotEmpty() && v[0] in "=+-@\t\r") "'$v" else v
+    return if (safe.any { it in ",\"\n\r" }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
+}
+
+/** Les dépenses en CSV, colonnes de l'export du site : date, libellé, montant, payé par, pour, catégorie, moyen, commentaire. */
+fun csv(head: String, d: ProjectData, bills: List<Bill>, reimbursement: String, zone: java.time.ZoneId): String {
+    val names = d.members.associate { it.id to it.name }
+    val categories = d.categories.associate { it.id to it.name }
+    val modes = d.paymentModes.associate { it.id to it.name }
+    return bills.joinToString("", prefix = head + "\n") { b ->
+        listOf(
+            java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone).toLocalDate().toString(),
+            csvCell(b.what),
+            String.format(java.util.Locale.ROOT, "%.2f", b.amount),
+            csvCell(names[b.payerId].orEmpty()),
+            csvCell(b.owerIds.joinToString(", ") { names[it].orEmpty() }),
+            csvCell(if (d.isReimbursement(b)) reimbursement else categories[b.categoryId].orEmpty()),
+            csvCell(modes[b.paymentModeId].orEmpty()),
+            csvCell(b.comment),
+        ).joinToString(",") + "\n"
+    }
+}
