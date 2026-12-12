@@ -1,0 +1,1 @@
+Widget: choose its project (long-press the widget, then the pencil), or let it follow the last project you opened. The balance now reads “You get back” or “You owe”.

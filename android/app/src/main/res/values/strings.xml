@@ -182,6 +182,8 @@
     <string name="widget_description">Le solde d’un projet, ou du dernier ouvert, et l’ajout d’une dépense.</string>
     <string name="widget_choose">Projet du widget</string>
     <string name="widget_last">Le dernier projet ouvert</string>
+    <string name="widget_gets">Vous recevez</string>
+    <string name="widget_owes">Vous devez</string>
     <string name="widget_empty">Ouvrez Ardoise pour afficher un projet ici.</string>
     <string name="widget_add_in">Ajouter une dépense dans %1$s</string>
 </resources>

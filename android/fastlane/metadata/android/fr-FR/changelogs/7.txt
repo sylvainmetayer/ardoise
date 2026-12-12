@@ -1,0 +1,1 @@
+Widget : choisissez son projet (appui long sur le widget, puis le crayon), ou laissez-le suivre le dernier projet ouvert. Le solde s’écrit « Vous recevez » ou « Vous devez ».

@@ -60,8 +60,8 @@ class Widget : AppWidgetProvider() {
             if (bal != null) {
                 val gets = bal >= 0.005
                 val owes = bal <= -0.005
-                val word = context.getString(if (gets) R.string.balance_gets else if (owes) R.string.balance_owes else R.string.balance_even)
-                v.setTextViewText(R.id.widget_balance, "$word ${money(abs(bal), d.project.currency)}")
+                val word = context.getString(if (gets) R.string.widget_gets else if (owes) R.string.widget_owes else R.string.balance_even)
+                v.setTextViewText(R.id.widget_balance, "$word\n${money(abs(bal), d.project.currency)}") // deux lignes : la phrase ne tient pas sur une en 3 cases
                 v.setTextColor(R.id.widget_balance, context.getColor(if (gets) R.color.gets else if (owes) R.color.owes else R.color.board_muted))
             }
             return v

@@ -181,6 +181,8 @@
     <string name="widget_description">The balance of a project, or of the last one opened, and adding an expense.</string>
     <string name="widget_choose">Project of the widget</string>
     <string name="widget_last">The last project opened</string>
+    <string name="widget_gets">You get back</string>
+    <string name="widget_owes">You owe</string>
     <string name="widget_empty">Open Ardoise to show a project here.</string>
     <string name="widget_add_in">Add an expense in %1$s</string>
 </resources>
