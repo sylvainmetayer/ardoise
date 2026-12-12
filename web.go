@@ -177,7 +177,7 @@ func (s *server) errorPage(w http.ResponseWriter, pg page, status int, title, ms
 	err := s.render(w, status, "erreur.html", struct {
 		page
 		Message string
-	}{page{Title: pg.T(title), Lang: pg.Lang, Base: pg.Base, Guest: pg.Guest}, pg.T(msg)})
+	}{page{Title: pg.T(title), Lang: pg.Lang, Base: pg.Base, Guest: pg.Guest, Demo: s.demo}, pg.T(msg)})
 	if err != nil {
 		log.Printf("page d'erreur : %v", err)
 	}
