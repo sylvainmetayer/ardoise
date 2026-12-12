@@ -17,9 +17,11 @@ eleventyComputed:
       <h1 id="h-hero">{{ p.hero.h1 }}</h1>
       <p class="lead">{{ p.hero.lead }}</p>
       <p class="acts">
-        <a class="btn btn-primary" href="{{ p.repo }}">{{ p.hero.primary }}<span class="visually-hidden"> {{ p.external }}</span></a>
+        <a class="btn btn-primary" href="{{ p.demo }}">{{ p.hero.demo }}<span class="visually-hidden"> {{ p.external }}</span></a>
+        <a class="btn" href="{{ p.repo }}">{{ p.hero.primary }}<span class="visually-hidden"> {{ p.external }}</span></a>
         <a class="btn btn-quiet" href="#reprise">{{ p.hero.secondary }}</a>
       </p>
+      <p class="acts__note">{{ p.hero.demoNote }}</p>
     </div>
     <picture class="shot">
       <source srcset="/images/soldes-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">

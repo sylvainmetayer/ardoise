@@ -12,6 +12,8 @@ Un petit serveur pour partager des dépenses entre amis ou en famille, sans Next
 répond à l'API de Cospend 4.3.0 : l'appli Android MoneyBuster continue de marcher, il suffit
 de changer l'adresse du serveur.
 
+**[Essayer la démo](https://demo-ardoise.sylvain.dev)** : sans compte, données inventées, remise à zéro chaque heure.
+
 ![Les dépenses d'un projet](site/src/images/depenses-fr-sombre.webp)
 
 ## Pourquoi

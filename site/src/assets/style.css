@@ -19,6 +19,7 @@ h2 { font-size: clamp(1.75rem, 1.1rem + 2.2vw, 2.9rem); line-height: 1.1; letter
 .btn-quiet { border-color: transparent; padding-inline: var(--space-sm); text-decoration: underline; text-underline-offset: 0.2em; font-weight: 500; }
 .btn-quiet:hover { background: transparent; border-color: transparent; }
 .acts { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); align-items: center; }
+.acts__note { font-size: var(--text-sm); color: var(--color-muted); }
 
 .bar { border-bottom: var(--rule-hair) solid var(--color-rule); }
 .bar__in { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); min-height: 4rem; }

@@ -1,5 +1,6 @@
 // One object per language; index.njk renders each one, so both pages have the same sections.
 const repo = 'https://github.com/sylvainmetayer/ardoise';
+const demo = 'https://demo-ardoise.sylvain.dev';
 const links = {
   cospend: 'https://github.com/julien-nc/cospend-nc',
   moneybuster: 'https://f-droid.org/packages/net.eneiluj.moneybuster/',
@@ -32,10 +33,13 @@ export default [
     privacyLabel: 'Vie privée',
     author: { name: 'Sylvain Métayer', url: 'https://www.sylvain.dev/', by: 'Édité par' },
     repo,
+    demo,
     readme: `${repo}/blob/main/README.fr.md#reprendre-les-données-de-cospend`,
     hero: {
       h1: 'Les comptes du groupe, écrits à la craie',
       lead: 'Un partage de dépenses auto-hébergé, compatible avec Cospend et MoneyBuster.',
+      demo: 'Essayer la démo',
+      demoNote: 'Sans compte, données inventées, remise à zéro chaque heure.',
       primary: 'Voir le dépôt sur GitHub',
       secondary: 'Reprendre mes données Cospend',
       alt: "Capture de la page Soldes : sur fond d’ardoise sombre, Ana (toi) reçoit 408,72 €, Inès doit 258,38 € et Léo doit 150,33 €. Dessous, « Inès donne 258,38 € à Ana » et « Léo donne 150,33 € à Ana », chacun avec un bouton « C’est fait ».",
@@ -134,10 +138,13 @@ export default [
     privacyLabel: 'Privacy',
     author: { name: 'Sylvain Métayer', url: 'https://www.sylvain.dev/en/', by: 'Published by' },
     repo,
+    demo,
     readme: `${repo}#moving-your-data-from-cospend`,
     hero: {
       h1: 'The group’s accounts, written in chalk',
       lead: 'A self-hosted expense splitter, compatible with Cospend and MoneyBuster.',
+      demo: 'Try the demo',
+      demoNote: 'No account, made-up data, reset every hour.',
       primary: 'See the repository on GitHub',
       secondary: 'Move my Cospend data',
       alt: 'Screenshot of the Balances page: on a dark slate, Ana (you) is owed 408,72 €, Inès owes 258,38 € and Léo owes 150,33 €. Below, “Inès gives 258,38 € to Ana” and “Léo gives 150,33 € to Ana”, each with a “Done” button.',

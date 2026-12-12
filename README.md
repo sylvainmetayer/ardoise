@@ -12,6 +12,8 @@ A small server to share expenses within a group of friends or a household, witho
 Nextcloud. It answers the API of Cospend 4.3.0, so the Android app MoneyBuster keeps
 working: change the server address and that is all.
 
+**[Try the demo](https://demo-ardoise.sylvain.dev)**: no account, made-up data, reset every hour.
+
 ![The expenses of a project](site/src/images/depenses-en-sombre.webp)
 
 ## Why
