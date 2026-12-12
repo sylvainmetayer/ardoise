@@ -1,0 +1,7 @@
+{
+    "build_abis": ["arm64-v8a", "x86_64"],
+    "android_min_sdk_version": 33,
+    "android_target_sdk_version": 34,
+    "build_params": ["--android", "--parallel", "--cmake_generator=Ninja", "--build_java", "--build_shared_lib", "--skip_tests",
+        "--no_telemetry", "--minimal_build", "--disable_ml_ops", "--enable_reduced_operator_type_support"]
+}

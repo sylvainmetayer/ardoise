@@ -1,0 +1,3 @@
+# Les modèles se reconstruisent avec android/ocr : 13 Mo qui ne vont pas dans le dépôt.
+*.onnx
+*.ort
