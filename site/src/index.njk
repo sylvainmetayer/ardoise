@@ -126,6 +126,15 @@ eleventyComputed:
         {%- endfor %}
       </ul>
       <p>{{ p.appli.note }}</p>
+      <div class="duo">
+        <picture class="shot">
+          <source srcset="/images/appli-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
+          <img src="/images/appli-{{ p.lang }}-clair.webp" srcset="/images/appli-{{ p.lang }}-clair.webp 2x" width="390" height="845" alt="{{ p.appli.altApp }}" loading="lazy" decoding="async">
+        </picture>
+        <picture class="shot">
+          <img src="/images/widget-{{ p.lang }}.webp" srcset="/images/widget-{{ p.lang }}.webp 2x" width="314" height="363" alt="{{ p.appli.altWidget }}" loading="lazy" decoding="async">
+        </picture>
+      </div>
       <p><a class="btn" href="{{ p.appli.href }}">{{ p.appli.link }}<span class="visually-hidden"> {{ p.external }}</span></a></p>
     </div>
   </div>
