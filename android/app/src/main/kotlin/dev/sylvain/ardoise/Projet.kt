@@ -73,7 +73,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -679,7 +681,9 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
     val init = bill ?: from // from : le modèle d'une copie, pour une nouvelle dépense
     var what by rememberSaveable { mutableStateOf(init?.what.orEmpty()) }
-    var amount by rememberSaveable { mutableStateOf(init?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty()) }
+    // Avec le curseur : une touche de calcul écrit là où il est, et le laisse après elle.
+    var amountField by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(init?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty())) }
+    val amount = amountField.text
     var day by rememberSaveable { mutableStateOf((bill?.let { dateOf(it.timestamp) } ?: LocalDate.now()).toEpochDay()) }
     var payer by rememberSaveable { mutableStateOf(init?.payerId ?: self) }
     var owers by rememberSaveable { mutableStateOf(init?.owerIds ?: people.map { it.id }) }
@@ -757,7 +761,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             OutlinedTextField(
-                value = amount, onValueChange = { amount = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                value = amountField, onValueChange = { amountField = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.form_amount)) },
                 suffix = { Text(d.project.currency) },
                 // Un calcul en cours : son résultat se lit avant d'enregistrer.
@@ -768,7 +772,10 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf('+' to R.string.calc_plus, '−' to R.string.calc_minus, '×' to R.string.calc_times, '÷' to R.string.calc_divide).forEach { (op, label) ->
                     val name = stringResource(label)
-                    OutlinedButton(onClick = { amount += op }, modifier = Modifier.weight(1f).semantics { contentDescription = name }) { Text(op.toString()) }
+                    OutlinedButton(onClick = {
+                        val at = amountField.selection
+                        amountField = TextFieldValue(amount.replaceRange(at.min, at.max, op.toString()), TextRange(at.min + 1))
+                    }, modifier = Modifier.weight(1f).semantics { contentDescription = name }) { Text(op.toString()) }
                 }
             }
             OutlinedButton(onClick = { picking = 1 }, modifier = Modifier.fillMaxWidth()) {
