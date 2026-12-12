@@ -19,7 +19,6 @@ eleventyComputed:
       <p class="acts">
         <a class="btn btn-primary" href="{{ p.demo }}">{{ p.hero.demo }}<span class="visually-hidden"> {{ p.external }}</span></a>
         <a class="btn" href="{{ p.repo }}">{{ p.hero.primary }}<span class="visually-hidden"> {{ p.external }}</span></a>
-        <a class="btn btn-quiet" href="#reprise">{{ p.hero.secondary }}</a>
       </p>
       <p class="acts__note">{{ p.hero.demoNote }}</p>
     </div>
@@ -83,6 +82,16 @@ eleventyComputed:
   </div>
 </section>
 
+<section class="band band--rule" id="installer" aria-labelledby="h-install">
+  <div class="container pair">
+    <h2 id="h-install">{{ p.install.h2 }}</h2>
+    <div class="pair__body">
+      <p>{{ p.install.p }}</p>
+      <p><a class="btn" href="{{ p.install.href }}">{{ p.install.link }}<span class="visually-hidden"> {{ p.external }}</span></a></p>
+    </div>
+  </div>
+</section>
+
 <section class="band band--rule" aria-labelledby="h-quotidien">
   <div class="container split split--wide">
     <div class="split__text">
@@ -102,6 +111,22 @@ eleventyComputed:
         <source srcset="/images/stats-{{ p.lang }}-sombre.webp 2x" media="(prefers-color-scheme: dark)">
         <img src="/images/stats-{{ p.lang }}-clair.webp" srcset="/images/stats-{{ p.lang }}-clair.webp 2x" width="390" height="944" alt="{{ p.quotidien.altStats }}" loading="lazy" decoding="async">
       </picture>
+    </div>
+  </div>
+</section>
+
+<section class="band band--rule" id="appli" aria-labelledby="h-appli">
+  <div class="container pair">
+    <h2 id="h-appli">{{ p.appli.h2 }}</h2>
+    <div class="pair__body">
+      <p>{{ p.appli.p }}</p>
+      <ul class="plain">
+        {%- for i in p.appli.items %}
+        <li>{{ i }}</li>
+        {%- endfor %}
+      </ul>
+      <p>{{ p.appli.note }}</p>
+      <p><a class="btn" href="{{ p.appli.href }}">{{ p.appli.link }}<span class="visually-hidden"> {{ p.external }}</span></a></p>
     </div>
   </div>
 </section>

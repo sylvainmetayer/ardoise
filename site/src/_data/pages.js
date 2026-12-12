@@ -8,6 +8,7 @@ const links = {
 };
 
 const issues = `${repo}/issues`;
+const releases = `${repo}/releases?q=%22Ardoise+Android%22`;
 // An external link: the hidden words tell a screen reader the link leaves the site.
 const ext = (href, label, hidden) => `<a href="${href}">${label}<span class="visually-hidden"> ${hidden}</span></a>`;
 const blog = 'https://blog.cloudflare.com/privacy-first-web-analytics/';
@@ -41,7 +42,6 @@ export default [
       demo: 'Essayer la démo',
       demoNote: 'Sans compte, données inventées, remise à zéro chaque heure.',
       primary: 'Voir le dépôt sur GitHub',
-      secondary: 'Reprendre mes données Cospend',
       alt: "Capture de la page Soldes : sur fond d’ardoise sombre, Ana (toi) reçoit 408,72 €, Inès doit 258,38 € et Léo doit 150,33 €. Dessous, « Inès donne 258,38 € à Ana » et « Léo donne 150,33 € à Ana », chacun avec un bouton « C’est fait ».",
     },
     soldes: {
@@ -74,13 +74,34 @@ export default [
       code: String.raw`docker run --rm -p 8080:8080 -v ardoise:/data ghcr.io/sylvainmetayer/ardoise:main \
   serve -db /data/ardoise.db -dev-user alice`,
     },
+    install: {
+      h2: 'L’installer pour de bon',
+      p: 'Une image Docker, un volume pour la base, un port. Ardoise se place derrière votre proxy d’authentification, qui lui donne le nom du compte dans un en-tête.',
+      link: 'Lire l’installation dans le README',
+      href: `${repo}/blob/main/README.fr.md#installer-avec-docker`,
+    },
+    appli: {
+      h2: 'Une appli Android qui marche sans réseau',
+      p: 'L’appli d’Ardoise garde une copie des projets sur le téléphone. On lit et on saisit sans réseau, et les saisies partent au retour de la connexion.',
+      items: [
+        'Soldes, statistiques et pièces jointes, comme sur le site.',
+        'Un appui long pour modifier plusieurs dépenses d’un coup.',
+        'Un raccourci sur l’icône pour ajouter une dépense.',
+      ],
+      note: 'Android 13 au moins. Chaque version est un fichier signé, publié sur GitHub.',
+      link: 'Télécharger l’appli sur GitHub',
+      href: releases,
+    },
     quotidien: {
       h2: 'Une saisie rapide, des chiffres lisibles',
       items: [
         'Détails repliés, répartitions à la main si besoin.',
         'Statistiques par personne, catégorie, mois et moyen de paiement.',
         'Filtres, corbeille, journal des actions, export <abbr title="valeurs séparées par des virgules">CSV</abbr>.',
-        'Dépenses répétées.',
+        'Dépenses répétées, dupliquées, ou modifiées à plusieurs d’un coup.',
+        'Une photo ou un <abbr title="Portable Document Format">PDF</abbr> joint à chaque dépense.',
+        'Plafonds mensuels par catégorie.',
+        'Import d’un export IHateMoney ou Splitwise.',
         'Clair ou sombre, français ou anglais.',
         "Sans JavaScript, et installable sur l’écran d’accueil.",
       ],
@@ -146,7 +167,6 @@ export default [
       demo: 'Try the demo',
       demoNote: 'No account, made-up data, reset every hour.',
       primary: 'See the repository on GitHub',
-      secondary: 'Move my Cospend data',
       alt: 'Screenshot of the Balances page: on a dark slate, Ana (you) is owed 408,72 €, Inès owes 258,38 € and Léo owes 150,33 €. Below, “Inès gives 258,38 € to Ana” and “Léo gives 150,33 € to Ana”, each with a “Done” button.',
     },
     soldes: {
@@ -179,13 +199,34 @@ export default [
       code: String.raw`docker run --rm -p 8080:8080 -v ardoise:/data ghcr.io/sylvainmetayer/ardoise:main \
   serve -db /data/ardoise.db -dev-user alice`,
     },
+    install: {
+      h2: 'Install it for real',
+      p: 'One Docker image, one volume for the database, one port. Ardoise sits behind your authentication proxy, which hands it the account name in a header.',
+      link: 'Read the installation in the README',
+      href: `${repo}#install-with-docker`,
+    },
+    appli: {
+      h2: 'An Android app that works offline',
+      p: 'The Ardoise app keeps a copy of the projects on the phone. You read and enter expenses offline, and the entries are sent when the connection comes back.',
+      items: [
+        'Balances, statistics and attachments, as on the website.',
+        'Long-press to change several expenses at once.',
+        'A shortcut on the icon to add an expense.',
+      ],
+      note: 'Android 13 or later. Each version is a signed file, published on GitHub.',
+      link: 'Download the app on GitHub',
+      href: releases,
+    },
     quotidien: {
       h2: 'Quick to enter, easy to read',
       items: [
         'Details folded away, manual splits when needed.',
         'Statistics by person, category, month and payment method.',
         'Filters, trash, action log, <abbr title="comma-separated values">CSV</abbr> export.',
-        'Repeating expenses.',
+        'Expenses that repeat, duplicate, or change several at once.',
+        'A photo or a <abbr title="Portable Document Format">PDF</abbr> attached to each expense.',
+        'Monthly caps per category.',
+        'Imports an IHateMoney or Splitwise export.',
         'Light or dark, French or English.',
         'Works without JavaScript, installs to the home screen.',
       ],
