@@ -923,6 +923,8 @@ type billForm struct {
 	PayerID, CategoryID, PaymentModeID int64
 	Owers                              map[int64]bool
 	Parts                              map[int64]string
+	Articles                           []articleRow // répartition « Par articles » : les lignes du ticket
+	ArticlesSent                       bool         // lignes relues d'un envoi : sinon tout le monde est coché d'avance
 	Members                            []Member
 	Categories, PaymentModes           []Label
 	Repeats                            []option
@@ -936,12 +938,25 @@ type billForm struct {
 	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
 }
 
+// articleRow est une ligne de la répartition « Par articles » : un article, son prix, qui le prend.
+// shortcut: un nombre fixe de lignes, pour un formulaire sans script ; à rendre extensible si un ticket en demande plus.
+type articleRow struct {
+	N            int
+	Label, Price string
+	Takers       map[int64]bool
+}
+
+const articleRows = 10
+
 // newBillForm prépare le formulaire : membres actifs (plus ceux de la dépense), catégories, moyens de paiement.
 func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	pid := c.page.P.ID
 	f := &billForm{page: c.page, Bill: b, Action: c.page.Base + "/ajouter", Split: "parts", Repeat: "n",
 		Owers: map[int64]bool{}, Parts: map[int64]string{}, Repeats: make([]option, len(repeats)), Errors: map[string]string{}}
 	f.Title, f.Tab, f.Sub, f.Idem = f.T("Nouvelle dépense"), "depenses", true, newIdem()
+	for i := 0; i < articleRows; i++ {
+		f.Articles = append(f.Articles, articleRow{N: i + 1, Takers: map[int64]bool{}})
+	}
 	for i, o := range repeats {
 		f.Repeats[i] = option{o.Value, f.T(o.Label)}
 	}
@@ -1105,7 +1120,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	f.PaymentModeID, _ = strconv.ParseInt(form.Get("pm"), 10, 64)
 	if old != nil {
 		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(old.ID, 10)
-	} else if v := form.Get("split"); v == "montants" || v == "perso" || v == "pct" {
+	} else if v := form.Get("split"); v == "montants" || v == "perso" || v == "pct" || v == "articles" {
 		f.Split = v
 	}
 
@@ -1152,7 +1167,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	for _, m := range f.Members {
 		raw := strings.TrimSpace(form.Get("part-" + strconv.FormatInt(m.ID, 10)))
 		f.Parts[m.ID] = raw
-		if raw == "" || f.Split == "parts" {
+		if raw == "" || f.Split == "parts" || f.Split == "articles" {
 			continue
 		}
 		v, ok := parseAmount(raw)
@@ -1167,8 +1182,63 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		parts[m.ID] = v
 		sum += v
 	}
-	// « Pourcentages » s'enregistre comme « montants à la main » : une dépense simple par personne.
+	// « Par articles » : chaque article se partage à parts égales entre ses preneurs, au centime (le reste aux
+	// premiers de la liste), puis s'enregistre comme « montants à la main ». Le montant saisi doit être le total.
+	details := map[int64][]string{}
+	if f.Split == "articles" {
+		f.ArticlesSent = true
+		cents, total, priced := map[int64]int64{}, int64(0), false
+		for i := range f.Articles {
+			row, n := &f.Articles[i], strconv.Itoa(i+1)
+			row.Label, row.Price = strings.TrimSpace(form.Get("art-"+n)), strings.TrimSpace(form.Get("artp-"+n))
+			for _, v := range form["artm-"+n] {
+				if id, err := strconv.ParseInt(v, 10, 64); err == nil && allowed[id] {
+					row.Takers[id] = true
+				}
+			}
+			if row.Price == "" {
+				continue
+			}
+			v, ok := parseExpr(row.Price)
+			c, takers := int64(math.Round(v*100)), int64(len(row.Takers))
+			if !ok || c <= 0 || c > 1e11 {
+				f.Errors["parts"] = f.Tf("Le prix de l’article %d n’est pas lisible.", i+1)
+				continue
+			}
+			if takers == 0 {
+				f.Errors["parts"] = f.Tf("Coche qui prend l’article %d.", i+1)
+				continue
+			}
+			priced, total = true, total+c
+			k := int64(0)
+			for _, m := range f.Members {
+				if !row.Takers[m.ID] {
+					continue
+				}
+				share := c / takers
+				if k < c%takers {
+					share++
+				}
+				k++
+				cents[m.ID] += share
+				if row.Label != "" && share > 0 {
+					details[m.ID] = append(details[m.ID], row.Label+" "+strings.TrimSuffix(money(float64(share)/100), "\u00a0€"))
+				}
+			}
+		}
+		if !priced && f.Errors["parts"] == "" {
+			f.Errors["parts"] = f.T("Écris au moins un article avec son prix.")
+		}
+		for id, c := range cents {
+			parts[id] = float64(c) / 100
+		}
+		sum = float64(total) / 100
+	}
+	// « Pourcentages » et « Par articles » s'enregistrent comme « montants à la main » : une dépense simple par personne.
 	split := f.Split
+	if split == "articles" {
+		split = "montants"
+	}
 	if split == "pct" {
 		split = "montants"
 		if f.Errors["parts"] == "" && math.Abs(sum-100) > pctTolerance {
@@ -1180,6 +1250,8 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	rest := amount - sum
 	switch {
 	case f.Errors["parts"] != "" || !okAmount:
+	case f.Split == "articles" && math.Abs(rest) >= cent:
+		f.Errors["parts"] = f.Tf("Les articles font %s, pas %s.", money(sum), money(amount))
 	case split == "montants" && math.Abs(rest) >= cent:
 		f.Errors["parts"] = f.Tf("Les montants par personne font %s, pas %s.", money(sum), money(amount))
 	case split == "perso" && rest <= -cent:
@@ -1243,6 +1315,11 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		for _, m := range f.Members {
 			if v := parts[m.ID]; v >= cent {
 				add(v, []int64{m.ID}, " ("+m.Name+")")
+				// Les articles nommés de la personne, à la suite du commentaire, dans la limite de sa taille.
+				if d := details[m.ID]; len(d) > 0 {
+					c := []rune(strings.TrimSpace(b.Comment + "\n" + strings.Join(d, ", ")))
+					bills[len(bills)-1].Comment = string(c[:min(len(c), 1000)])
+				}
 			}
 		}
 	}
