@@ -87,7 +87,7 @@ export default [
         'Soldes, statistiques et pièces jointes, comme sur le site.',
         'Un appui long pour modifier plusieurs dépenses d’un coup.',
         'Un raccourci sur l’icône pour ajouter une dépense.',
-        'Un widget d’écran d’accueil : le dernier projet, votre solde, et l’ajout d’une dépense.',
+        'Un widget d’écran d’accueil : le dernier projet, votre solde, et l’ajout d’une dépense.',
       ],
       note: 'Android 13 au moins. Chaque version est un fichier signé, publié sur GitHub.',
       link: 'Télécharger l’appli sur GitHub',
