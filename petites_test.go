@@ -1,6 +1,7 @@
 package main
 
 import (
+	"html"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -559,6 +560,65 @@ func TestArchiveAndLabelsFromSettings(t *testing.T) {
 		}
 		if rec := alice.do("POST", "/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s, suppression d'une ligne absente : %d", seg, rec.Code)
+		}
+	}
+}
+
+// Par articles : chaque article partagé entre ses preneurs, une dépense par personne, le total au centime.
+func TestItemsSplit(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	base := "/p/maison"
+	all := []string{itoa(ms[0].ID), itoa(ms[1].ID), itoa(ms[2].ID)}
+	v := url.Values{"amount": {"12"}, "what": {"Ticket"}, "payer": {all[0]}, "date": {"2026-12-10"}, "split": {"articles"}, "comment": {"marché"},
+		"art-1": {"Vin"}, "artp-1": {"10"}, "artm-1": all, "artp-2": {"2,50"}, "artm-2": {all[2]}, "part-" + all[0]: {"99"}}
+	refused := func(why, message string) {
+		t.Helper()
+		rec := alice.do("POST", base+"/ajouter", v)
+		if rec.Code != 422 || !strings.Contains(html.UnescapeString(rec.Body.String()), message) {
+			t.Errorf("%s : code %d, message attendu %q", why, rec.Code, message)
+		}
+	}
+	refused("montant différent du total", "Les articles font 12,50\u00a0€, pas 12,00\u00a0€.")
+	v.Set("amount", "12,50")
+	v.Del("artm-2")
+	refused("article sans preneur", "Coche qui prend l’article 2.")
+	// Le formulaire refusé garde les cases décochées.
+	if body := alice.do("POST", base+"/ajouter", v).Body.String(); strings.Count(body, `name="artm-2"`) != 3 || strings.Contains(body, `name="artm-2" value="`+all[2]+`" checked`) {
+		t.Error("les cases de l'article 2 ne sont pas rendues décochées")
+	}
+	v.Set("artm-2", all[2])
+	v.Set("artp-1", "abc")
+	refused("prix illisible", "Le prix de l’article 1 n’est pas lisible.")
+	v.Set("artp-1", "10")
+	// Un nom sans prix est une ligne oubliée, pas une ligne vide ; la première ligne fautive est signalée, son prix a le focus.
+	v.Set("art-3", "Pain")
+	v.Set("art-4", "Sel")
+	refused("nom sans prix", "Le prix de l’article 3 n’est pas lisible.")
+	if body := alice.do("POST", base+"/ajouter", v).Body.String(); !strings.Contains(body, `name="artp-3"`) || strings.Count(body, " autofocus") != 1 {
+		t.Error("le focus n'est pas sur le prix de l'article 3, et lui seul")
+	}
+	v.Del("art-3")
+	v.Del("art-4")
+	// Un prix peut être un calcul, un membre étranger au projet n'est pas un preneur.
+	v.Set("artp-2", "1,25*2")
+	v.Add("artm-2", "999999")
+	if len(allBills(t, srv, "maison")) != 0 {
+		t.Fatal("un ticket refusé a enregistré une dépense")
+	}
+	alice.post(base+"/ajouter", v)
+	got, total := map[string]string{}, 0.0
+	for _, b := range allBills(t, srv, "maison") {
+		got[b.What] = money(b.Amount) + " " + b.Comment
+		total += b.Amount
+	}
+	// Les membres sont lus par nom : alice, Yann, Zoé. Le centime de reste va à la première.
+	want := map[string]string{"Ticket (alice)": "3,34\u00a0€ marché\nVin 3,34", "Ticket (Yann)": "5,83\u00a0€ marché\nVin 3,33", "Ticket (Zoé)": "3,33\u00a0€ marché\nVin 3,33"}
+	if len(got) != len(want) || math.Abs(total-12.5) > 1e-9 {
+		t.Fatalf("dépenses du ticket : %v, total %v", got, total)
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s : %q au lieu de %q", k, got[k], w)
 		}
 	}
 }

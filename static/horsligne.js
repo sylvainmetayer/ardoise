@@ -254,6 +254,8 @@
       if (e.type === "checkbox") e.checked = (by[e.name] || []).indexOf(e.value) >= 0;
       else e.value = by[e.name][0];
     });
+    var articles = form.querySelector("details.articles");
+    if (articles && (by.split || [])[0] === "articles") articles.open = true;
     var more = form.querySelector("details.more");
     if (more) more.open = true;
   }
