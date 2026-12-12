@@ -1,0 +1,2 @@
+In the entry by items, photograph a receipt or choose its photo: its lines fill the list, to correct before saving. If the total of the receipt does not match the items read, the app says so.
+The photo is read on the phone, nothing goes over the network. The app now weighs 20 MB and installs on 64-bit phones only.

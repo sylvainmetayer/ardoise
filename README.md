@@ -262,6 +262,12 @@ projects); the background work has its switch there too and resumes after a rest
 can be shown as a QR code and read live from the first screen, which needs the camera permission
 (also asked before photographing an attachment).
 
+In the entry by items, a photo of a receipt fills the list of items: it is read on the phone by two
+PP-OCRv5 models run by ONNX Runtime, built from source without its telemetry
+([`android/ocr`](android/ocr/LISEZMOI.md)), and nothing goes over the network. Lines are to be checked
+before saving; the app says when they do not add up to the total of the receipt. This makes the APK
+20 MB, for 64-bit ARM phones only (no x86 Chromebook).
+
 Each version is a GitHub release named "Ardoise Android X.Y.Z" (tag `android-vX.Y.Z`) with its
 signed APK `ardoise-X.Y.Z.apk` and a `checksums.txt`. To install it and keep it up to date with
 [Obtainium](https://obtainium.imranr.dev/):

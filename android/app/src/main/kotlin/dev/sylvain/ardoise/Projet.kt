@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -718,6 +719,49 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     // La saisie article par article, à la création seulement : chaque article a son prix et ses preneurs.
     var byItems by rememberSaveable { mutableStateOf(false) }
     var articles by rememberSaveable(stateSaver = ArticlesSaver) { mutableStateOf(listOf(Article(takers = people.map { it.id }))) }
+    // Une photo du ticket préremplit les articles : lue sur le téléphone, rien ne part sur le réseau (#7).
+    val ticketContext = LocalContext.current
+    val ticketScope = rememberCoroutineScope()
+    val ticketResources = LocalResources.current
+    var reading by remember { mutableStateOf(false) }
+    // Le total annoncé par le ticket lu, en centimes : rappelé tant que les articles ne font pas ce montant.
+    var ticketTotal by rememberSaveable { mutableStateOf(0L) }
+    val ticketFile = remember { File(ticketContext.cacheDir, "pieces/ticket.jpg") }
+    val ticketPhoto = remember { FileProvider.getUriForFile(ticketContext, PIECES, ticketFile) }
+    fun readTicket(uri: Uri) {
+        ticketScope.launch {
+            reading = true
+            val found = withContext(Dispatchers.Default) {
+                runCatching {
+                    val photo = try {
+                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ticketContext.contentResolver, uri)) { decoder, info, _ ->
+                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                            // La lecture réduit à 1600 points : inutile de décoder en entier une photo de 50 Mpx (200 Mo).
+                            decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 1600))
+                        }
+                    } finally {
+                        ticketFile.delete() // la photo prise pour la lecture ne reste pas sur le téléphone
+                    }
+                    TicketReader(ticketContext).use { ticketItems(ticketLines(it.read(photo))) }
+                }.getOrNull()
+            }
+            reading = false
+            if (found == null || found.items.isEmpty()) {
+                Toast.makeText(ticketContext, R.string.ticket_none, Toast.LENGTH_LONG).show()
+            } else {
+                articles = found.items.map { (label, price) -> Article(label.take(60), price, people.map { it.id }) }
+                ticketTotal = found.total?.let { round(it.toDouble() * 100).toLong() } ?: 0
+                Toast.makeText(ticketContext, ticketResources.getString(R.string.ticket_done, found.items.size), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val ticketPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) readTicket(uri) }
+    val ticketCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) readTicket(ticketPhoto) }
+    // Comme pour une pièce jointe : la permission est demandée avant d'appeler l'appli d'appareil photo.
+    val ticketAskCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runCatching { ticketCamera.launch(ticketPhoto) }
+        else Toast.makeText(ticketContext, R.string.camera_denied, Toast.LENGTH_LONG).show()
+    }
     val items = if (byItems) articles.map { a -> Item(a.label, parseAmount(a.amount)?.let { round(it * 100).toLong() } ?: 0, a.takers) } else null
 
     fun save() {
@@ -817,7 +861,21 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                     }
                     HorizontalDivider()
                 }
-                OutlinedButton(onClick = { articles = articles + Article(takers = people.map { it.id }) }) { Text(stringResource(R.string.item_add)) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { articles = articles + Article(takers = people.map { it.id }) }) { Text(stringResource(R.string.item_add)) }
+                    OutlinedButton(onClick = { ticketFile.parentFile?.mkdirs(); ticketAskCamera.launch(Manifest.permission.CAMERA) }, enabled = !reading) {
+                        Text(stringResource(if (reading) R.string.ticket_reading else R.string.ticket_photo))
+                    }
+                    OutlinedButton(onClick = { ticketPick.launch("image/*") }, enabled = !reading) { Text(stringResource(R.string.ticket_pick)) }
+                }
+                val read = items.sumOf { it.cents }
+                if (ticketTotal > 0 && read != ticketTotal) {
+                    Text(
+                        stringResource(R.string.ticket_mismatch, money(ticketTotal / 100.0, d.project.currency), money(read / 100.0, d.project.currency)),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 // Ce que chacun devra : une dépense par personne sera enregistrée.
                 val due = itemBills(Bill(0, "", "", 0.0, 0, 0, emptyList(), 0, 0), items.filter { it.cents > 0 }, people)
                 Column {

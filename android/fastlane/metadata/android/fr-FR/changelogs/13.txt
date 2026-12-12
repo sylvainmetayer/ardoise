@@ -1,0 +1,2 @@
+Dans la saisie par articles, photographiez un ticket de caisse ou choisissez sa photo : ses lignes remplissent la liste, à corriger avant d'enregistrer. Si le total du ticket ne correspond pas aux articles lus, l'appli le signale.
+La photo est lue sur le téléphone, rien ne part sur le réseau. L'appli pèse maintenant 20 Mo et ne s'installe que sur les téléphones 64 bits.

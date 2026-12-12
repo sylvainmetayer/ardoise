@@ -225,4 +225,10 @@
     <string name="camera_denied">The camera is not allowed for Ardoise: allow it in the phone settings.</string>
     <string name="sync_setting">Synchronise in the background</string>
     <string name="sync_help">Sends the waiting entries and updates the widget about every six hours, with the app closed.</string>
+    <string name="ticket_photo">Photograph a receipt</string>
+    <string name="ticket_pick">Choose a receipt photo</string>
+    <string name="ticket_reading">Reading the receipt…</string>
+    <string name="ticket_done">Items read: %1$d. Check them before saving.</string>
+    <string name="ticket_none">No item read on this photo.</string>
+    <string name="ticket_mismatch">The receipt says %1$s, the items add up to %2$s: check the lines.</string>
 </resources>
