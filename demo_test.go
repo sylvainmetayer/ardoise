@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -24,6 +25,14 @@ func TestDemo(t *testing.T) {
 	}
 	if ids, _ := srv.st.ProjectIDsOf("alice"); len(ids) != 0 {
 		t.Errorf("projet créé par l'import : %v", ids)
+	}
+	// La page le dit et ne montre pas le formulaire qu'elle refuserait.
+	if body := alice.page("/projets"); !strings.Contains(body, "Démonstration publique") || strings.Contains(body, "/projets/importer") {
+		t.Error("page des projets : bandeau absent ou formulaire d'import montré")
+	}
+	srv.demo = false
+	if body := alice.page("/projets"); strings.Contains(body, "Démonstration publique") || !strings.Contains(body, "/projets/importer") {
+		t.Error("hors démonstration : bandeau montré ou formulaire d'import absent")
 	}
 }
 

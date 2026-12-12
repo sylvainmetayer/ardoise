@@ -102,6 +102,7 @@ type page struct {
 	Notice           string            // message de réussite après un formulaire, choisi dans notices
 	State            string            // valeur de /etat au rendu : non vide, la page se recharge d'elle-même (static/live.js) quand elle change
 	Refresh          template.HTMLAttr // attribut content d'une balise meta refresh : la page repart d'elle-même, sans script
+	Demo             bool              // serveur de démonstration : un bandeau le dit, les formulaires refusés ne sont pas montrés
 }
 
 // T traduit une phrase écrite en français ; sans traduction, le français reste.
@@ -216,7 +217,7 @@ func (s *server) web(need int, h whandler) http.Handler {
 			limit = pieceMax + pieceSlack
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		c := wctx{page: page{Lang: langOf(r)}}
+		c := wctx{page: page{Lang: langOf(r), Demo: s.demo}}
 		if r.Method == http.MethodGet {
 			c.page.Notice = c.page.T(notices[r.URL.Query().Get("ok")])
 			if o := r.URL.Query().Get("ouvert"); labelSegments[o] != "" {

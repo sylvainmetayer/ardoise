@@ -67,7 +67,7 @@
   </fieldset>
 </form>
 {{if .Bill}}
-<section class="stack" aria-labelledby="piece-title">
+{{if not .Demo}}<section class="stack" aria-labelledby="piece-title">
   <h2 id="piece-title">{{.T "Pièce jointe"}}</h2>
   {{if .Piece}}<p><a href="{{.Base}}/d/{{.Bill.ID}}/piece">{{.Tf "Ouvrir la pièce jointe : %s" .Piece.Name}}</a> <span class="help">({{.PieceSize}})</span></p>
   {{else if not (.Can 2)}}<p class="help">{{.T "Aucune pièce jointe."}}</p>{{end}}
@@ -87,7 +87,7 @@
       <form method="post" action="{{.Base}}/d/{{.Bill.ID}}/piece/supprimer"><button class="btn" type="submit">{{.T "Oui, retirer la pièce"}}</button></form>
     </div>
   </details>{{end}}{{end}}
-</section>
+</section>{{end}}
 {{end}}
 {{if and .Bill (.Can 2)}}
 <div class="inline">
