@@ -3,6 +3,7 @@ package dev.sylvain.ardoise
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
@@ -340,8 +341,10 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
     var password by remember { mutableStateOf("") } // un secret : jamais dans l'état sauvegardé
     val busy = ui.busy
     // Le QR code d'un lien d'invité, lu en direct par l'appareil photo.
-    var qrError by remember { mutableIntStateOf(0) }
+    var qrError by rememberSaveable { mutableIntStateOf(0) }
     var scanning by rememberSaveable { mutableStateOf(false) }
+    // Permission retirée dans les réglages pendant le scan : l'écran restauré serait noir, sans message.
+    if (scanning && context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) scanning = false
     val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scanning = true else qrError = R.string.camera_denied
     }

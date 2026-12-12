@@ -58,8 +58,11 @@ fun QrScanner(modifier: Modifier = Modifier, onFailed: () -> Unit, onRead: (Stri
     val failed by rememberUpdatedState(onFailed)
     val worker = remember { Executors.newSingleThreadExecutor() }
     var camera by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    // L'écran peut être quitté avant que l'appareil photo soit prêt, ou entre une lecture et son annonce.
+    var disposed by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         onDispose {
+            disposed = true
             camera?.unbindAll()
             worker.shutdown()
         }
@@ -68,6 +71,7 @@ fun QrScanner(modifier: Modifier = Modifier, onFailed: () -> Unit, onRead: (Stri
         val view = PreviewView(context)
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
+            if (disposed) return@addListener
             runCatching {
                 val provider = future.get()
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
@@ -83,7 +87,7 @@ fun QrScanner(modifier: Modifier = Modifier, onFailed: () -> Unit, onRead: (Stri
                     }
                     if (text != null) {
                         found = true
-                        view.post { read(text) }
+                        view.post { if (!disposed) read(text) }
                     }
                 }
                 provider.unbindAll()
