@@ -3,7 +3,7 @@
 #   podman build -t ocr-modeles -f android/ocr/Containerfile android/ocr
 #   podman run --rm -v ./android/app/src/main/assets/ocr:/out:z ocr-modeles sh -c 'cp /onnx/PP-OCRv5_mobile_det.onnx /out/det.onnx && cp /onnx/latin_PP-OCRv5_mobile_rec.onnx /out/rec.onnx'
 # chars.txt (suivi par git) est la liste character_dict de /onnx/latin_PP-OCRv5_mobile_rec.yml, un caractère par ligne.
-FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM docker.io/library/python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 RUN apt-get update -qq && apt-get install -y -qq libgl1 libglib2.0-0 libgomp1 >/dev/null && rm -rf /var/lib/apt/lists/*
 RUN pip install -q --no-cache-dir paddlepaddle==3.3.1 paddleocr==3.8.0 pillow==13.0.0 paddle2onnx==2.1.0
 COPY tel.py /tel.py
