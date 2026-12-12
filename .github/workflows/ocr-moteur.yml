@@ -118,4 +118,5 @@ jobs:
           # En brouillon tant que tous les fichiers ne sont pas montés : jamais de release publiée à moitié.
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Moteur de lecture de ticket ($TAG)" --verify-tag --latest=false --draft \
             --notes "ONNX Runtime ${ORT_TAG#v} réduit, sans télémétrie, et les deux modèles PP-OCRv5 (Apache 2.0) que l'appli Android embarque. Pas une version de l'appli." dist/*
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          # --latest=false encore : sortir du brouillon redonne le repère « Latest », qui reste aux releases du serveur.
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
