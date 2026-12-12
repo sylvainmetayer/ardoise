@@ -74,6 +74,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
         </receiver>
+        <!-- La tuile « Ajouter une dépense » des réglages rapides. Exportée pour le système, qui seul peut s'y lier. -->
+        <service
+            android:name=".Tuile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/bill_add"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <service
             android:name=".Envoi"
             android:exported="false"

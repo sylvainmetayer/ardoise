@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -41,7 +43,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,7 +68,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.FileProvider
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -177,6 +184,7 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             session.clear()
             session.lastProject = null
             Widget.refresh(app) // aucune écriture en base ici : sans cela le widget garderait le solde
+            publishShortcuts(app, emptyList())
             open = null
             token = null
         }
@@ -190,6 +198,7 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
                 activity.viewModelStore.clear()
                 session.clear()
                 session.lastProject = null // la copie du téléphone vient d'être effacée par l'écran
+                publishShortcuts(app, emptyList())
                 token = null
             }
         }
@@ -238,6 +247,18 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
     var input by rememberSaveable { mutableStateOf(lastServer) }
     var password by remember { mutableStateOf("") } // un secret : jamais dans l'état sauvegardé
     val busy = ui.busy
+    // Le QR code d'un lien d'invité, pris en photo par l'appli d'appareil photo : ni permission, ni aperçu à écrire.
+    // shortcut: une photo et non une lecture en direct, à remplacer par un aperçu si la photo rate trop souvent.
+    var qrError by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val photo = remember { File(context.cacheDir, "pieces/photo.jpg") }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        if (taken) scope.launch {
+            // La photo porte le jeton du lien : elle ne reste pas dans le cache.
+            val link = withContext(Dispatchers.IO) { runCatching { readQrFile(photo) }.getOrNull().also { photo.delete() } }
+            if (link == null) qrError = R.string.qr_none else { input = link; vm.next(link) }
+        }
+    }
 
     LaunchedEffect(redirect) {
         // Le lien d'une notification n'est pas un retour de connexion : App le retient.
@@ -282,6 +303,14 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
                 Button(onClick = { vm.next(input) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.continue_button))
                 }
+                OutlinedButton(onClick = {
+                    qrError = 0
+                    photo.parentFile?.mkdirs()
+                    photo.delete()
+                    runCatching { camera.launch(FileProvider.getUriForFile(context, PIECES, photo)) }.onFailure { qrError = R.string.qr_no_camera }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
+                Text(stringResource(R.string.qr_scan_help), style = MaterialTheme.typography.bodySmall)
+                ErrorLine(qrError)
             } else {
                 Text(
                     stringResource(R.string.login_title, chosen.substringAfter("://")),
@@ -337,6 +366,8 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
     val error = ui.error
     val busy = ui.busy
     var creating by rememberSaveable { mutableStateOf(false) }
+    val app = LocalContext.current.applicationContext
+    LaunchedEffect(projects) { projects?.let { publishShortcuts(app, it) } }
 
     // À l'ouverture, au retour d'un projet et au retour dans l'appli.
     LifecycleResumeEffect(vm) {

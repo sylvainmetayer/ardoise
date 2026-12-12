@@ -124,3 +124,20 @@ fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long):
         kept.groupBy { it.payerId }.mapValues { e -> e.value.sumOf { it.amount } },
     )
 }
+
+/** Un calcul simple, comme « 12,50+8 » ou « 45/3 » : + - × ÷ sans parenthèses, virgule ou point. Nul s'il ne se lit pas. */
+fun compute(text: String): Double? {
+    val s = text.filterNot { it.isWhitespace() }.replace(',', '.').replace('×', '*').replace('÷', '/').replace('−', '-')
+    val numbers = s.split('+', '-', '*', '/').map { it.toDoubleOrNull() ?: return null }
+    val terms = mutableListOf(numbers[0]) // les produits d'abord, la somme ensuite
+    s.filter { it in "+-*/" }.forEachIndexed { i, op ->
+        val n = numbers[i + 1]
+        when (op) {
+            '*' -> terms[terms.lastIndex] *= n
+            '/' -> terms[terms.lastIndex] /= n
+            '-' -> terms += -n
+            else -> terms += n
+        }
+    }
+    return terms.sum()
+}

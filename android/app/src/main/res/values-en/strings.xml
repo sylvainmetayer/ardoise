@@ -186,4 +186,15 @@
     <string name="widget_preview">Your balance</string>
     <string name="widget_empty">Open Ardoise to show a project here.</string>
     <string name="widget_add_in">Add an expense in %1$s</string>
+    <string name="calc_plus">Plus</string>
+    <string name="calc_minus">Minus</string>
+    <string name="calc_times">Times</string>
+    <string name="calc_divide">Divided by</string>
+    <string name="qr_show">QR code</string>
+    <string name="qr_help">Have it scanned from the first screen of the Ardoise app (“Scan a QR code”), or with a camera to open the website.</string>
+    <string name="qr_of">QR code of the link of %1$s</string>
+    <string name="qr_scan">Scan a QR code</string>
+    <string name="qr_scan_help">Take a picture of the QR code of a guest link.</string>
+    <string name="qr_none">No QR code read on the picture. Try again closer, facing it.</string>
+    <string name="qr_no_camera">No camera app on this phone.</string>
 </resources>

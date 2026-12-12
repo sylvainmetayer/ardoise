@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -103,11 +104,9 @@ fun money(v: Double, currency: String): String {
     return String.format(Locale.getDefault(), "%.2f", shown) + if (currency.isBlank()) "" else " $currency"
 }
 
-/** Le montant saisi, virgule ou point, ou null s'il n'est pas un montant strictement positif. */
+/** Le montant saisi ou le résultat du calcul saisi, ou null s'il n'est pas un montant strictement positif. */
 fun parseAmount(text: String): Double? =
-    text.trim().replace(',', '.').toDoubleOrNull()?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it <= 1e9 }
-
-
+    compute(text)?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it <= 1e9 }
 
 /** Les répétitions du serveur, dans l'ordre du site. */
 private val NO_REPEAT = setOf("n", "")
@@ -116,7 +115,9 @@ private val REPEATS = linkedMapOf(
     "s" to R.string.repeat_s, "m" to R.string.repeat_m, "y" to R.string.repeat_y,
 )
 
-private const val PIECES = "dev.sylvain.ardoise.pieces" // l'autorité du FileProvider du manifeste
+private const val OPERATORS = "+-*/×÷−"
+
+internal const val PIECES = "dev.sylvain.ardoise.pieces" // l'autorité du FileProvider du manifeste
 
 /** L'écran d'un projet : ses dépenses et ses soldes, lus dans la base du téléphone, synchronisés quand le réseau répond. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -665,8 +666,17 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 value = amount, onValueChange = { amount = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.form_amount)) },
                 suffix = { Text(d.project.currency) },
+                // Un calcul en cours : son résultat se lit avant d'enregistrer.
+                supportingText = parseAmount(amount)?.takeIf { amount.any { c -> c in OPERATORS } }?.let { v -> { Text("= " + money(v, d.project.currency)) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
+            // Le clavier des montants n'a pas ces touches.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf('+' to R.string.calc_plus, '−' to R.string.calc_minus, '×' to R.string.calc_times, '÷' to R.string.calc_divide).forEach { (op, label) ->
+                    val name = stringResource(label)
+                    OutlinedButton(onClick = { amount += op }, modifier = Modifier.weight(1f).semantics { contentDescription = name }) { Text(op.toString()) }
+                }
+            }
             OutlinedButton(onClick = { picking = 1 }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.form_date, showDate(LocalDate.ofEpochDay(day))))
             }

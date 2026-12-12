@@ -187,4 +187,15 @@
     <string name="widget_preview">Votre solde</string>
     <string name="widget_empty">Ouvrez Ardoise pour afficher un projet ici.</string>
     <string name="widget_add_in">Ajouter une dépense dans %1$s</string>
+    <string name="calc_plus">Plus</string>
+    <string name="calc_minus">Moins</string>
+    <string name="calc_times">Multiplié par</string>
+    <string name="calc_divide">Divisé par</string>
+    <string name="qr_show">QR code</string>
+    <string name="qr_help">À faire scanner depuis l’écran d’accueil de l’appli Ardoise (« Scanner un QR code »), ou avec un appareil photo pour ouvrir le site.</string>
+    <string name="qr_of">QR code du lien de %1$s</string>
+    <string name="qr_scan">Scanner un QR code</string>
+    <string name="qr_scan_help">Prenez en photo le QR code d’un lien d’invité.</string>
+    <string name="qr_none">Aucun QR code lu sur la photo. Réessayez de plus près, bien en face.</string>
+    <string name="qr_no_camera">Aucune appli d’appareil photo sur ce téléphone.</string>
 </resources>

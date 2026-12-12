@@ -83,7 +83,12 @@ class CalculTest {
     @Test fun montants() {
         assertEquals(12.5, parseAmount(" 12,50 ")!!, 0.0)
         assertEquals(0.34, parseAmount("0.335")!!, 1e-9)
-        for (bad in listOf("", "0", "-3", "abc", "1e12")) assertEquals(bad, null, parseAmount(bad))
+        for (bad in listOf("", "0", "-3", "abc", "1e12", "5-8", "3+", "2**3", "1/0", "0/0")) assertEquals(bad, null, parseAmount(bad))
+        assertEquals(20.5, parseAmount("12,50+8")!!, 1e-9)
+        assertEquals(15.0, parseAmount("45 ÷ 3")!!, 1e-9)
+        assertEquals(14.0, parseAmount("2+3×4")!!, 1e-9) // les produits d'abord
+        assertEquals(6.67, parseAmount("20/3")!!, 1e-9)
+        assertEquals(1.5, parseAmount("10−8,5")!!, 1e-9)
         java.util.Locale.setDefault(java.util.Locale.FRANCE)
         assertEquals("0,00 €", money(-0.001, "€"))
         assertEquals("-3,50", money(-3.5, ""))
