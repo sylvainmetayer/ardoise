@@ -1,0 +1,2 @@
+Le widget n'affiche plus le texte de son aperçu quand la lecture du projet échoue.
+Il se met à jour une seule fois quand plusieurs écritures s'enchaînent.

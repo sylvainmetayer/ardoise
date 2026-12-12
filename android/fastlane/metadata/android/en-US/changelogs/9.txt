@@ -1,0 +1,2 @@
+The widget no longer shows its preview text when reading the project fails.
+It updates once when several writes follow each other.

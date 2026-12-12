@@ -10,6 +10,7 @@ import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /** Le solde de la personne dans le projet, comme l'onglet Soldes ; nul si aucune personne active ne lui est liée. */
@@ -28,17 +29,21 @@ class Widget : AppWidgetProvider() {
 
     companion object {
         private val worker = Executors.newSingleThreadExecutor()
+        private val queued = AtomicBoolean()
 
         /**
          * Appelée après chaque écriture dans la base ; ne doit jamais la faire échouer ni la ralentir : la
          * lecture du projet se fait sur un autre fil, une demande après l'autre.
          */
         fun refresh(context: Context, done: () -> Unit = {}) {
+            // Une lecture attend déjà son tour : elle verra aussi cette écriture.
+            if (queued.getAndSet(true)) return done()
             worker.execute {
+                queued.set(false)
                 runCatching {
                     val manager = AppWidgetManager.getInstance(context)
                     val ids = manager.getAppWidgetIds(ComponentName(context, Widget::class.java))
-                    ids.forEach { manager.updateAppWidget(it, views(context, it)) }
+                    ids.forEach { id -> runCatching { manager.updateAppWidget(id, views(context, id)) } }
                 }
                 done()
             }
@@ -56,7 +61,10 @@ class Widget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.widget_root, open(context, 2 * id, Intent(context, MainActivity::class.java)))
             val session = Session(context)
             val chosen = prefs(context).getString(id.toString(), null)
-            val d = if (session.token == null) null else (chosen ?: session.lastProject)?.let { Base.get(context).load(it) }
+            // Lecture en échec (base, coffre de clés) : comme sans projet, plutôt que le texte de l'aperçu.
+            val d = runCatching {
+                if (session.token == null) null else (chosen ?: session.lastProject)?.let { Base.get(context).load(it) }
+            }.getOrNull()
             v.setViewVisibility(R.id.widget_balance, if (d == null) View.GONE else View.VISIBLE)
             v.setViewVisibility(R.id.widget_add, if (d == null) View.GONE else View.VISIBLE)
             if (d == null) return v.also { it.setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty)) }
