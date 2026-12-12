@@ -136,9 +136,18 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
     var wanted by rememberSaveable { mutableStateOf<String?>(null) }
     // Le raccourci de l'icône, dev.sylvain.ardoise:/ajouter : gardé jusqu'à ce qu'un projet soit à l'écran.
     var adding by rememberSaveable { mutableStateOf(false) }
+    // Le projet où la saisie est demandée (widget d'un projet choisi) ; nul : celui qui est à l'écran.
+    var addingIn by rememberSaveable { mutableStateOf<String?>(null) }
+    // De retour à la liste, une saisie demandée et jamais ouverte est oubliée.
+    LaunchedEffect(open) { if (open == null) adding = false }
     LaunchedEffect(redirect) {
-        if (redirect?.path?.startsWith("/p/") == true) {
-            wanted = redirect.lastPathSegment
+        val link = projectLink(redirect?.path)
+        if (link != null) {
+            wanted = link.first
+            if (link.second && token != null) {
+                addingIn = link.first
+                adding = true
+            }
             redirectDone()
         } else if (redirect?.path == "/ajouter") {
             // Dans le dernier projet ouvert, même depuis la liste. Hors connexion ou sans projet connu, la
@@ -146,6 +155,7 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             val last = open ?: session.lastProject
             if (token != null && last != null) {
                 open = last
+                addingIn = null
                 adding = true
             }
             redirectDone()
@@ -166,13 +176,14 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
             activity.viewModelStore.clear() // l'état des écrans d'un compte ne sert pas au suivant
             session.clear()
             session.lastProject = null
+            Widget.refresh(app) // aucune écriture en base ici : sans cela le widget garderait le solde
             open = null
             token = null
         }
         if (pid != null) {
             // key : une notification peut changer de projet sans repasser par la liste ; l'écran repart de zéro.
             key(pid) {
-                ProjectScreen(model(screens.project, "projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, adding, { adding = false }, onBack = { open = null; leave() }, onGone = { session.lastProject = null; open = null; leave() }, onSessionLost = lost)
+                ProjectScreen(model(screens.project, "projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, adding && (addingIn ?: pid) == pid, { adding = false }, onBack = { open = null; leave() }, onGone = { session.lastProject = null; open = null; leave() }, onSessionLost = lost)
             }
         } else {
             Projects(model(activity.viewModelStore, "projets") { ProjectsViewModel(depot) }, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {

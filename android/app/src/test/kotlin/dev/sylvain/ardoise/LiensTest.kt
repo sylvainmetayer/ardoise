@@ -79,4 +79,10 @@ class LiensTest {
         assertEquals(Me(true, null, 2), parseMe("""{"kind":"guest","label":null,"project_id":"maison","member_id":2}"""))
         assertEquals(Me(true, "Zoé", 2), parseMe("""{"kind":"guest","label":"Zoé","project_id":"maison","member_id":2}"""))
     }
+
+    @Test fun `lien vers un projet, avec ou sans saisie`() {
+        assertEquals("maison" to false, projectLink("/p/maison"))
+        assertEquals("maison" to true, projectLink("/p/maison/ajouter"))
+        for (bad in listOf(null, "", "/ajouter", "/p/", "/p//ajouter", "/p/maison/autre", "/p/maison/ajouter/x", "/oidc")) assertNull(bad, projectLink(bad))
+    }
 }

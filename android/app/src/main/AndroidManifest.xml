@@ -54,6 +54,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/pieces" />
         </provider>
+        <!-- Le choix du projet d'un widget, ouvert par le lanceur (« Reconfigurer »). -->
+        <activity
+            android:name=".WidgetConfig"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <!-- Le widget du dernier projet ouvert. Exporté pour le lanceur ; un appel étranger ne fait que relire la base. -->
         <receiver
             android:name=".Widget"

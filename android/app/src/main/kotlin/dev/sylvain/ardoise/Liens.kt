@@ -58,3 +58,14 @@ fun authorizeUrl(endpoint: String, clientId: String, state: String, challenge: S
         "&scope=" + enc("openid profile") + "&state=" + enc(state) +
         "&code_challenge=" + enc(challenge) + "&code_challenge_method=S256"
 }
+
+/**
+ * Un lien vers un projet : « /p/<projet> » (notification ntfy, widget), suivi de « /ajouter » pour y ouvrir
+ * la saisie (widget). Rend le projet, et vrai s'il faut ouvrir la saisie.
+ */
+fun projectLink(path: String?): Pair<String, Boolean>? {
+    val parts = path?.split('/') ?: return null
+    if (parts.size !in 3..4 || parts[0] != "" || parts[1] != "p" || parts[2].isEmpty()) return null
+    if (parts.size == 4 && parts[3] != "ajouter") return null
+    return parts[2] to (parts.size == 4)
+}
