@@ -62,6 +62,10 @@ fun balances(members: List<Member>, bills: List<Bill>): Map<Long, Double> {
     return bal
 }
 
+/** La personne du compte (lié par son nom) ou du lien d'invité dans le projet, si elle y est active. */
+fun selfMember(members: List<Member>, me: String?, guestMember: Long) =
+    members.firstOrNull { it.activated && ((me != null && it.userId == me) || it.id == guestMember) }
+
 // Range e comme le fait Cospend : croissant, un égal après les égaux ; en sens inverse, décroissant, un égal
 // avant les égaux. L'ordre des égalités décide de qui rembourse qui.
 private fun insertSorted(res: MutableList<Pair<Long, Double>>, e: Pair<Long, Double>, reverse: Boolean) {

@@ -179,4 +179,7 @@
         <item quantity="other">%d remboursements gardent leur catégorie et leur payeur.</item>
     </plurals>
     <string name="shortcut_add">Dépense</string>
+    <string name="widget_description">Le solde du dernier projet ouvert, et l’ajout d’une dépense.</string>
+    <string name="widget_empty">Ouvrez Ardoise pour afficher un projet ici.</string>
+    <string name="widget_add_in">Ajouter une dépense dans %1$s</string>
 </resources>

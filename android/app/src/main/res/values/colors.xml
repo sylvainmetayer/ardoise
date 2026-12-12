@@ -2,4 +2,11 @@
 <resources>
     <color name="ic_launcher_background">#1B2832</color>
     <color name="paper">#F0F4F7</color>
+    <!-- Le widget est l'ardoise des soldes : mêmes couleurs que Board (Theme.kt). -->
+    <color name="board">#1B2832</color>
+    <color name="board_ink">#EAEFF3</color>
+    <color name="board_muted">#AFB9C0</color>
+    <color name="board_chalk">#EED059</color>
+    <color name="gets">#7FE4A5</color>
+    <color name="owes">#FDA297</color>
 </resources>

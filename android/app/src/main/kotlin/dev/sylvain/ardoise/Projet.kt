@@ -199,7 +199,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         if (edited == 0L || bill != null) {
             BackHandler { closeForm() }
             // Proposé comme payeur : la personne liée au compte, ou celle du lien d'invité.
-            val self = d.members.firstOrNull { it.activated && ((me != null && it.userId == me) || it.id == guestMember) }?.id ?: 0L
+            val self = selfMember(d.members, me, guestMember)?.id ?: 0L
             val from = remember(edited, copying) {
                 if (edited != 0L) null else d.bills.firstOrNull { it.id == copying }
                     ?.duplicate(d.members.filter { it.activated }.map { it.id }.toSet(), self, System.currentTimeMillis() / 1000)

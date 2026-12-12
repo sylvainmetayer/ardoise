@@ -1,0 +1,61 @@
+package dev.sylvain.ardoise
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.widget.RemoteViews
+import kotlin.math.abs
+
+/** Le solde de la personne dans le projet, comme l'onglet Soldes ; nul si aucune personne active ne lui est liée. */
+fun myBalance(d: ProjectData, me: String?, guestMember: Long): Double? =
+    selfMember(d.members, me, guestMember)?.let { balances(d.members, d.bills)[it.id] }
+
+/** Le widget : le solde du dernier projet ouvert, lu dans la base du téléphone, sans réseau. */
+class Widget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
+
+    companion object {
+        /** Appelée après chaque écriture dans la base ; ne doit jamais faire échouer l'écriture. */
+        fun refresh(context: Context) {
+            runCatching {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, Widget::class.java))
+                if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(context))
+            }
+        }
+
+        private fun open(context: Context, requestCode: Int, intent: Intent) =
+            PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+        private fun views(context: Context): RemoteViews {
+            val v = RemoteViews(context.packageName, R.layout.widget)
+            // Sans projet : un appui ouvre l'appli, qui mène à la connexion ou à la liste.
+            v.setOnClickPendingIntent(R.id.widget_root, open(context, 0, Intent(context, MainActivity::class.java)))
+            val session = Session(context)
+            val d = if (session.token == null) null else session.lastProject?.let { Base.get(context).load(it) }
+            v.setViewVisibility(R.id.widget_balance, if (d == null) View.GONE else View.VISIBLE)
+            v.setViewVisibility(R.id.widget_add, if (d == null) View.GONE else View.VISIBLE)
+            if (d == null) return v.also { it.setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty)) }
+            v.setTextViewText(R.id.widget_name, d.project.name)
+            // Le même intent que le raccourci de l'icône (shortcuts.xml) : MainActivity ouvre le formulaire.
+            val add = Intent(Intent.ACTION_VIEW, Uri.parse("dev.sylvain.ardoise:/ajouter"), context, MainActivity::class.java)
+            v.setOnClickPendingIntent(R.id.widget_add, open(context, 1, add))
+            v.setContentDescription(R.id.widget_add, context.getString(R.string.widget_add_in, d.project.name))
+            val bal = myBalance(d, session.who, session.guestMember)
+            v.setViewVisibility(R.id.widget_balance, if (bal == null) View.GONE else View.VISIBLE)
+            if (bal != null) {
+                val gets = bal >= 0.005
+                val owes = bal <= -0.005
+                val word = context.getString(if (gets) R.string.balance_gets else if (owes) R.string.balance_owes else R.string.balance_even)
+                v.setTextViewText(R.id.widget_balance, "$word ${money(abs(bal), d.project.currency)}")
+                v.setTextColor(R.id.widget_balance, context.getColor(if (gets) R.color.gets else if (owes) R.color.owes else R.color.board_muted))
+            }
+            return v
+        }
+    }
+}

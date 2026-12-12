@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="paper">#162129</color>
+    <color name="board">#09131A</color>
 </resources>

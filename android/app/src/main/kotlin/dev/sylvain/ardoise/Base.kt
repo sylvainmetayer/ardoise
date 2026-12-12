@@ -1,5 +1,6 @@
 package dev.sylvain.ardoise
 
+import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -58,7 +59,7 @@ internal fun schema(from: Int): List<String> = buildList {
     if (from < 3) add("UPDATE project SET since=NULL")
 }
 
-class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAME, null, SCHEMA), Local {
+class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
     override fun onCreate(db: SQLiteDatabase) = schema(0).forEach(db::execSQL)
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = schema(old).forEach(db::execSQL)
@@ -76,11 +77,13 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
         val db = writableDatabase
         db.beginTransaction()
-        try {
-            return block(db).also { db.setTransactionSuccessful() }
+        val result = try {
+            block(db).also { db.setTransactionSuccessful() }
         } finally {
             db.endTransaction()
         }
+        Widget.refresh(app) // toute écriture (saisie, corbeille, lecture du serveur) peut changer le solde affiché
+        return result
     }
 
     private fun <T> SQLiteDatabase.rows(sql: String, vararg args: String, f: (android.database.Cursor) -> T): List<T> =
@@ -277,6 +280,7 @@ class Base private constructor(context: Context) : SQLiteOpenHelper(context, NAM
     companion object {
         const val NAME = "ardoise.db"
 
+        @SuppressLint("StaticFieldLeak") // le contexte gardé est celui de l'appli, qui vit autant que la base
         @Volatile private var one: Base? = null
 
         /** La seule base de l'appli : l'écran et l'envoi en arrière-plan partagent la même. */

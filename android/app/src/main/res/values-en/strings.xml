@@ -178,4 +178,7 @@
         <item quantity="other">%d reimbursements keep their category and their payer.</item>
     </plurals>
     <string name="shortcut_add">Expense</string>
+    <string name="widget_description">The balance of the last project you opened, and adding an expense.</string>
+    <string name="widget_empty">Open Ardoise to show a project here.</string>
+    <string name="widget_add_in">Add an expense in %1$s</string>
 </resources>
