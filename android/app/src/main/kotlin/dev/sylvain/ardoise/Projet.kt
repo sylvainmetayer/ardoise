@@ -69,6 +69,8 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -227,9 +229,9 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             }
             BillForm(
                 d, bill, from, self,
-                onSave = { bs ->
+                onSave = { bs, ticket ->
                     closeForm()
-                    vm.saveBills(bs)
+                    vm.saveBills(bs, ticket)
                 },
                 onTrash = {
                     closeForm()
@@ -739,7 +741,7 @@ private val ArticlesSaver = listSaver<List<Article>, Any>(
 /** La saisie d'une dépense, nouvelle (bill nul) ou existante. Rien ne part au serveur d'ici : onSave la met en file. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSave: (List<Bill>) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
+private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSave: (List<Bill>, File?) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
     // Les personnes actives, et celles déjà sur la dépense même désactivées depuis.
     val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
     val init = bill ?: from // from : le modèle d'une copie, pour une nouvelle dépense
@@ -774,6 +776,9 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     var ticketTotal by rememberSaveable { mutableStateOf(0L) }
     // Des articles sont déjà saisis : la lecture les remplace, donc elle demande avant. 1 : photographier, 2 : choisir.
     var ticketAsk by rememberSaveable { mutableIntStateOf(0) }
+    // La photo du dernier ticket lu, gardée pour être jointe à la dépense (#27), et le choix de la joindre.
+    var ticketKept by rememberSaveable { mutableStateOf("") }
+    var ticketKeep by rememberSaveable { mutableStateOf(true) }
     val ticketFile = remember { File(ticketContext.cacheDir, "pieces/ticket.jpg") }
     val ticketPhoto = remember { FileProvider.getUriForFile(ticketContext, PIECES, ticketFile) }
     fun readTicket(uri: Uri, pdf: Boolean = false) {
@@ -806,6 +811,12 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                         val read = pages.map { ticketItems(it) }
                         Ticket(read.flatMap { it.items }, read.lastOrNull { it.total != null }?.total, shop, date)
                     }.firstOrNull { it.items.isNotEmpty() }
+                }?.let { t ->
+                    // Gardée hors du cache, qu'Android peut vider avant l'envoi ; réduite comme pour la lecture.
+                    val keep = File(app.filesDir, "tickets/lu-${System.nanoTime()}.jpg").apply { parentFile?.mkdirs() }
+                    // D'un PDF, la première page : la pièce jointe reste une image, comme pour une photo.
+                    keep.outputStream().use { photos.first().compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                    Ticket(t.items, t.total, t.shop, t.date, keep.path)
                 }
             }.onFailure { android.util.Log.w("Ticket", it) }.getOrNull()
         }
@@ -821,6 +832,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             // L'enseigne et la date lues ne remplacent rien de saisi : libellé vide, date laissée à aujourd'hui sur une nouvelle dépense (#29).
             if (what.isBlank()) found.shop?.let { what = it }
             if (bill == null && day == LocalDate.now().toEpochDay()) found.date?.let { day = it.toEpochDay() }
+            if (ticketKept.isNotEmpty()) File(ticketKept).delete() // la photo du ticket lu avant celui-ci
+            ticketKept = found.photo.orEmpty()
             Toast.makeText(ticketContext, ticketResources.getString(R.string.ticket_done, found.items.size), Toast.LENGTH_LONG).show()
         }
     }
@@ -873,7 +886,10 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             repeat = repeat.ifEmpty { null },
             repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
         )
-        onSave(if (items == null) listOf(saved) else itemBills(saved, items, d.members))
+        // Une pièce déjà jointe à la main n'est pas remplacée ; hors saisie par articles, le ticket lu ne concerne plus la dépense.
+        val ticket = File(ticketKept).takeIf { ticketKept.isNotEmpty() && ticketKeep && items != null && bill?.hasAttachment != true }
+        if (ticket == null && ticketKept.isNotEmpty()) File(ticketKept).delete() // non jointe, elle ne reste pas sur le téléphone
+        onSave(if (items == null) listOf(saved) else itemBills(saved, items, d.members), ticket)
     }
 
     if (picking != 0) {
@@ -895,7 +911,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         topBar = {
             BoardBar(
                 stringResource(if (bill == null) R.string.form_new else R.string.form_edit),
-                navigation = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+                navigation = { TextButton(onClick = { if (ticketKept.isNotEmpty()) File(ticketKept).delete(); onCancel() }) { Text(stringResource(R.string.cancel)) } },
                 actions = { TextButton(onClick = { save() }) { Text(stringResource(R.string.save)) } },
             )
         },
@@ -955,6 +971,15 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                     }
                     OutlinedButton(onClick = { if (typed) ticketAsk = 2 else ticketStart(2) }, enabled = !reading) { Text(stringResource(R.string.ticket_pick)) }
                     OutlinedButton(onClick = { if (typed) ticketAsk = 3 else ticketStart(3) }, enabled = !reading) { Text(stringResource(R.string.ticket_pdf)) }
+                }
+                if (ticketKept.isNotEmpty() && bill?.hasAttachment != true) {
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(ticketKeep, role = Role.Checkbox) { ticketKeep = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = ticketKeep, onCheckedChange = null)
+                        Text(stringResource(R.string.ticket_keep), Modifier.padding(start = 12.dp))
+                    }
                 }
                 val read = items.sumOf { it.cents }
                 if (ticketTotal > 0 && read != ticketTotal) {

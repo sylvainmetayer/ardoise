@@ -22,6 +22,8 @@ data class Op(val seq: Long, val billId: Long, val kind: String, val key: String
         const val CREATE = "create"
         const val PATCH = "patch"
         const val DELETE = "delete"
+        /** La photo du ticket lu, à joindre à la dépense une fois celle-ci connue du serveur ; body : le chemin du fichier (#27). */
+        const val PIECE = "piece"
     }
 }
 
@@ -79,6 +81,7 @@ interface Remote {
     fun createBill(pid: String, key: String, body: String): Bill
     fun patchBill(pid: String, id: Long, body: String): Bill
     fun deleteBill(pid: String, id: Long)
+    fun putAttachment(pid: String, id: Long, file: ByteArray)
 }
 
 /** La base du téléphone, vue de la synchronisation. */
@@ -110,6 +113,15 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
             when (op.kind) {
                 Op.CREATE -> local.done(pid, op, remote.createBill(pid, op.key, op.body))
                 Op.PATCH -> local.done(pid, op, remote.patchBill(pid, op.billId, op.body))
+                Op.PIECE -> {
+                    val file = java.io.File(op.body)
+                    // Identifiant encore provisoire : la création a été refusée, il n'y a plus de dépense à qui la joindre.
+                    // Illisible ou disparue : la photo est abandonnée, elle ne bloque pas la file.
+                    val bytes = if (op.billId > 0) runCatching { file.readBytes() }.getOrNull() else null
+                    if (bytes != null) remote.putAttachment(pid, op.billId, bytes)
+                    local.done(pid, op, null)
+                    file.delete()
+                }
                 else -> {
                     remote.deleteBill(pid, op.billId)
                     local.done(pid, op, null)
@@ -118,6 +130,7 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
         } catch (e: ApiException) {
             if (e.status !in refusals || !e.fromApi) throw e
             local.refused(pid, op)
+            if (op.kind == Op.PIECE) java.io.File(op.body).delete()
             refused = true
         }
     }

@@ -252,4 +252,5 @@
     <string name="ticket_mismatch">Le ticket annonce %1$s, les articles font %2$s : vérifiez les lignes.</string>
     <string name="ticket_replace">Remplacer les articles déjà saisis par ceux du ticket ?</string>
     <string name="ticket_replace_ok">Remplacer</string>
+    <string name="ticket_keep">Joindre la photo du ticket à la dépense</string>
 </resources>

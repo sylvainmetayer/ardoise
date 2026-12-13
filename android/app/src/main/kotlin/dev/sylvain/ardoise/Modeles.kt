@@ -315,7 +315,10 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
 
     fun saveBill(b: Bill) = change { depot.saveBill(pid, b) }
     // Une modification en masse passe par la même file, dépense par dépense : elle marche hors ligne.
-    fun saveBills(bs: List<Bill>) = change { bs.forEach { depot.saveBill(pid, it) } }
+    // ticket : la photo du ticket lu, jointe à chacune (une dépense par personne : chacun retrouve le ticket sur la sienne).
+    fun saveBills(bs: List<Bill>, ticket: File? = null) = change {
+        try { bs.forEach { depot.saveBill(pid, it, ticket) } } finally { ticket?.delete() }
+    }
     fun trashBill(id: Long) = change { depot.trashBill(pid, id) }
     fun restoreBill(b: Bill) = change { depot.restoreBill(pid, b) }
 

@@ -64,7 +64,7 @@ fun ticketLines(words: List<Word>): List<String> {
 }
 
 /** Ce qu'on tire d'un ticket : ses articles (libellé, prix écrit avec un point) et le total qu'il annonce, s'il a été lu. */
-class Ticket(val items: List<Pair<String, String>>, val total: String?, val shop: String? = null, val date: LocalDate? = null)
+class Ticket(val items: List<Pair<String, String>>, val total: String?, val shop: String? = null, val date: LocalDate? = null, val photo: String? = null) // photo : le chemin de la photo gardée
 
 // Jour, mois, année (deux ou quatre chiffres) comme les écrit un ticket français, ou une date ISO ; pas le début d'un téléphone « 05.12.25.67.89 ».
 private val DATE = Regex("""(?<![\d./-])(?:(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2}))(?!\d|[./-]\d)""")

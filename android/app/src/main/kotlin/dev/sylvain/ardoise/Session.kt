@@ -20,6 +20,7 @@ data class Pending(val server: String, val state: String, val verifier: String, 
 class Session(context: Context) {
     private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val pieces = java.io.File(context.cacheDir, "pieces")
+    private val tickets = java.io.File(context.filesDir, "tickets") // les photos de ticket qui attendent leur envoi
 
     val server: String? get() = prefs.getString("server", null)
 
@@ -46,6 +47,7 @@ class Session(context: Context) {
     fun clear() {
         prefs.edit().remove("token").apply()
         pieces.deleteRecursively()
+        tickets.deleteRecursively()
     }
 
     /** Le dernier projet ouvert : l'appli y revient au lancement. */

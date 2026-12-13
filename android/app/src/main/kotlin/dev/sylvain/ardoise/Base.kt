@@ -168,7 +168,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         // et envoyée entre-temps est retrouvée sous celui du serveur.
         val b = if (bill.id == 0L) bill.copy(id = provisional.updateAndGet { minOf(-System.currentTimeMillis(), it - 1) }) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
         // Modifiée juste après sa sortie de la corbeille, avant l'envoi : la restauration part avec la modification.
-        val queued = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=?", pid, b.id.toString()) { it.getString(0) }
+        val queued = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=? AND kind<>'piece'", pid, b.id.toString()) { it.getString(0) }
             .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
         val restoring = queued.any { it.has("deleted") }
         // La répétition ne part que si la personne l'a changée : le serveur la déplace d'une échéance à la
@@ -182,9 +182,23 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         }.toString()
         db.putBill(pid, b)
         val set = ContentValues().apply { put("body", body) }
-        if (db.update("outbox", set, "pid=? AND bill_id=?", arrayOf(pid, b.id.toString())) == 0) {
+        if (db.update("outbox", set, "pid=? AND bill_id=? AND kind<>'piece'", arrayOf(pid, b.id.toString())) == 0) {
             db.queue(pid, b.id, if (b.id < 0) Op.CREATE else Op.PATCH, body)
         }
+        b.id
+    }
+
+    /** Met en file la photo d'un ticket, à joindre à la dépense après son envoi. */
+    fun queuePiece(pid: String, billId: Long, path: String) = tx { db -> db.queue(pid, billId, Op.PIECE, path) }
+
+    /**
+     * Efface les photos de ticket qu'aucune opération n'attend plus (formulaire quitté, dépense jetée avant l'envoi,
+     * projet oublié). Après un jour seulement : celle d'un formulaire encore ouvert n'est pas encore en file.
+     */
+    fun sweepPieces() {
+        val waiting = readableDatabase.rows("SELECT body FROM outbox WHERE kind='piece'") { it.getString(0) }.toSet()
+        java.io.File(app.filesDir, "tickets").listFiles()
+            ?.filter { it.path !in waiting && System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.delete() }
     }
 
     /** Sort une dépense de la corbeille : le serveur ne change que ce champ. */
@@ -226,6 +240,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             db.delete("outbox", "seq=?", arrayOf(op.seq.toString()))
             db.delete("bill", "pid=? AND id=?", arrayOf(pid, op.billId.toString()))
             renamed[pid to op.billId] = bill.id
+            db.execSQL("UPDATE outbox SET bill_id=? WHERE pid=? AND bill_id=? AND kind='piece'", arrayOf<Any>(bill.id, pid, op.billId))
             if (now == null) { // mise à la corbeille pendant l'envoi
                 db.queue(pid, bill.id, Op.DELETE, "")
                 return@tx

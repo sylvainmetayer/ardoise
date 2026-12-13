@@ -38,7 +38,8 @@ interface Depot {
     suspend fun load(pid: String): ProjectData?
     /** Envoie la file d'attente du projet puis lit ce qui a changé sur le serveur. */
     suspend fun synchronize(pid: String)
-    suspend fun saveBill(pid: String, bill: Bill)
+    /** ticket : la photo du ticket lu, jointe à la dépense une fois celle-ci envoyée ; le fichier est copié, pas pris. */
+    suspend fun saveBill(pid: String, bill: Bill, ticket: File? = null)
     suspend fun trashBill(pid: String, id: Long)
     suspend fun restoreBill(pid: String, bill: Bill)
     suspend fun clearRefused(pid: String)
@@ -80,9 +81,19 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
             // Ouvert par une notification avant toute lecture de la liste : la copie ne connaît pas encore le projet.
             if (base.load(pid) == null) base.saveProjects(api.projects())
             synchronize(pid, base, api)
+            base.sweepPieces()
         }
     }
-    override suspend fun saveBill(pid: String, bill: Bill) = io { base.saveBill(pid, bill); queued() }
+    override suspend fun saveBill(pid: String, bill: Bill, ticket: File?) = io {
+        val id = base.saveBill(pid, bill)
+        // Une copie ratée (disque plein) perd la photo, pas la dépense ni celles qui suivent.
+        if (ticket != null && ticket.isFile) runCatching {
+            val copy = File(ticket.parentFile, "envoi-${System.nanoTime()}.jpg")
+            ticket.copyTo(copy)
+            base.queuePiece(pid, id, copy.path)
+        }
+        queued()
+    }
     override suspend fun trashBill(pid: String, id: Long) = io { base.trashBill(pid, id); queued() }
     override suspend fun restoreBill(pid: String, bill: Bill) = io { base.restoreBill(pid, bill); queued() }
     override suspend fun clearRefused(pid: String) = io { base.clearRefused(pid) }

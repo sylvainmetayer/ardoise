@@ -249,4 +249,5 @@
     <string name="ticket_mismatch">The receipt says %1$s, the items add up to %2$s: check the lines.</string>
     <string name="ticket_replace">Replace the items already entered with those of the receipt?</string>
     <string name="ticket_replace_ok">Replace</string>
+    <string name="ticket_keep">Attach the receipt photo to the expense</string>
 </resources>

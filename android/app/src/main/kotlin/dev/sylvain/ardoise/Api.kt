@@ -148,7 +148,7 @@ class Api(private val server: String, private val token: String? = null) : Remot
     fun attachment(pid: String, id: Long, into: java.io.File): String = binary("GET", "${project(pid)}/bills/$id/attachment", null, into)
 
     /** Joint un fichier à une dépense, à la place du précédent. Le serveur lit le type dans le contenu. */
-    fun putAttachment(pid: String, id: Long, file: ByteArray) {
+    override fun putAttachment(pid: String, id: Long, file: ByteArray) {
         binary("PUT", "${project(pid)}/bills/$id/attachment", file, null)
     }
 

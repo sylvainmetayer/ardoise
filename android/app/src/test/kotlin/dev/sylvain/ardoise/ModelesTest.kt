@@ -40,7 +40,7 @@ private class FakeDepot : Depot {
     override suspend fun logout() { local = emptyList(); net() }
     override suspend fun load(pid: String) = data(pid)
     override suspend fun synchronize(pid: String) { net(); local = server.toList(); synced++; waiting = 0 }
-    override suspend fun saveBill(pid: String, bill: Bill) { bills += bill; waiting++ }
+    override suspend fun saveBill(pid: String, bill: Bill, ticket: File?) { bills += bill; waiting++ }
     override suspend fun trashBill(pid: String, id: Long) { bills.removeAll { it.id == id } }
     override suspend fun restoreBill(pid: String, bill: Bill) { bills += bill }
     override suspend fun clearRefused(pid: String) {}

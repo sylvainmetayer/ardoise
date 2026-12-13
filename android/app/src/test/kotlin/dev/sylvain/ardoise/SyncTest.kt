@@ -53,6 +53,10 @@ class SyncTest {
             bills[id] = b
             return b
         }
+        override fun putAttachment(pid: String, id: Long, file: ByteArray) {
+            calls += "piece $id ${file.size}"
+            check()
+        }
         override fun deleteBill(pid: String, id: Long) {
             calls += "delete $id"
             check()
@@ -70,6 +74,8 @@ class SyncTest {
         override fun done(pid: String, op: Op, bill: Bill?) {
             ops.remove(op)
             if (op.kind == Op.CREATE) bills.remove(op.billId)
+            // Comme la base : la photo en attente suit la dépense sous son identifiant du serveur.
+            if (op.kind == Op.CREATE && bill != null) ops.replaceAll { if (it.kind == Op.PIECE && it.billId == op.billId) it.copy(billId = bill.id) else it }
             bill?.let { bills[it.id] = it }
         }
         override fun refused(pid: String, op: Op) {
@@ -88,6 +94,31 @@ class SyncTest {
             bills[b.id] = b
             ops += Op(ops.size + 1L, b.id, Op.CREATE, key, billJson(b).toString())
         }
+    }
+
+    @Test fun photoDuTicketApresLaDepense() {
+        val photo = java.io.File.createTempFile("ticket", ".jpg").apply { writeBytes(ByteArray(7)) }
+        val server = Server(project)
+        val phone = Phone()
+        phone.create(bill(-1, "courses"), "cle-de-seize-car-9")
+        phone.ops += Op(2, -1, Op.PIECE, "", photo.path)
+        synchronize("p", phone, server)
+        assertEquals("la photo part après la création, sous l'identifiant du serveur", listOf("create", "piece 100 7"), server.calls.take(2))
+        assertTrue(phone.ops.isEmpty())
+        assertFalse("envoyée, la photo ne reste pas sur le téléphone", photo.exists())
+
+        // Création refusée : la photo n'a plus de dépense, elle est retirée sans appel ; pièce refusée : comptée, retirée.
+        val orphan = java.io.File.createTempFile("ticket", ".jpg")
+        phone.ops += Op(3, -2, Op.PIECE, "", orphan.path)
+        val refused = java.io.File.createTempFile("ticket", ".jpg")
+        phone.ops += Op(4, 100, Op.PIECE, "", refused.path)
+        server.calls.clear()
+        server.refuse = 413
+        runCatching { synchronize("p", phone, server) }
+        assertEquals(listOf("piece 100 0"), server.calls.filter { it.startsWith("piece") })
+        assertTrue(phone.ops.isEmpty())
+        assertEquals(1, phone.refused)
+        assertFalse(orphan.exists() || refused.exists())
     }
 
     @Test fun envoiHorsLignePuisRetour() {
