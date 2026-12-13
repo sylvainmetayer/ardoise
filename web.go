@@ -15,6 +15,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -172,6 +173,12 @@ func (s *server) render(w http.ResponseWriter, status int, name string, data any
 }
 
 const webCSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+// ocrCSP : la page de saisie d'une dépense exécute en plus le moteur de lecture de ticket, compilé en WebAssembly.
+const ocrCSP = webCSP + "; script-src 'self' 'wasm-unsafe-eval'"
+
+// ocrFiles : les seuls fichiers servis depuis -ocr-dir.
+var ocrFiles = map[string]bool{"ort.wasm.min.js": true, "ort-wasm-simd-threaded.mjs": true, "ort-wasm-simd-threaded.wasm": true, "det.ort": true, "rec.ort": true, "chars.txt": true}
 
 func (s *server) errorPage(w http.ResponseWriter, pg page, status int, title, msg string) {
 	err := s.render(w, status, "erreur.html", struct {
@@ -350,6 +357,19 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
+		// Le moteur et les modèles de lecture de ticket, hors du binaire : sous /static/, déjà ouvert aux invités.
+		if name, ok := strings.CutPrefix(r.URL.Path, "/static/ocr/"); ok {
+			if s.ocrDir == "" || !ocrFiles[name] {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Cache-Control", "public, max-age=604800") // 16 Mo : gardés une semaine par le navigateur
+			if strings.HasSuffix(name, ".ort") {
+				w.Header().Set("Content-Type", "application/octet-stream")
+			}
+			http.ServeFile(w, r, filepath.Join(s.ocrDir, name))
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, ".webmanifest") {
 			w.Header().Set("Content-Type", "application/manifest+json") // Go ne connaît pas cette extension
 		}
@@ -926,6 +946,7 @@ type billForm struct {
 	Articles                           []articleRow // répartition « Par articles » : les lignes du ticket
 	ArticleBad                         int          // numéro de la première ligne en erreur : son prix reçoit le focus
 	ArticlesSent                       bool         // lignes relues d'un envoi : sinon tout le monde est coché d'avance
+	Ocr                                bool         // le serveur porte de quoi lire la photo d'un ticket dans le navigateur
 	Members                            []Member
 	Categories, PaymentModes           []Label
 	Repeats                            []option
@@ -1074,6 +1095,9 @@ func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b 
 			f.PieceSize = humanSize(c.page, f.Piece.Size)
 		}
 		f.PieceError = pieceErr
+	}
+	if f.Ocr = s.ocrDir != ""; f.Ocr {
+		w.Header().Set("Content-Security-Policy", ocrCSP)
 	}
 	return s.render(w, status, "depense.html", f)
 }

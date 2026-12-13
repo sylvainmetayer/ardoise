@@ -45,6 +45,7 @@ func main() {
 		oidcIssuer := fs.String("oidc-issuer", "", "fournisseur OpenID Connect pour la connexion de l'appli (ex. https://id.example) ; avec -oidc-client-id")
 		oidcClient := fs.String("oidc-client-id", "", "identifiant du client public (PKCE, sans secret) déclaré chez ce fournisseur ; son nom d'utilisateur est le compte Ardoise")
 		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
+		ocrDir := fs.String("ocr-dir", "", "dossier du moteur et des modèles de lecture de ticket (l'image Docker les porte dans /ocr) : le site lit alors la photo d'un ticket dans le navigateur")
 		demo := fs.Bool("demo", false, "serveur de démonstration ouvert à tous : refuse les pièces jointes et l'import de fichier, pour ne rien héberger ni remplir le disque")
 		fs.Parse(os.Args[2:])
 		loc, err := time.LoadLocation(*tz)
@@ -58,6 +59,7 @@ func main() {
 		st := mustOpen(*dbPath)
 		srv := newServer(st)
 		srv.ipHeader = *ipHeader
+		srv.ocrDir = *ocrDir
 		srv.userHeader, srv.devUser = *userHeader, *devUser
 		srv.ntfyURL, srv.ntfyToken, srv.publicURL = *ntfyURL, os.Getenv("ARDOISE_NTFY_TOKEN"), strings.TrimRight(*publicURL, "/")
 		srv.ntfyLang = *ntfyLang

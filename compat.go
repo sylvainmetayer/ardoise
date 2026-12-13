@@ -42,6 +42,8 @@ type server struct {
 	st       *Store
 	now      func() int64
 	ipHeader string
+	// ocrDir : dossier du moteur et des modèles de lecture de ticket, servis sous /static/ocr/ ; vide, le site ne propose pas la lecture.
+	ocrDir string
 	// userHeader : en-tête où le proxy d'authentification écrit l'identifiant ; devUser : compte forcé, pour un poste.
 	userHeader, devUser string
 	oidc                *oidc    // nil : pas de connexion OpenID Connect pour l'appli

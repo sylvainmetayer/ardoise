@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -221,6 +222,43 @@ func TestStatsHeaders(t *testing.T) {
 		t.Errorf("%d en-têtes Montant sur 4 tableaux", n)
 	}
 	wants(t, body, `<th scope="col">Catégorie</th>`, `<th scope="col">Mois</th>`, `<th scope="col" class="num">Part</th>`)
+}
+
+// La lecture de ticket du site (#7) n'apparaît que si le serveur porte le moteur : champ, script et politique de
+// sécurité de la seule page de saisie ; ses fichiers sont servis par leur nom, et rien d'autre du dossier.
+func TestTicketOnTheSite(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	if strings.Contains(alice.page("/p/maison/ajouter"), "ticket-file") {
+		t.Error("sans -ocr-dir, la page ne doit rien proposer")
+	}
+	if rec := alice.do("GET", "/static/ocr/det.ort", nil); rec.Code != 404 {
+		t.Errorf("sans -ocr-dir : code %d", rec.Code)
+	}
+	srv.ocrDir = t.TempDir()
+	os.WriteFile(filepath.Join(srv.ocrDir, "det.ort"), []byte("modele"), 0o644)
+	os.WriteFile(filepath.Join(srv.ocrDir, "secret.txt"), []byte("non"), 0o644)
+	rec := alice.do("GET", "/p/maison/ajouter", nil)
+	wants(t, rec.Body.String(), `id="ticket-file"`, `src="/static/ticket.js"`, `data-ocr="/static/ocr/"`)
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'wasm-unsafe-eval'") {
+		t.Errorf("politique de la page de saisie : %q", csp)
+	}
+	if csp := alice.do("GET", "/p/maison", nil).Header().Get("Content-Security-Policy"); strings.Contains(csp, "wasm") {
+		t.Errorf("les autres pages gardent la politique stricte : %q", csp)
+	}
+	if rec := alice.do("GET", "/static/ocr/det.ort", nil); rec.Code != 200 || rec.Body.String() != "modele" {
+		t.Errorf("modèle : code %d", rec.Code)
+	}
+	for _, p := range []string{"/static/ocr/secret.txt", "/static/ocr/../ocr/secret.txt", "/static/ocr/"} {
+		if rec := alice.do("GET", p, nil); rec.Code == 200 {
+			t.Errorf("%s ne doit pas être servi", p)
+		}
+	}
+	if rec := alice.do("GET", "/static/ticket.js", nil); rec.Code != 200 {
+		t.Errorf("script : code %d", rec.Code)
+	}
 }
 
 func TestTabsAndFocus(t *testing.T) {
