@@ -217,8 +217,8 @@ func TestStatsHeaders(t *testing.T) {
 	me := itoa(ms[0].ID)
 	alice.post("/p/maison/ajouter", url.Values{"amount": {"5"}, "what": {"Pain"}, "payer": {me}, "for": {me}, "date": {"2026-12-10"}})
 	body := alice.page("/p/maison/stats?periode=tout")
-	if n := strings.Count(body, `<th scope="col" class="num">Montant</th>`); n != 3 {
-		t.Errorf("%d en-têtes Montant sur 3 tableaux", n)
+	if n := strings.Count(body, `<th scope="col" class="num">Montant</th>`); n != 4 {
+		t.Errorf("%d en-têtes Montant sur 4 tableaux", n)
 	}
 	wants(t, body, `<th scope="col">Catégorie</th>`, `<th scope="col">Mois</th>`, `<th scope="col" class="num">Part</th>`)
 }

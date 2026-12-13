@@ -8,6 +8,7 @@ import (
 	"html"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -362,7 +363,8 @@ func (s *server) webExport(w http.ResponseWriter, r *http.Request, c wctx) error
 type statRow struct {
 	Label        string
 	Amount, Part float64
-	Pct          int // largeur de la barre, sur 100 : la même base que la part écrite à côté
+	Prev         float64 // la même ligne un an plus tôt, quand la période est une année
+	Pct          int     // largeur de la barre, sur 100 : la même base que la part écrite à côté
 }
 
 func statRows(totals map[string]float64, order []string) []statRow {
@@ -508,11 +510,12 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	period := q.Get("periode")
 	from := now.AddDate(-1, 0, 0)
 	to := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local).Add(-time.Second)
+	year := 0 // la période est une année civile : le bilan la compare à la même période un an plus tôt (#28)
 	switch period {
 	case "mois":
 		from = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
 	case "annee":
-		from = time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.Local)
+		from, year = time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.Local), now.Year()
 	case "tout":
 		from, to = time.Unix(0, 0), time.Unix(1<<40, 0) // les dépenses datées dans le futur comptent, comme dans les soldes
 	case "dates":
@@ -524,8 +527,15 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 		from, to = a, b.AddDate(0, 0, 1).Add(-time.Second)
 	default:
-		period = "12m"
+		// Une année passée, écrite en quatre chiffres : du 1er janvier au 31 décembre.
+		if y, err := strconv.Atoi(period); err == nil && len(period) == 4 && y >= 1970 && y < now.Year() {
+			from, year = time.Date(y, 1, 1, 0, 0, 0, 0, time.Local), y
+			to = from.AddDate(1, 0, 0).Add(-time.Second)
+		} else {
+			period = "12m"
+		}
 	}
+	prevFrom, prevTo := from.AddDate(-1, 0, 0), to.AddDate(-1, 0, 0)
 	bills, err := s.st.Bills(pid, BillFilter{Deleted: &zero})
 	if err != nil {
 		return err
@@ -551,15 +561,32 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	paid, owed := map[int64]float64{}, map[int64]float64{}
 	byCat, byPM, byMonth := map[string]float64{}, map[string]float64{}, map[string]float64{}
 	var months []string
-	var total float64
+	var total, prevTotal float64
+	prevCat, years := map[string]float64{}, map[int]bool{}
+	var top []Bill
 	count := 0
 	for _, b := range bills { // triées par date croissante
 		t := time.Unix(b.Timestamp, 0)
 		// Un remboursement déplace de l'argent, il n'est pas une dépense.
-		if t.Before(from) || t.After(to) || b.CategoryID == categoryReimburse {
+		if b.CategoryID == categoryReimburse {
+			continue
+		}
+		if t.Year() < now.Year() {
+			years[t.Year()] = true
+		}
+		if year != 0 && !t.Before(prevFrom) && !t.After(prevTo) {
+			cat := labels["categories"][b.CategoryID]
+			if cat == "" {
+				cat = none
+			}
+			prevTotal += b.Amount
+			prevCat[cat] += b.Amount
+		}
+		if t.Before(from) || t.After(to) {
 			continue
 		}
 		count++
+		top = append(top, b)
 		total += b.Amount
 		paid[b.PayerID] += b.Amount
 		var weights float64
@@ -593,6 +620,11 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Name        string
 		Paid, Share float64
 	}
+	type topBill struct {
+		Date, What string
+		Amount     float64
+	}
+	sort.SliceStable(top, func(a, b int) bool { return top[a].Amount > top[b].Amount })
 	data := struct {
 		page
 		Period, From, To     string
@@ -603,8 +635,28 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		ByCat, ByPM, ByMonth []statRow
 		Evolution            []monthRow
 		Budgets              []budgetStat
+		Top                  []topBill
+		PrevYear             int // 0 hors bilan d'une année
+		PrevTotal            float64
+		PrevNote             string // l'écart avec l'année précédente, en toutes lettres
 	}{page: c.page, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
 		ByPM: statRows(byPM, byAmount(byPM)), ByMonth: statRows(byMonth, months)}
+	for _, b := range top[:min(len(top), 5)] {
+		data.Top = append(data.Top, topBill{time.Unix(b.Timestamp, 0).Format("02/01/2006"), b.What, b.Amount})
+	}
+	if year != 0 {
+		data.PrevYear, data.PrevTotal = year-1, prevTotal
+		for i := range data.ByCat {
+			data.ByCat[i].Prev = prevCat[data.ByCat[i].Label]
+		}
+		if prevTotal >= cent {
+			if pct := int(math.Round((total - prevTotal) / prevTotal * 100)); pct >= 0 {
+				data.PrevNote = c.page.Tf("%d %% de plus", pct)
+			} else {
+				data.PrevNote = c.page.Tf("%d %% de moins", -pct)
+			}
+		}
+	}
 	data.Title, data.Tab = c.page.T("Statistiques"), "stats"
 	// Les 12 derniers mois ne dépendent pas de la période choisie plus haut. Le tableau reste caché tant qu'il n'y a rien.
 	evol := evolution(bills, now)
@@ -659,6 +711,13 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	for _, o := range []option{{"12m", "Les 12 derniers mois"}, {"mois", "Ce mois-ci"}, {"annee", "Cette année"}, {"tout", "Tout le projet"}, {"dates", "Entre deux dates"}} {
 		data.Periods = append(data.Periods, option{o.Value, c.page.T(o.Label)})
+	}
+	// Les années passées qui portent des dépenses, la plus récente d'abord.
+	for y := now.Year() - 1; y >= 1970 && len(years) > 0; y-- {
+		if years[y] {
+			delete(years, y)
+			data.Periods = append(data.Periods, option{strconv.Itoa(y), c.page.Tf("Année %d", y)})
+		}
 	}
 	for _, m := range c.members {
 		if paid[m.ID] >= cent || owed[m.ID] >= cent {

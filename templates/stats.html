@@ -18,6 +18,7 @@
 {{if .Count}}
 <div class="board">
   <div class="board-line"><span>{{.T "Dépensé sur la période"}}</span><span class="board-fig">{{money .Total}}</span></div>
+  {{if .PrevYear}}<div class="board-line"><span>{{.Tf "Même période en %d" .PrevYear}}{{if .PrevNote}} ({{.PrevNote}}){{end}}</span><span class="board-fig">{{money .PrevTotal}}</span></div>{{end}}
 </div>
 <section class="stack">
   <h2>{{.T "Par personne"}}</h2>
@@ -27,9 +28,17 @@
     <tbody>{{range .Members}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Paid}}</td><td class="num">{{money .Share}}</td></tr>{{end}}</tbody>
   </table>
 </section>
-{{template "bars" (dict "T" (.T "Par catégorie") "Col" (.T "Catégorie") "Amount" (.T "Montant") "Part" (.T "Part") "Rows" .ByCat)}}
+{{template "bars" (dict "T" (.T "Par catégorie") "Col" (.T "Catégorie") "Amount" (.T "Montant") "Part" (.T "Part") "Rows" .ByCat "Prev" .PrevYear)}}
 {{template "bars" (dict "T" (.T "Par mois") "Col" (.T "Mois") "Amount" (.T "Montant") "Part" (.T "Part") "Rows" .ByMonth)}}
 {{template "bars" (dict "T" (.T "Par moyen de paiement") "Col" (.T "Moyen de paiement") "Amount" (.T "Montant") "Part" (.T "Part") "Rows" .ByPM)}}
+<section class="stack">
+  <h2>{{.T "Plus grosses dépenses"}}</h2>
+  <table class="table">
+    <caption class="visually-hidden">{{.T "Plus grosses dépenses"}}</caption>
+    <thead><tr><th scope="col">{{.T "Libellé"}}</th><th scope="col">{{.T "Date"}}</th><th scope="col" class="num">{{.T "Montant"}}</th></tr></thead>
+    <tbody>{{range .Top}}<tr><th scope="row">{{.What}}</th><td>{{.Date}}</td><td class="num">{{money .Amount}}</td></tr>{{end}}</tbody>
+  </table>
+</section>
 <p class="small muted">{{.T "Les remboursements ne comptent pas comme des dépenses."}}</p>
 {{else}}
 <div class="empty">
@@ -71,10 +80,10 @@
   <h2>{{.T}}</h2>
   <table class="table">
     <caption class="visually-hidden">{{.T}}</caption>
-    <thead><tr><th scope="col">{{.Col}}</th><th scope="col" class="num">{{.Amount}}</th><th scope="col" class="num">{{.Part}}</th></tr></thead>
+    <thead><tr><th scope="col">{{.Col}}</th><th scope="col" class="num">{{.Amount}}</th><th scope="col" class="num">{{.Part}}</th>{{if .Prev}}<th scope="col" class="num">{{.Prev}}</th>{{end}}</tr></thead>
     <tbody>{{range .Rows}}<tr>
       <th scope="row">{{.Label}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
-      <td class="num">{{money .Amount}}</td><td class="num muted">{{printf "%.0f" .Part}} %</td>
+      <td class="num">{{money .Amount}}</td><td class="num muted">{{printf "%.0f" .Part}} %</td>{{if $.Prev}}<td class="num muted">{{money .Prev}}</td>{{end}}
     </tr>{{end}}</tbody>
   </table>
 </section>
