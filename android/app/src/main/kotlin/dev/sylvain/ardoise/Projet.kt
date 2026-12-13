@@ -6,6 +6,9 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.content.Context
+import android.os.ParcelFileDescriptor
+import android.graphics.pdf.PdfRenderer
 import android.graphics.Matrix
 import android.net.Uri
 import android.widget.Toast
@@ -690,6 +693,37 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
 }
 
 /** Un article en cours de saisie : son montant est encore du texte. */
+/**
+ * Les premières pages d'un ticket reçu en PDF, dessinées sur fond blanc : lues ensuite comme des photos (#30).
+ * shortcut: le texte du PDF n'est pas extrait mais relu sur l'image (Android ne sait pas l'extraire), passer à une extraction si la lecture se trompe sur des PDF nets.
+ */
+private fun pdfPages(context: Context, uri: Uri): List<Bitmap> {
+    // Copié d'abord : le dessin demande un fichier où l'on se déplace, ce qu'un fournisseur de contenu ne garantit pas.
+    val copy = File.createTempFile("ticket", ".pdf", File(context.cacheDir, "pieces").apply { mkdirs() }) // un nom par lecture : deux lectures peuvent se croiser
+    try {
+        val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readNBytes(PIECE_MAX + 1) }
+        require(bytes.size <= PIECE_MAX) { "PDF trop gros" }
+        copy.writeBytes(bytes)
+        val fd = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+        // Protégé par mot de passe ou abîmé : le dessin refuse le fichier, qui ne reste pas ouvert.
+        val renderer = try { PdfRenderer(fd) } catch (e: Throwable) { fd.close(); throw e }
+        return renderer.use { pdf ->
+            (0 until minOf(pdf.pageCount, 3)).map { i ->
+                pdf.openPage(i).use { page ->
+                    // 1600 points au plus long, ce que la lecture garde d'une photo : le dessin remplit l'image, sans la déformer.
+                    val scale = 1600f / maxOf(page.width, page.height)
+                    Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
+                        it.eraseColor(android.graphics.Color.WHITE)
+                        page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    }
+                }
+            }
+        }
+    } finally {
+        copy.delete()
+    }
+}
+
 // La lecture d'un ticket tourne hors du formulaire, qui reprend son résultat par sa clé : elle survit à une rotation
 // de l'écran, et un autre formulaire ouvert entre-temps ne reçoit pas les articles.
 private val ticketWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -742,17 +776,19 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     var ticketAsk by rememberSaveable { mutableIntStateOf(0) }
     val ticketFile = remember { File(ticketContext.cacheDir, "pieces/ticket.jpg") }
     val ticketPhoto = remember { FileProvider.getUriForFile(ticketContext, PIECES, ticketFile) }
-    fun readTicket(uri: Uri) {
+    fun readTicket(uri: Uri, pdf: Boolean = false) {
         val app = ticketContext.applicationContext
         ticketJob?.second?.cancel() // la lecture d'un formulaire quitté ne tourne pas à côté de celle-ci
         ticketJob = ticketKey to ticketWork.async {
             runCatching {
-                val photo = try {
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(app.contentResolver, uri)) { decoder, info, _ ->
+                val photos = try {
+                    // Certains fournisseurs annoncent un PDF sans type, ou comme un fichier quelconque : le bouton, lui, le sait.
+                    if (pdf || app.contentResolver.getType(uri) == "application/pdf") pdfPages(app, uri)
+                    else listOf(ImageDecoder.decodeBitmap(ImageDecoder.createSource(app.contentResolver, uri)) { decoder, info, _ ->
                         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                         // La lecture réduit à 1600 points : inutile de décoder en entier une photo de 50 Mpx (200 Mo).
                         decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 1600))
-                    }
+                    })
                 } finally {
                     ticketFile.delete() // la photo prise pour la lecture ne reste pas sur le téléphone
                 }
@@ -760,10 +796,15 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                     // shortcut: un ticket couché n'est retenté que si rien n'est lu à l'endroit ; détecter le sens des lignes si un ticket couché sort des articles faux.
                     sequenceOf(0f, 90f, 270f).map { turn ->
                         ensureActive()
-                        val turned = if (turn == 0f) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(turn) }, true)
-                        val lines = ticketLines(reader.read(turned))
-                        val (shop, date) = ticketHeader(lines, LocalDate.now())
-                        ticketItems(lines).let { Ticket(it.items, it.total, shop, date) }
+                        // Les pages d'un PDF font un seul ticket, lues une à une : un « total » en bas de page n'arrête pas les suivantes.
+                        val pages = photos.map { photo ->
+                            ensureActive()
+                            val turned = if (turn == 0f) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(turn) }, true)
+                            ticketLines(reader.read(turned))
+                        }
+                        val (shop, date) = ticketHeader(pages.flatten(), LocalDate.now())
+                        val read = pages.map { ticketItems(it) }
+                        Ticket(read.flatMap { it.items }, read.lastOrNull { it.total != null }?.total, shop, date)
                     }.firstOrNull { it.items.isNotEmpty() }
                 }
             }.onFailure { android.util.Log.w("Ticket", it) }.getOrNull()
@@ -784,6 +825,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         }
     }
     val ticketPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) readTicket(uri) }
+    val ticketPdf = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) readTicket(uri, pdf = true) }
     val ticketCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) readTicket(ticketPhoto) }
     // Comme pour une pièce jointe : la permission est demandée avant d'appeler l'appli d'appareil photo.
     val ticketAskCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -791,7 +833,11 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         else Toast.makeText(ticketContext, R.string.camera_denied, Toast.LENGTH_LONG).show()
     }
     fun ticketStart(how: Int) {
-        if (how == 1) { ticketFile.parentFile?.mkdirs(); ticketAskCamera.launch(Manifest.permission.CAMERA) } else ticketPick.launch("image/*")
+        when (how) {
+            1 -> { ticketFile.parentFile?.mkdirs(); ticketAskCamera.launch(Manifest.permission.CAMERA) }
+            2 -> ticketPick.launch("image/*")
+            else -> ticketPdf.launch("application/pdf")
+        }
     }
     if (ticketAsk != 0) {
         AlertDialog(
@@ -908,6 +954,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                         Text(stringResource(if (reading) R.string.ticket_reading else R.string.ticket_photo))
                     }
                     OutlinedButton(onClick = { if (typed) ticketAsk = 2 else ticketStart(2) }, enabled = !reading) { Text(stringResource(R.string.ticket_pick)) }
+                    OutlinedButton(onClick = { if (typed) ticketAsk = 3 else ticketStart(3) }, enabled = !reading) { Text(stringResource(R.string.ticket_pdf)) }
                 }
                 val read = items.sumOf { it.cents }
                 if (ticketTotal > 0 && read != ticketTotal) {

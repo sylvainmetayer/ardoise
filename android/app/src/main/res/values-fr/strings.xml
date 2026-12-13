@@ -245,6 +245,7 @@
     <string name="sync_help">Envoie les saisies en attente et met à jour le widget environ toutes les six heures, appli fermée.</string>
     <string name="ticket_photo">Photographier un ticket</string>
     <string name="ticket_pick">Choisir une photo de ticket</string>
+    <string name="ticket_pdf">Choisir un ticket en PDF</string>
     <string name="ticket_reading">Lecture du ticket…</string>
     <string name="ticket_done">Articles lus : %1$d. Vérifiez-les avant d’enregistrer.</string>
     <string name="ticket_none">Aucun article lu sur cette photo.</string>
