@@ -6,10 +6,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.app.LocaleManager
 import android.os.Build
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
+import android.os.LocaleList
 import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -332,6 +336,8 @@ internal fun ErrorLine(error: Int) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+private const val DEMO = "https://demo-ardoise.sylvain.dev"
+
 @Composable
 private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redirectDone: () -> Unit, onDone: (String, String) -> Unit) {
     val context = LocalContext.current
@@ -409,6 +415,10 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
                 OutlinedButton(onClick = { qrError = 0; askCamera.launch(Manifest.permission.CAMERA) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 Text(stringResource(R.string.qr_scan_help), style = MaterialTheme.typography.bodySmall)
                 ErrorLine(qrError)
+                // Sans serveur à soi : la démonstration publique, où la connexion par le site ne demande aucun compte.
+                HorizontalDivider()
+                OutlinedButton(onClick = { input = DEMO; vm.next(DEMO) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.demo_try)) }
+                Text(stringResource(R.string.demo_help), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(
                     stringResource(R.string.login_title, chosen.substringAfter("://")),
@@ -584,6 +594,23 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
                         Text(stringResource(R.string.sync_help), style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = sync, onCheckedChange = null)
+                }
+            }
+            item {
+                // La langue de l'appli, quelle que soit celle du téléphone ; Android la propose aussi dans ses réglages.
+                val locales = main.getSystemService(LocaleManager::class.java)
+                var tag by remember { mutableStateOf(locales.applicationLocales.toLanguageTags().take(2)) }
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.language_setting))
+                    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("" to R.string.language_system, "fr" to R.string.language_fr, "en" to R.string.language_en).forEach { (t, label) ->
+                            FilterChip(
+                                selected = tag == t,
+                                onClick = { tag = t; locales.applicationLocales = LocaleList.forLanguageTags(t) },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
                 }
             }
             item {

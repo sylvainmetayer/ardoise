@@ -1,2 +1,4 @@
-Lecture de ticket : le résultat n'est plus perdu si l'écran tourne, un ticket photographié couché est lu, et l'appli demande avant de remplacer des articles déjà saisis.
-Une section « À propos » en bas de la liste des projets : version, site, code source et crédits.
+Lecture de ticket : le résultat survit à une rotation de l'écran, un ticket photographié couché est lu, et l'appli demande avant de remplacer des articles déjà saisis.
+Une section « À propos » en bas de la liste des projets.
+Un bouton « Essayer la démo » sur l'écran de connexion (données inventées, effacées chaque heure).
+Langue : anglais par défaut, français sur un téléphone en français, et un choix en bas de la liste des projets.
