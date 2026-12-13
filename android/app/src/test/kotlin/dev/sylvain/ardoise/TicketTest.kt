@@ -29,6 +29,7 @@ class TicketTest {
         val haut = listOf("***", "CAFE DU PORT", "12 rue des Lilas", "33000 BORDEAUX", "Tel 05.56.00.00.00", "Garantie jusqu'au 12/12/2028", "Le 03/01/2024", "12.12.26  14:32", "CAFE  1,50", "BAR TABAC", "TOTAL  1,50")
         assertEquals("CAFE DU PORT" to jour.minusDays(1), ticketHeader(haut, jour))
         assertEquals("NEW YORK SANDWICH", ticketHeader(listOf("83  +n", "====  =  BIENVENUE A NEW YORK SANDWICH", "====="), jour).first)
+        assertEquals("ÉPICERIE DUPRÉ" to null, ticketHeader(listOf("* ÉPICERIE DUPRÉ *", "Tel 05.12.25.67.89"), jour))
         assertEquals(null, ticketHeader(listOf("Vendeur:  TCA", "QtéCode Art Description  Montant", "1 HUILE  6,90"), jour).first)
         assertEquals(null to java.time.LocalDate.of(2026, 2, 28), ticketHeader(listOf("12 rue X", "30/02/2026 2026-02-28", "PAIN  1,00"), jour))
         assertEquals("a b", ctcText(intArrayOf(0, 1, 1, 0, 3, 2, 2), listOf("", "a", "b", " ")))

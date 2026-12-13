@@ -66,12 +66,12 @@ fun ticketLines(words: List<Word>): List<String> {
 /** Ce qu'on tire d'un ticket : ses articles (libellé, prix écrit avec un point) et le total qu'il annonce, s'il a été lu. */
 class Ticket(val items: List<Pair<String, String>>, val total: String?, val shop: String? = null, val date: LocalDate? = null)
 
-// Jour, mois, année (deux ou quatre chiffres) comme les écrit un ticket français, ou une date ISO.
-private val DATE = Regex("""(?<!\d)(?:(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2}))(?!\d)""")
+// Jour, mois, année (deux ou quatre chiffres) comme les écrit un ticket français, ou une date ISO ; pas le début d'un téléphone « 05.12.25.67.89 ».
+private val DATE = Regex("""(?<![\d./-])(?:(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2}))(?!\d|[./-]\d)""")
 // Le haut d'un ticket porte aussi une adresse, un téléphone, un site, des « clé : valeur » et l'en-tête des colonnes.
-private val NOT_SHOP = Regex(""":|\d{5}|\d\d[ .]\d\d[ .]\d\d|www\.|@|\b(t[ée]l|siret|siren|tva|rue|avenue|av\.|bd|boulevard|place|route|chemin|all[ée]e|ticket|caisse|merci|description|d[ée]signation|montant|prix|qt[ée]\w*)\b""", RegexOption.IGNORE_CASE)
+private val NOT_SHOP = Regex(""":|\d{5}|\d\d[ .]\d\d[ .]\d\d|www\.|@|\b(t[ée]l|siret|siren|tva|rue|avenue|av\.|bd|boulevard|route|chemin|all[ée]e|ticket|caisse|merci|description|d[ée]signation|montant|qt[ée]\w*)\b""", RegexOption.IGNORE_CASE)
 // « ==== BIENVENUE A … » : ni le décor ni la formule d'accueil ne font partie du nom.
-private val WELCOME = Regex("""^\W*(bienvenue\s+((chez|aux?|[aà]|dans)\s+)?)?|\W+$""", RegexOption.IGNORE_CASE)
+private val WELCOME = Regex("""^[^\p{L}\p{N}]*(bienvenue\s+((chez|aux?|[aà]|dans)\s+)?)?|[^\p{L}\p{N}]+$""", RegexOption.IGNORE_CASE)
 
 /**
  * L'enseigne et la date d'un ticket, tirées des lignes déjà lues (#29). L'enseigne est la première ligne faite
