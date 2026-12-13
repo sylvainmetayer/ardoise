@@ -232,4 +232,6 @@
     <string name="ticket_done">Articles lus : %1$d. Vérifiez-les avant d’enregistrer.</string>
     <string name="ticket_none">Aucun article lu sur cette photo.</string>
     <string name="ticket_mismatch">Le ticket annonce %1$s, les articles font %2$s : vérifiez les lignes.</string>
+    <string name="ticket_replace">Remplacer les articles déjà saisis par ceux du ticket ?</string>
+    <string name="ticket_replace_ok">Remplacer</string>
 </resources>
