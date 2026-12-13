@@ -3,6 +3,10 @@ package main
 // en : la traduction anglaise, indexée par la phrase française écrite dans le code et les gabarits.
 // Une phrase absente reste en français ; TestEnglishCoverage échoue si une phrase des gabarits manque.
 var en = map[string]string{
+	// Section « À propos ».
+	"À propos": "About", "Le site d’Ardoise": "The Ardoise website", "Code source sur GitHub": "Source code on GitHub", "Écrit par": "Written by",
+	"Ardoise partage les dépenses d’un foyer, d’un voyage ou d’un événement et montre qui doit quoi à qui. Logiciel libre, sous licence AGPL-3.0.": "Ardoise shares the expenses of a household, a trip or an event and shows who owes what to whom. Free software, under the AGPL-3.0 licence.",
+	"Merci à Julien Veyssier, auteur de Cospend et de MoneyBuster, dont Ardoise reprend l’API.":                                                    "Thanks to Julien Veyssier, author of Cospend and MoneyBuster, whose API Ardoise follows.",
 	"Démonstration publique : les données sont inventées et effacées régulièrement. N’y écris rien de personnel.": "Public demonstration: the data is made up and wiped regularly. Do not write anything personal here.",
 	"Les pièces jointes sont désactivées sur ce serveur de démonstration.":                                        "Attachments are turned off on this demonstration server.",
 	"L’import de fichier est désactivé sur ce serveur de démonstration.":                                          "File import is turned off on this demonstration server.",

@@ -187,5 +187,5 @@
     {{if .Can 4}}<a class="btn" href="{{.Base}}/export.json" download>{{.T "Exporter le projet (JSON)"}}</a>{{end}}
   </div>
 </section>
-{{if .Guest}}{{template "display" .}}{{end}}
+{{if .Guest}}{{template "display" .}}{{template "about" .}}{{end}}
 {{template "foot" .}}

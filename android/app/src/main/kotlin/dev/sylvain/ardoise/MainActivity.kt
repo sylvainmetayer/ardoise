@@ -586,6 +586,26 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
                     Switch(checked = sync, onCheckedChange = null)
                 }
             }
+            item {
+                // À propos : ce qu'est l'appli, sa version, le site, le code et les crédits.
+                val uriHandler = LocalUriHandler.current
+                val site = stringResource(R.string.about_site_url)
+                HorizontalDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text(stringResource(R.string.about_text), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(R.string.about_version, runCatching { main.packageManager.getPackageInfo(main.packageName, 0).versionName }.getOrNull().orEmpty()),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(stringResource(R.string.about_thanks), style = MaterialTheme.typography.bodySmall)
+                }
+                Column(Modifier.padding(horizontal = 4.dp)) {
+                    TextButton(onClick = { runCatching { uriHandler.openUri(site) } }) { Text(stringResource(R.string.about_site)) }
+                    TextButton(onClick = { runCatching { uriHandler.openUri("https://github.com/sylvainmetayer/ardoise") } }) { Text(stringResource(R.string.about_source)) }
+                    TextButton(onClick = { runCatching { uriHandler.openUri("https://github.com/sylvainmetayer") } }) { Text(stringResource(R.string.about_author)) }
+                }
+            }
         }
     }
 }

@@ -1,0 +1,2 @@
+Receipt reading: the result is no longer lost when the screen rotates, a receipt photographed sideways is read, and the app asks before replacing items already entered.
+An "About" section at the bottom of the project list: version, website, source code and credits.

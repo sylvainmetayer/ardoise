@@ -28,6 +28,14 @@
     <string name="error_oidc">La connexion n’a pas abouti. Réessayez.</string>
     <string name="privacy_label">Vie privée</string>
     <string name="privacy_url">https://ardoise.sylvain.dev/vie-privee/</string>
+    <string name="about_title">À propos</string>
+    <string name="about_text">Ardoise partage les dépenses d’un foyer, d’un voyage ou d’un événement et montre qui doit quoi à qui. Logiciel libre, sous licence AGPL-3.0.</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_site">Le site d’Ardoise</string>
+    <string name="about_site_url">https://ardoise.sylvain.dev/</string>
+    <string name="about_source">Code source sur GitHub</string>
+    <string name="about_author">Écrit par Sylvain Métayer</string>
+    <string name="about_thanks">Merci à Julien Veyssier, auteur de Cospend et de MoneyBuster, dont Ardoise reprend l’API.</string>
     <string name="error_no_browser">Aucun navigateur pour ouvrir la page de connexion.</string>
     <string name="error_storage">Le téléphone n’a pas pu enregistrer la connexion. Réessayez.</string>
     <string name="login_web">Se connecter par le site</string>

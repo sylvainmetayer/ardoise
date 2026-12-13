@@ -27,6 +27,14 @@
     <string name="error_oidc">Sign-in did not complete. Try again.</string>
     <string name="privacy_label">Privacy</string>
     <string name="privacy_url">https://ardoise.sylvain.dev/en/privacy/</string>
+    <string name="about_title">About</string>
+    <string name="about_text">Ardoise shares the expenses of a household, a trip or an event and shows who owes what to whom. Free software, under the AGPL-3.0 licence.</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_site">The Ardoise website</string>
+    <string name="about_site_url">https://ardoise.sylvain.dev/en/</string>
+    <string name="about_source">Source code on GitHub</string>
+    <string name="about_author">Written by Sylvain Métayer</string>
+    <string name="about_thanks">Thanks to Julien Veyssier, author of Cospend and MoneyBuster, whose API Ardoise follows.</string>
     <string name="error_no_browser">No browser to open the sign-in page.</string>
     <string name="error_storage">The phone could not save the sign-in. Try again.</string>
     <string name="login_web">Sign in through the website</string>

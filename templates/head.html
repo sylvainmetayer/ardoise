@@ -77,6 +77,15 @@
     <button class="btn" type="submit" name="lang" value="en" lang="en"{{if eq .Lang "en"}} aria-pressed="true"{{end}}>English</button>
   </form>
 </section>{{end}}
+{{define "about"}}<section class="stack">
+  <h2>{{.T "À propos"}}</h2>
+  <p>{{.T "Ardoise partage les dépenses d’un foyer, d’un voyage ou d’un événement et montre qui doit quoi à qui. Logiciel libre, sous licence AGPL-3.0."}}</p>
+  <ul>
+    <li><a href="https://ardoise.sylvain.dev/{{if eq .Lang "en"}}en/{{end}}">{{.T "Le site d’Ardoise"}}</a></li>
+    <li><a href="https://github.com/sylvainmetayer/ardoise">{{.T "Code source sur GitHub"}}</a></li>
+  </ul>
+  <p class="small muted">{{.T "Écrit par"}} <a href="https://github.com/sylvainmetayer">Sylvain Métayer</a>. {{.T "Merci à Julien Veyssier, auteur de Cospend et de MoneyBuster, dont Ardoise reprend l’API."}}</p>
+</section>{{end}}
 {{define "foot"}}</main>
 </body>
 </html>

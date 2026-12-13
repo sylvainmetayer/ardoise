@@ -1,0 +1,2 @@
+Lecture de ticket : le résultat n'est plus perdu si l'écran tourne, un ticket photographié couché est lu, et l'appli demande avant de remplacer des articles déjà saisis.
+Une section « À propos » en bas de la liste des projets : version, site, code source et crédits.
