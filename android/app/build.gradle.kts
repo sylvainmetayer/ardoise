@@ -76,7 +76,9 @@ android {
         // Typos lit le français comme de l'anglais ; UseKtx demanderait une bibliothèque de plus ;
         // ObsoleteSdkInt veut retirer -v26 du dossier de l'icône, que aapt exige ; ChromeOsAbiSupport réclame
         // l'architecture x86_64 dans la publication, écartée exprès (5 Mo de moteur pour des Chromebook).
-        disable += setOf("Typos", "UseKtx", "ObsoleteSdkInt", "ChromeOsAbiSupport")
+        // NewerVersionAvailable et GradleDependency cassaient la CI le jour où une bibliothèque sortait une version :
+        // Renovate propose déjà ces mises à jour.
+        disable += setOf("Typos", "UseKtx", "ObsoleteSdkInt", "ChromeOsAbiSupport", "NewerVersionAvailable", "GradleDependency")
         warningsAsErrors = true
     }
     compileOptions {
