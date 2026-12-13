@@ -13,6 +13,13 @@
   ],
   "packageRules": [
     {
+      "description": "La recette des modèles de lecture de ticket reste en Python 3.12 : PaddleOCR ne s'installe pas au-delà (PR 25). Les empreintes suivent.",
+      "matchFileNames": ["android/ocr/Containerfile"],
+      "matchPackageNames": ["docker.io/library/python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "automerge": true
