@@ -1052,6 +1052,14 @@ func (s *server) webBillForm(w http.ResponseWriter, r *http.Request, c wctx) err
 }
 
 // billFormPage rend la page d'une dépense (nil : saisie d'une nouvelle) ; pieceErr : le refus d'un envoi de pièce, affiché près de son champ.
+// ticketReader propose la lecture de ticket sur une nouvelle dépense, seule à porter la saisie par articles,
+// et élargit la politique de sécurité de cette page-là.
+func (s *server) ticketReader(w http.ResponseWriter, f *billForm) {
+	if f.Ocr = s.ocrDir != "" && f.Bill == nil; f.Ocr {
+		w.Header().Set("Content-Security-Policy", ocrCSP)
+	}
+}
+
 func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b *Bill, status int, pieceErr string) error {
 	f, err := s.newBillForm(c, b)
 	if err != nil {
@@ -1096,9 +1104,7 @@ func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b 
 		}
 		f.PieceError = pieceErr
 	}
-	if f.Ocr = s.ocrDir != ""; f.Ocr {
-		w.Header().Set("Content-Security-Policy", ocrCSP)
-	}
+	s.ticketReader(w, f)
 	return s.render(w, status, "depense.html", f)
 }
 
@@ -1298,6 +1304,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 				break
 			}
 		}
+		s.ticketReader(w, f)
 		return s.render(w, http.StatusUnprocessableEntity, "depense.html", f)
 	}
 

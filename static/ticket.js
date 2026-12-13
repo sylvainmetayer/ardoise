@@ -124,7 +124,9 @@ file.addEventListener('change', async () => {
   status.textContent = el.dataset.reading
   try {
     const { det, rec, chars } = await engine()
-    const r = ticketItems(ticketLines(await read(await createImageBitmap(photo), det, rec, chars)))
+    const img = await createImageBitmap(photo)
+    const r = ticketItems(ticketLines(await read(img, det, rec, chars)))
+    img.close()
     if (!r.items.length) status.textContent = el.dataset.none
     else {
       rows.forEach(([l, p], i) => { l.value = (r.items[i]?.[0] ?? '').slice(0, 60); p.value = r.items[i]?.[1] ?? '' })
@@ -143,6 +145,7 @@ file.addEventListener('change', async () => {
     status.textContent = el.dataset.failed
   }
   file.disabled = false
+  file.focus() // le champ désactivé a perdu le focus du clavier
   file.value = ''
 })
 })()

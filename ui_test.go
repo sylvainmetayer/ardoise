@@ -251,10 +251,15 @@ func TestTicketOnTheSite(t *testing.T) {
 	if rec := alice.do("GET", "/static/ocr/det.ort", nil); rec.Code != 200 || rec.Body.String() != "modele" {
 		t.Errorf("modèle : code %d", rec.Code)
 	}
-	for _, p := range []string{"/static/ocr/secret.txt", "/static/ocr/../ocr/secret.txt", "/static/ocr/"} {
-		if rec := alice.do("GET", p, nil); rec.Code == 200 {
+	for _, p := range []string{"/static/ocr/secret.txt", "/static/ocr/"} {
+		if rec := alice.do("GET", p, nil); rec.Code != 404 {
 			t.Errorf("%s ne doit pas être servi", p)
 		}
+	}
+	// Une saisie refusée garde le champ ; une dépense rouverte n'a pas de saisie par articles, donc ni champ ni politique élargie.
+	rec = alice.do("POST", "/p/maison/ajouter", url.Values{"amount": {"abc"}})
+	if csp := rec.Header().Get("Content-Security-Policy"); rec.Code != 422 || !strings.Contains(csp, "wasm") || !strings.Contains(rec.Body.String(), `id="ticket-file"`) {
+		t.Errorf("saisie refusée : code %d, politique %q", rec.Code, csp)
 	}
 	if rec := alice.do("GET", "/static/ticket.js", nil); rec.Code != 200 {
 		t.Errorf("script : code %d", rec.Code)

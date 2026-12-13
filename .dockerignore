@@ -8,3 +8,5 @@ export.txt
 ardoise
 site
 android
+# La liste des caractères du lecteur de ticket, seule chose de android/ que l'image prend.
+!android/app/src/main/assets/ocr/chars.txt

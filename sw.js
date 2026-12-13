@@ -65,6 +65,8 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // Moteur et modèles de lecture de ticket (16 Mo) : laissés au cache du navigateur, pas recopiés à chaque version.
+  if (url.pathname.startsWith("/static/ocr/")) return;
   if (url.pathname.startsWith("/static/")) {
     if (!url.pathname.endsWith("/")) event.respondWith(staticFirst(req));
     return;
