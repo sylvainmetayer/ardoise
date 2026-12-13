@@ -1,0 +1,3 @@
+Lecture de ticket : l'enseigne et la date du ticket sont proposées pour le libellé et la date de la dépense.
+La photo du ticket lu peut être jointe à la dépense (case à décocher pour ne pas la garder) ; elle part aussi hors ligne, dès que le réseau revient.
+Un ticket reçu en PDF se lit comme une photo : bouton « Choisir un ticket en PDF » dans la saisie par articles.

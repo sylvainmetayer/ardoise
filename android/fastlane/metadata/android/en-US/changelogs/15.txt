@@ -1,0 +1,3 @@
+Receipt reading: the shop name and the date of the receipt are suggested for the label and date of the expense.
+The photo of the receipt can be attached to the expense (untick the box not to keep it); it is also sent offline, as soon as the network is back.
+A receipt received as a PDF is read like a photo: "Choose a PDF receipt" button in the by-items entry.
