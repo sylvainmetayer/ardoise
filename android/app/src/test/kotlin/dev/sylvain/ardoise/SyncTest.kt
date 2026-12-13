@@ -107,7 +107,7 @@ class SyncTest {
         assertTrue(phone.ops.isEmpty())
         assertFalse("envoyée, la photo ne reste pas sur le téléphone", photo.exists())
 
-        // Création refusée : la photo n'a plus de dépense, elle est retirée sans appel ; pièce refusée : comptée, retirée.
+        // Création refusée : la photo n'a plus de dépense, elle est retirée sans appel ; pièce refusée : retirée sans être comptée, la dépense est enregistrée.
         val orphan = java.io.File.createTempFile("ticket", ".jpg")
         phone.ops += Op(3, -2, Op.PIECE, "", orphan.path)
         val refused = java.io.File.createTempFile("ticket", ".jpg")
@@ -117,7 +117,7 @@ class SyncTest {
         runCatching { synchronize("p", phone, server) }
         assertEquals(listOf("piece 100 0"), server.calls.filter { it.startsWith("piece") })
         assertTrue(phone.ops.isEmpty())
-        assertEquals(1, phone.refused)
+        assertEquals(0, phone.refused)
         assertFalse(orphan.exists() || refused.exists())
     }
 

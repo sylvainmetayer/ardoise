@@ -129,8 +129,14 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
             }
         } catch (e: ApiException) {
             if (e.status !in refusals || !e.fromApi) throw e
+            if (op.kind == Op.PIECE) {
+                // Photo refusée (serveur de démonstration, fichier trop gros) : la dépense, elle, est enregistrée.
+                // La compter ferait dire à l'écran que des saisies ont été annulées.
+                java.io.File(op.body).delete()
+                local.done(pid, op, null)
+                continue
+            }
             local.refused(pid, op)
-            if (op.kind == Op.PIECE) java.io.File(op.body).delete()
             refused = true
         }
     }
