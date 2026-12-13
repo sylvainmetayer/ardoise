@@ -536,6 +536,9 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 	}
 	prevFrom, prevTo := from.AddDate(-1, 0, 0), to.AddDate(-1, 0, 0)
+	if prevTo.Month() != to.Month() { // un 29 février : l'an passé s'arrête au 28, pas au 1er mars
+		prevTo = prevTo.AddDate(0, 0, -1)
+	}
 	bills, err := s.st.Bills(pid, BillFilter{Deleted: &zero})
 	if err != nil {
 		return err
@@ -562,7 +565,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	byCat, byPM, byMonth := map[string]float64{}, map[string]float64{}, map[string]float64{}
 	var months []string
 	var total, prevTotal float64
-	prevCat, years := map[string]float64{}, map[int]bool{}
+	prevCat, years := map[string]float64{}, map[int]bool{year: year != 0 && year < now.Year()} // l'année demandée reste dans la liste, même vide
 	var top []Bill
 	count := 0
 	for _, b := range bills { // triées par date croissante
@@ -650,9 +653,9 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			data.ByCat[i].Prev = prevCat[data.ByCat[i].Label]
 		}
 		if prevTotal >= cent {
-			if pct := int(math.Round((total - prevTotal) / prevTotal * 100)); pct >= 0 {
+			if pct := int(math.Round((total - prevTotal) / prevTotal * 100)); pct > 0 {
 				data.PrevNote = c.page.Tf("%d %% de plus", pct)
-			} else {
+			} else if pct < 0 {
 				data.PrevNote = c.page.Tf("%d %% de moins", -pct)
 			}
 		}
