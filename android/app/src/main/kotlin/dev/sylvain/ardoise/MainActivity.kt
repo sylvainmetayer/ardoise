@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.FilterChip
@@ -74,6 +75,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -335,9 +337,9 @@ internal fun ErrorLine(error: Int) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 private const val DEMO = "https://demo-ardoise.sylvain.dev"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redirectDone: () -> Unit, onDone: (String, String) -> Unit) {
     val context = LocalContext.current
@@ -601,13 +603,16 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
                 val locales = main.getSystemService(LocaleManager::class.java)
                 var tag by remember { mutableStateOf(locales.applicationLocales.toLanguageTags().take(2)) }
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(stringResource(R.string.language_setting))
-                    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val group = stringResource(R.string.language_setting)
+                    Text(group)
+                    // Un choix exclusif : TalkBack l'annonce comme des boutons radio, pas comme les cases à cocher des puces.
+                    FlowRow(Modifier.selectableGroup().semantics { contentDescription = group }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("" to R.string.language_system, "fr" to R.string.language_fr, "en" to R.string.language_en).forEach { (t, label) ->
                             FilterChip(
                                 selected = tag == t,
                                 onClick = { tag = t; locales.applicationLocales = LocaleList.forLanguageTags(t) },
                                 label = { Text(stringResource(label)) },
+                                modifier = Modifier.semantics { role = Role.RadioButton },
                             )
                         }
                     }
