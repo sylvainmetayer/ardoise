@@ -100,7 +100,9 @@ import kotlin.math.round
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -690,7 +692,7 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
 /** Un article en cours de saisie : son montant est encore du texte. */
 // La lecture d'un ticket tourne hors du formulaire, qui reprend son résultat par sa clé : elle survit à une rotation
 // de l'écran, et un autre formulaire ouvert entre-temps ne reçoit pas les articles.
-private val ticketWork = CoroutineScope(Dispatchers.Default)
+private val ticketWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 private var ticketJob by mutableStateOf<Pair<Long, Deferred<Ticket?>>?>(null)
 
 private data class Article(val label: String = "", val amount: String = "", val takers: List<Long> = emptyList())
@@ -742,6 +744,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     val ticketPhoto = remember { FileProvider.getUriForFile(ticketContext, PIECES, ticketFile) }
     fun readTicket(uri: Uri) {
         val app = ticketContext.applicationContext
+        ticketJob?.second?.cancel() // la lecture d'un formulaire quitté ne tourne pas à côté de celle-ci
         ticketJob = ticketKey to ticketWork.async {
             runCatching {
                 val photo = try {
@@ -756,11 +759,12 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 TicketReader(app).use { reader ->
                     // shortcut: un ticket couché n'est retenté que si rien n'est lu à l'endroit ; détecter le sens des lignes si un ticket couché sort des articles faux.
                     sequenceOf(0f, 90f, 270f).map { turn ->
+                        ensureActive()
                         val turned = if (turn == 0f) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(turn) }, true)
                         ticketItems(ticketLines(reader.read(turned)))
                     }.firstOrNull { it.items.isNotEmpty() }
                 }
-            }.getOrNull()
+            }.onFailure { android.util.Log.w("Ticket", it) }.getOrNull()
         }
     }
     LaunchedEffect(ticketMine) {
@@ -864,12 +868,12 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                     fun set(n: Article) { if (i < articles.size) articles = articles.toMutableList().also { it[i] = n } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = a.label, onValueChange = { set(a.copy(label = it)) }, singleLine = true, modifier = Modifier.weight(1f),
+                            value = a.label, onValueChange = { set(a.copy(label = it)) }, singleLine = true, modifier = Modifier.weight(1f), enabled = !reading,
                             label = { Text(stringResource(R.string.item_label, i + 1)) },
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         )
                         OutlinedTextField(
-                            value = a.amount, onValueChange = { set(a.copy(amount = it)) }, singleLine = true, modifier = Modifier.weight(0.6f),
+                            value = a.amount, onValueChange = { set(a.copy(amount = it)) }, singleLine = true, modifier = Modifier.weight(0.6f), enabled = !reading,
                             label = { Text(stringResource(R.string.item_price, i + 1)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
@@ -877,14 +881,14 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         people.forEach { m ->
                             FilterChip(
-                                selected = m.id in a.takers,
+                                selected = m.id in a.takers, enabled = !reading,
                                 onClick = { set(a.copy(takers = if (m.id in a.takers) a.takers - m.id else a.takers + m.id)) },
                                 label = { Text(m.name) },
                             )
                         }
                         if (articles.size > 1) {
                             val remove = stringResource(R.string.item_remove, i + 1)
-                            TextButton(onClick = { articles = articles.filterIndexed { j, _ -> j != i } }, modifier = Modifier.semantics { contentDescription = remove }) {
+                            TextButton(onClick = { articles = articles.filterIndexed { j, _ -> j != i } }, enabled = !reading, modifier = Modifier.semantics { contentDescription = remove }) {
                                 Text(stringResource(R.string.manage_link_remove), color = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -892,7 +896,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                     HorizontalDivider()
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { articles = articles + Article(takers = people.map { it.id }) }) { Text(stringResource(R.string.item_add)) }
+                    // Pendant la lecture, les articles ne se modifient pas : son résultat les remplace.
+                    OutlinedButton(onClick = { articles = articles + Article(takers = people.map { it.id }) }, enabled = !reading) { Text(stringResource(R.string.item_add)) }
                     val typed = articles.any { it.label.isNotBlank() || it.amount.isNotBlank() }
                     OutlinedButton(onClick = { if (typed) ticketAsk = 1 else ticketStart(1) }, enabled = !reading) {
                         Text(stringResource(if (reading) R.string.ticket_reading else R.string.ticket_photo))
