@@ -24,6 +24,13 @@ class TicketTest {
         // Un mot court (une quantité) lu de travers ne casse pas sa ligne : l'angle de la photo le remplace.
         val q = ticketLines(listOf(Word(50f, 100f, 0.9f, 0.43f, 20f, "1", 12f), Word(300f, 100f, 1f, 0f, 20f, "CAFE", 200f), Word(700f, 100f, 1f, 0f, 20f, "1,50", 90f), Word(300f, 140f, 1f, 0f, 20f, "THE", 150f), Word(700f, 140f, 1f, 0f, 20f, "2,00", 90f)))
         assertEquals(listOf("1  CAFE  1,50", "THE  2,00"), q)
+        // L'enseigne : ni le slogan chiffré, ni l'adresse, ni le téléphone ; la date : ni la fin de garantie ni une date trop vieille.
+        val jour = java.time.LocalDate.of(2026, 12, 13)
+        val haut = listOf("***", "CAFE DU PORT", "12 rue des Lilas", "33000 BORDEAUX", "Tel 05.56.00.00.00", "Garantie jusqu'au 12/12/2028", "Le 03/01/2024", "12.12.26  14:32", "CAFE  1,50", "BAR TABAC", "TOTAL  1,50")
+        assertEquals("CAFE DU PORT" to jour.minusDays(1), ticketHeader(haut, jour))
+        assertEquals("NEW YORK SANDWICH", ticketHeader(listOf("83  +n", "====  =  BIENVENUE A NEW YORK SANDWICH", "====="), jour).first)
+        assertEquals(null, ticketHeader(listOf("Vendeur:  TCA", "QtéCode Art Description  Montant", "1 HUILE  6,90"), jour).first)
+        assertEquals(null to java.time.LocalDate.of(2026, 2, 28), ticketHeader(listOf("12 rue X", "30/02/2026 2026-02-28", "PAIN  1,00"), jour))
         assertEquals("a b", ctcText(intArrayOf(0, 1, 1, 0, 3, 2, 2), listOf("", "a", "b", " ")))
     }
 }

@@ -761,7 +761,9 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                     sequenceOf(0f, 90f, 270f).map { turn ->
                         ensureActive()
                         val turned = if (turn == 0f) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(turn) }, true)
-                        ticketItems(ticketLines(reader.read(turned)))
+                        val lines = ticketLines(reader.read(turned))
+                        val (shop, date) = ticketHeader(lines, LocalDate.now())
+                        ticketItems(lines).let { Ticket(it.items, it.total, shop, date) }
                     }.firstOrNull { it.items.isNotEmpty() }
                 }
             }.onFailure { android.util.Log.w("Ticket", it) }.getOrNull()
@@ -775,6 +777,9 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         } else {
             articles = found.items.map { (label, price) -> Article(label.take(60), price, people.map { it.id }) }
             ticketTotal = found.total?.let { round(it.toDouble() * 100).toLong() } ?: 0
+            // L'enseigne et la date lues ne remplacent rien de saisi : libellé vide, date laissée à aujourd'hui sur une nouvelle dépense (#29).
+            if (what.isBlank()) found.shop?.let { what = it }
+            if (bill == null && day == LocalDate.now().toEpochDay()) found.date?.let { day = it.toEpochDay() }
             Toast.makeText(ticketContext, ticketResources.getString(R.string.ticket_done, found.items.size), Toast.LENGTH_LONG).show()
         }
     }

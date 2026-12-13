@@ -1,5 +1,6 @@
 package dev.sylvain.ardoise
 
+import java.time.LocalDate
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
@@ -63,7 +64,32 @@ fun ticketLines(words: List<Word>): List<String> {
 }
 
 /** Ce qu'on tire d'un ticket : ses articles (libellé, prix écrit avec un point) et le total qu'il annonce, s'il a été lu. */
-class Ticket(val items: List<Pair<String, String>>, val total: String?)
+class Ticket(val items: List<Pair<String, String>>, val total: String?, val shop: String? = null, val date: LocalDate? = null)
+
+// Jour, mois, année (deux ou quatre chiffres) comme les écrit un ticket français, ou une date ISO.
+private val DATE = Regex("""(?<!\d)(?:(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2}))(?!\d)""")
+// Le haut d'un ticket porte aussi une adresse, un téléphone, un site, des « clé : valeur » et l'en-tête des colonnes.
+private val NOT_SHOP = Regex(""":|\d{5}|\d\d[ .]\d\d[ .]\d\d|www\.|@|\b(t[ée]l|siret|siren|tva|rue|avenue|av\.|bd|boulevard|place|route|chemin|all[ée]e|ticket|caisse|merci|description|d[ée]signation|montant|prix|qt[ée]\w*)\b""", RegexOption.IGNORE_CASE)
+// « ==== BIENVENUE A … » : ni le décor ni la formule d'accueil ne font partie du nom.
+private val WELCOME = Regex("""^\W*(bienvenue\s+((chez|aux?|[aà]|dans)\s+)?)?|\W+$""", RegexOption.IGNORE_CASE)
+
+/**
+ * L'enseigne et la date d'un ticket, tirées des lignes déjà lues (#29). L'enseigne est la première ligne faite
+ * surtout de lettres, au-dessus des articles, qui ne ressemble ni à une adresse ni à un téléphone. La date est la
+ * première qui ne soit ni dans le futur (fin de garantie, validité d'un bon) ni vieille de plus d'un an.
+ */
+fun ticketHeader(lines: List<String>, today: LocalDate): Pair<String?, LocalDate?> {
+    val top = lines.takeWhile { PRICE.find(it.trim()) == null && !TOTAL.containsMatchIn(it) }
+    val shop = top.take(6).filterNot { NOT_SHOP.containsMatchIn(it) }.map { WELCOME.replace(it, "") }.firstOrNull { l -> l.count { it.isLetter() } >= 3 && l.count { it.isLetter() } * 10 >= l.count { !it.isWhitespace() } * 7 }
+    val date = lines.asSequence().flatMap { DATE.findAll(it) }.mapNotNull { m ->
+        val g = m.groupValues
+        runCatching {
+            if (g[4].isNotEmpty()) LocalDate.of(g[4].toInt(), g[5].toInt(), g[6].toInt())
+            else LocalDate.of(g[3].toInt().let { if (it < 100) it + 2000 else it }, g[2].toInt(), g[1].toInt())
+        }.getOrNull()
+    }.firstOrNull { !it.isAfter(today) && it.isAfter(today.minusYears(1)) }
+    return shop?.take(60) to date
+}
 
 /** Les articles d'un ticket : les lignes qui finissent par un prix, jusqu'au total. */
 fun ticketItems(lines: List<String>): Ticket {
