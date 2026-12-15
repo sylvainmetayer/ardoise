@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -55,6 +58,9 @@ import java.util.Locale
 /** Un nombre sans zéros inutiles, dans la langue du téléphone : 2, 1,5. */
 private fun plain(v: Double): String = String.format(Locale.getDefault(), "%.2f", v).trimEnd('0').trimEnd(',', '.')
 
+/** Le mois en toutes lettres, dans la langue du téléphone : décembre 2026. */
+private fun monthName(m: java.time.YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", Locale.getDefault()))
+
 @Composable
 private fun Heading(text: Int) =
     Text(stringResource(text), Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -72,6 +78,8 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
         else -> 0L
     }
     val s = remember(d.bills, from, d.reimbursementCategory) { stats(d.bills, from, Long.MAX_VALUE, d.reimbursementCategory) }
+    val evol = remember(d.bills, d.reimbursementCategory, today) { evolution(d.bills, today, zone, d.reimbursementCategory) }
+    val top = evol.maxOf { it.second }
     val categories = d.categories.associate { it.id to it.name }
     val names = d.members.associate { it.id to it.name }
     val cur = d.project.currency
@@ -110,6 +118,20 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 Text(names[id] ?: "?", Modifier.weight(1f))
                 Text(money(paid, cur))
+            }
+        }
+        // Les 12 derniers mois civils, quelle que soit la période choisie ; rien tant qu'il n'y a aucune dépense.
+        if (evol.any { it.second != 0.0 }) {
+            item { Heading(R.string.stats_evolution) }
+            items(evol, key = { "m" + it.first }) { (month, total) ->
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Row {
+                        Text(monthName(month), Modifier.weight(1f))
+                        Text(money(total, cur))
+                    }
+                    // La barre est décorative : le montant est déjà lu dans le texte.
+                    Box(Modifier.fillMaxWidth(if (top > 0 && total > 0) (total / top).toFloat().coerceIn(0.02f, 1f) else 0f).padding(top = 4.dp).height(4.dp).background(MaterialTheme.colorScheme.primary))
+                }
             }
         }
     }

@@ -23,6 +23,36 @@ class CalculTest {
         assertEquals(mapOf(1L to 17.0, 2L to 4.0), s.byPayer)
     }
 
+    @Test fun evolutionSur12Mois() {
+        val zone = java.time.ZoneId.of("Europe/Paris")
+        fun t(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).atStartOfDay(zone).toEpochSecond()
+        fun b(id: Long, amount: Double, t: Long, cat: Long = 5, deleted: Boolean = false) = Bill(id, "x", "", amount, t, 1, listOf(1), cat, 0, deleted)
+        val bills = listOf(
+            b(1, 10.0, t(2026, 12, 1)), b(2, 5.0, t(2026, 12, 15)), // décembre
+            b(3, 7.0, t(2026, 1, 31)), // janvier, juste dans la fenêtre : la frontière tombe à minuit locale
+            b(4, 99.0, t(2025, 12, 31)), // trop ancienne
+            b(5, 99.0, t(2027, 1, 1)), // future
+            b(6, 99.0, t(2026, 12, 2), cat = -11), // remboursement
+            b(7, 99.0, t(2026, 12, 2), deleted = true),
+            b(8, 3.0, t(2026, 2, 1)),
+        )
+        val e = evolution(bills, java.time.LocalDate.of(2026, 12, 20), zone, -11)
+        assertEquals(12, e.size)
+        assertEquals(java.time.YearMonth.of(2026, 1), e.first().first)
+        assertEquals(java.time.YearMonth.of(2026, 12), e.last().first)
+        assertEquals(15.0, e.last().second, 1e-9)
+        assertEquals(7.0, e.first().second, 1e-9)
+        assertEquals(3.0, e[1].second, 1e-9)
+        assertEquals(0.0, e[5].second, 1e-9) // un mois vide reste dans la liste
+        assertEquals(25.0, e.sumOf { it.second }, 1e-9)
+        // Changement d'année : en février 2027, la fenêtre va de mars 2026 à février 2027.
+        val f = evolution(bills, java.time.LocalDate.of(2027, 2, 3), zone, -11)
+        assertEquals(java.time.YearMonth.of(2026, 3), f.first().first)
+        assertEquals(java.time.YearMonth.of(2027, 1), f[10].first)
+        assertEquals(99.0, f[10].second, 1e-9)
+        assertEquals(15.0, f[9].second, 1e-9)
+    }
+
     @Test fun modificationEnMasse() {
         fun b(id: Long, payer: Long, cat: Long, mode: Long) = Bill(id, "x", "", 1.0, 0, payer, listOf(1, 2), cat, mode)
         val bills = listOf(b(1, 1, 5, 0), b(2, 1, 7, 3), b(3, 2, -11, 0))

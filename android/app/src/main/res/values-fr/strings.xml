@@ -110,6 +110,7 @@
     <string name="stats_help">Hors remboursements.</string>
     <string name="stats_by_category">Par catégorie</string>
     <string name="stats_by_payer">Payé par</string>
+    <string name="stats_evolution">12 derniers mois</string>
     <string name="stats_none">Aucune dépense sur cette période.</string>
     <string name="stats_no_category">Sans catégorie</string>
     <string name="stats_of_cap">%1$s sur %2$s</string>

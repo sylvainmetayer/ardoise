@@ -125,6 +125,18 @@ fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long):
     )
 }
 
+/** Le total de chaque mois civil, du plus ancien au mois de today (12 mois), hors remboursements, comme evolution() du serveur. */
+fun evolution(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): List<Pair<java.time.YearMonth, Double>> {
+    val last = java.time.YearMonth.from(today)
+    val totals = DoubleArray(12)
+    for (b in bills) {
+        if (b.deleted || (reimbursementCategory != 0L && b.categoryId == reimbursementCategory)) continue
+        val i = 11 - java.time.temporal.ChronoUnit.MONTHS.between(java.time.YearMonth.from(java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone)), last).toInt()
+        if (i in 0..11) totals[i] += b.amount // les mois futurs (i > 11) restent dehors
+    }
+    return totals.mapIndexed { i, t -> last.minusMonths(11L - i) to t }
+}
+
 /** Un calcul simple, comme « 12,50+8 » ou « 45/3 » : + - × ÷ sans parenthèses, virgule ou point. Nul s'il ne se lit pas. */
 fun compute(text: String): Double? {
     val s = text.filterNot { it.isWhitespace() }.replace(',', '.').replace('×', '*').replace('÷', '/').replace('−', '-')

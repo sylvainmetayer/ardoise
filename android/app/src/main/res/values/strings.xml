@@ -113,6 +113,7 @@
     <string name="stats_help">Reimbursements left out.</string>
     <string name="stats_by_category">By category</string>
     <string name="stats_by_payer">Paid by</string>
+    <string name="stats_evolution">Last 12 months</string>
     <string name="stats_none">No expense over this period.</string>
     <string name="stats_no_category">No category</string>
     <string name="stats_of_cap">%1$s of %2$s</string>
