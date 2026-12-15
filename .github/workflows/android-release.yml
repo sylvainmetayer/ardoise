@@ -118,7 +118,7 @@ jobs:
           SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           TAG: ${{ github.ref_name }}
         run: |
-          [ -n "$SUPPLY_JSON_KEY_DATA" ] || { echo "::warning::PLAY_SERVICE_ACCOUNT_JSON absent : rien n'est envoyé à Google Play"; exit 0; }
+          [ -n "$SUPPLY_JSON_KEY_DATA" ] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON absent : rien n'est envoyé à Google Play"; exit 1; }
           # shortcut: notes en français seulement, à retirer quand la fiche anglaise existera sur Google Play.
           rm -r fastlane/metadata/android/en-US
           # Seules les notes de version partent du dépôt ; textes et images de la fiche se changent dans la console.
