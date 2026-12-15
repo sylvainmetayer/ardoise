@@ -1,0 +1,1 @@
+Correction : sur un serveur qui n'accepte pas les pièces jointes, comme la démo, l'appli n'annonce plus à tort des saisies refusées quand la photo d'un ticket est jointe.

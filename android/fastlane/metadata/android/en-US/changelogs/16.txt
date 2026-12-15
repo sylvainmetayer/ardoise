@@ -1,0 +1,1 @@
+Fix: on a server that does not accept attachments, such as the demo, the app no longer wrongly reports refused entries when the photo of a receipt is attached.

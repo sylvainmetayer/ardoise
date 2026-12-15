@@ -180,7 +180,7 @@ test('pages vie privée : une par langue, canonical, hreflang croisés, liées d
     assert.doesNotMatch(html, /noindex|application\/ld\+json|\sstyle="/);
     assert.match(html, /Cloudflare Pages/);
     assert.match(html, /Cloudflare Web Analytics/);
-    assert.doesNotMatch(html, /mailto:/, 'aucune adresse de contact inventée');
+    assert.deepEqual([...html.matchAll(/mailto:([^"]+)/g)].map((m) => m[1]), ['ardoise@sylvain.dev'], 'la même adresse que la fiche Google Play');
     assert.match(html, /github\.com\/sylvainmetayer\/ardoise\/issues/);
     assert.match(html, /https:\/\/www\.sylvain\.dev\//);
   }
