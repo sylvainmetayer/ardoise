@@ -127,6 +127,9 @@ func TestMCPTools(t *testing.T) {
 	if got, text, _ = mcpTool(t, srv, pw, "list_expenses", map[string]any{"project_id": "maison", "search": "pain"}); len(got["expenses"].([]any)) != 1 || got["more"] != false {
 		t.Errorf("liste : %s", text)
 	}
+	if code, out := mcpDo(t, srv, pw, "tools/call", map[string]any{"name": "delete_project"}, true); code != 200 || !strings.Contains(out["error"].(map[string]any)["message"].(string), "Unknown tool") {
+		t.Errorf("outil inconnu : %d %v", code, out)
+	}
 	if _, text, _ = mcpTool(t, srv, pw, "list_projects", nil); !strings.Contains(text, "Maison") {
 		t.Errorf("projets : %s", text)
 	}
@@ -162,7 +165,7 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s par un autre compte : %s", name, text)
 		}
 	}
-	for k, v := range map[string]any{"amount": -1, "payer_id": 999, "ower_ids": []int64{}, "date": "hier", "what": "", "inconnu": 1} {
+	for k, v := range map[string]any{"amount": -1, "payer_id": 999, "ower_ids": []int64{}, "date": "1999-12-31", "what": "", "inconnu": 1} {
 		bad := map[string]any{}
 		for a, b := range add {
 			bad[a] = b

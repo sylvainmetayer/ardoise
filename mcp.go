@@ -47,7 +47,7 @@ var mcpTools = json.RawMessage(`[
  "inputSchema":{"type":"object","additionalProperties":false,"required":["project_id","what","amount","payer_id","ower_ids"],"properties":{
   "project_id":{"type":"string"},
   "what":{"type":"string","minLength":1,"maxLength":300},
-  "amount":{"type":"number","exclusiveMinimum":0,"description":"In the currency of the project."},
+  "amount":{"type":"number","exclusiveMinimum":0,"description":"In the currency of the project, euros when it has none."},
   "payer_id":{"type":"integer","description":"Who paid, an id from get_project."},
   "ower_ids":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"Who the expense is for, the payer included if concerned. Shared according to each person's weight."},
   "date":{"type":"string","format":"date","description":"YYYY-MM-DD, today by default."},
@@ -85,6 +85,8 @@ type mcpArgs struct {
 
 // mcpRefusal : une demande que l'assistant peut corriger ; elle part dans le résultat de l'outil.
 type mcpRefusal string
+
+var errUnknownTool = errors.New("unknown tool")
 
 func (e mcpRefusal) Error() string { return string(e) }
 
@@ -167,7 +169,7 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request, c apiCtx) error {
 	case q.Method == "tools/call":
 		out, err := s.mcpCall(c, q.Params.Name, q.Params.Arguments)
 		var no mcpRefusal
-		if errors.Is(err, errNotFound) {
+		if errors.Is(err, errUnknownTool) {
 			mcpError(w, http.StatusOK, q.ID, -32602, "Unknown tool: "+q.Params.Name, nil)
 			return nil
 		} else if errors.As(err, &no) {
@@ -191,7 +193,7 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request, c apiCtx) error {
 	return nil
 }
 
-// mcpCall exécute un outil ; errNotFound : il n'existe pas.
+// mcpCall exécute un outil.
 func (s *server) mcpCall(c apiCtx, name string, raw json.RawMessage) (any, error) {
 	need := levelViewer
 	switch name {
@@ -199,7 +201,7 @@ func (s *server) mcpCall(c apiCtx, name string, raw json.RawMessage) (any, error
 	case "add_expense":
 		need = levelParticipant
 	default:
-		return nil, errNotFound
+		return nil, errUnknownTool
 	}
 	var a mcpArgs
 	if len(raw) > 0 {
@@ -313,6 +315,9 @@ func (s *server) mcpAdd(c apiCtx, p Project, a mcpArgs) (any, error) {
 			return nil, mcpRefusal("date must be YYYY-MM-DD")
 		}
 		ts = day.Add(12 * time.Hour).Unix() // midi, comme le formulaire du site
+		if ts < minTimestamp || ts > s.now()+10*365*24*3600 { // les bornes d'apiApplyBill, dont le message nomme timestamp
+			return nil, mcpRefusal("date must be between 2000 and ten years from now")
+		}
 	}
 	b := Bill{ProjectID: p.ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1}
 	owers, msg, err := s.apiApplyBill(&b, apiBillInput{What: a.What, Comment: a.Comment, Amount: a.Amount, Timestamp: &ts,
