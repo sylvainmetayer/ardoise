@@ -5,13 +5,10 @@
 <p><strong>{{.Tf "Total estimé par mois : %s" (money .Monthly)}}</strong></p>
 <p class="small muted">{{.T "Estimation : chaque dépense est ramenée à un mois moyen, les remboursements ne comptent pas."}}</p>{{end}}
 <ul class="rows">
-  {{range .Rows}}<li class="stack">
-    <div class="row">
-      <a class="row-what" href="{{$.Base}}/d/{{.ID}}">{{.What}}</a><span class="row-amount">{{money .Amount}}</span>
-      <span class="row-meta">{{.Payer}} · {{.Freq}}</span><span></span>
-    </div>
-    <p class="small muted">{{if .Next}}{{$.T "Prochaine date"}} : {{.Next}}{{end}}{{if .Until}}{{if .Next}} · {{end}}{{$.T "Fin"}} : {{.Until}}{{end}}</p>
-  </li>{{end}}
+  {{range .Rows}}<li><div class="row">
+    <a class="row-what" href="{{$.Base}}/d/{{.ID}}">{{.What}}</a><span class="row-amount">{{money .Amount}}</span>
+    <span class="row-meta">{{.Payer}} · {{.Freq}}{{if .Next}}<br>{{$.T "Prochaine date"}} : {{.Next}}{{end}}{{if .Until}}<br>{{$.T "Fin"}} : {{.Until}}{{end}}</span><span></span>
+  </div></li>{{end}}
 </ul>
 {{else}}
 <div class="empty">
