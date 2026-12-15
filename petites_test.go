@@ -655,7 +655,14 @@ func TestRepeatsPage(t *testing.T) {
 	mk("Loyer", nil, 0)
 	mk("Finie", &past, 0)
 	mk("Corbeille", nil, 1)
+	refund := Bill{ProjectID: "maison", What: "Virement", Amount: 50, Timestamp: ts, PayerID: ms[1].ID, CategoryID: categoryReimburse,
+		PaymentMode: "n", Repeat: "m", RepeatFreq: 3, LastChanged: 1}
+	if err := srv.st.SaveBill(&refund, []int64{ms[0].ID}); err != nil {
+		t.Fatal(err)
+	}
 	p := alice.page("/p/maison/repetees")
+	// Un remboursement répété se voit, pour pouvoir l'arrêter, mais ne compte pas dans le total.
+	wants(t, p, "Virement", "Tous les 3 mois", "Total estimé par mois : "+money(600))
 	if !strings.Contains(p, "Loyer") || !strings.Contains(p, "Zoé") || !strings.Contains(p, "600,00") || strings.Contains(p, "Finie") || strings.Contains(p, "Corbeille</a>") {
 		t.Errorf("liste inattendue : %s", p)
 	}

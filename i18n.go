@@ -44,7 +44,7 @@ var en = map[string]string{
 	"Adresse du serveur": "Server address", "Sans nom": "Unnamed", "créé le": "created on", "Retirer": "Revoke",
 	"Nom de l’appareil": "Device name", "Créer un mot de passe": "Create a password",
 	"Aller au contenu": "Skip to content", "Ardoise : partager les dépenses d’un foyer, d’un voyage ou d’un événement et voir qui doit quoi à qui.": "Ardoise: share the expenses of a household, a trip or an event and see who owes what to whom.",
-	"Dépenses répétées": "Repeated expenses", "Prochaine date": "Next date", "Fin": "Ends", "Fréquence": "Frequency",
+	"Dépenses répétées": "Repeated expenses", "Prochaine date": "Next date", "Fin": "Ends",
 	"Total estimé par mois : %s": "Estimated total per month: %s",
 	"Estimation : chaque dépense est ramenée à un mois moyen, les remboursements ne comptent pas.": "Estimate: each expense is converted to an average month, reimbursements are not counted.",
 	"Aucune dépense répétée": "No repeated expenses",

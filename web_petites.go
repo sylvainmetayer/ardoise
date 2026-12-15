@@ -500,7 +500,7 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 		names[m.ID] = m.Name
 	}
 	for _, b := range bills {
-		if b.Repeat == "n" || b.Repeat == "" || b.CategoryID == categoryReimburse {
+		if b.Repeat == "n" || b.Repeat == "" {
 			continue
 		}
 		next, ok := nextRepeat(b)
@@ -519,7 +519,9 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 		}
 		if !data.Stopped { // arrêtée, une répétition n'a plus de prochaine date ni de coût à venir
 			rw.Next = next.Format("02/01/2006")
-			data.Monthly += monthlyCost(b)
+			if b.CategoryID != categoryReimburse { // il se répète aussi, donc il est listé, mais ce n'est pas une dépense
+				data.Monthly += monthlyCost(b)
+			}
 		}
 		data.Rows = append(data.Rows, rw)
 	}
