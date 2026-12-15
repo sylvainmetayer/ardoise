@@ -314,7 +314,7 @@ func (s *server) mcpAdd(c apiCtx, p Project, a mcpArgs) (any, error) {
 		if err != nil {
 			return nil, mcpRefusal("date must be YYYY-MM-DD")
 		}
-		ts = day.Add(12 * time.Hour).Unix() // midi, comme le formulaire du site
+		ts = day.Add(12 * time.Hour).Unix()                   // midi, comme le formulaire du site
 		if ts < minTimestamp || ts > s.now()+10*365*24*3600 { // les bornes d'apiApplyBill, dont le message nomme timestamp
 			return nil, mcpRefusal("date must be between 2000 and ten years from now")
 		}
