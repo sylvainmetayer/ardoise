@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -455,4 +456,73 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 		s.push(c.page.P, page{Lang: s.ntfyLang}.Tf("%s a modifié %d dépenses dans %s", c.actor, len(changed), c.page.P.Name))
 	}
 	return done(w, r, c.page.Base, "bulk")
+}
+
+// --- Dépenses répétées
+
+// repeatLabel dit la fréquence ; le pas ne compte que pour « d », « w », « m » et « y ».
+func (p page) repeatLabel(b Bill) string {
+	if b.RepeatFreq > 1 {
+		if f, ok := map[string]string{"d": "Tous les %d jours", "w": "Toutes les %d semaines", "m": "Tous les %d mois", "y": "Tous les %d ans"}[b.Repeat]; ok {
+			return p.Tf(f, b.RepeatFreq)
+		}
+	}
+	for _, o := range repeats {
+		if o.Value == b.Repeat {
+			return p.T(o.Label)
+		}
+	}
+	return b.Repeat
+}
+
+func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) error {
+	zero := int64(0)
+	bills, err := s.st.Bills(c.page.P.ID, BillFilter{Deleted: &zero})
+	if err != nil {
+		return err
+	}
+	type row struct {
+		ID                int64
+		What, Payer, Freq string
+		Next, Until       string
+		Amount            float64
+		next              time.Time
+	}
+	data := struct {
+		page
+		Rows    []row
+		Monthly float64
+		Stopped bool
+	}{page: c.page, Stopped: c.page.P.ArchivedTs != nil || s.demo}
+	data.Title, data.Tab, data.Sub = c.page.T("Dépenses répétées"), "reglages", true
+	names := map[int64]string{}
+	for _, m := range c.members {
+		names[m.ID] = m.Name
+	}
+	for _, b := range bills {
+		if b.Repeat == "n" || b.Repeat == "" || b.CategoryID == categoryReimburse {
+			continue
+		}
+		next, ok := nextRepeat(b)
+		until := ""
+		if b.RepeatUntil != nil {
+			until = *b.RepeatUntil
+		}
+		if !ok || (until != "" && next.Format("2006-01-02") > until) { // terminée
+			continue
+		}
+		rw := row{ID: b.ID, What: b.What, Payer: names[b.PayerID], Freq: c.page.repeatLabel(b), Amount: b.Amount, next: next}
+		if until != "" {
+			if t, err := time.Parse("2006-01-02", until); err == nil {
+				rw.Until = t.Format("02/01/2006")
+			}
+		}
+		if !data.Stopped { // arrêtée, une répétition n'a plus de prochaine date ni de coût à venir
+			rw.Next = next.Format("02/01/2006")
+			data.Monthly += monthlyCost(b)
+		}
+		data.Rows = append(data.Rows, rw)
+	}
+	sort.SliceStable(data.Rows, func(i, j int) bool { return data.Rows[i].next.Before(data.Rows[j].next) })
+	return s.render(w, http.StatusOK, "repetees.html", data)
 }

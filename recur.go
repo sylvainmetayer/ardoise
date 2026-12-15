@@ -39,6 +39,28 @@ func nextRepeat(b Bill) (time.Time, bool) {
 	return t, false
 }
 
+// monthlyCost ramène une dépense répétée à un montant moyen par mois, en respectant le pas.
+// « b » et « s » ignorent le pas, comme nextRepeat.
+func monthlyCost(b Bill) float64 {
+	const month = 365.25 / 12 // jours
+	freq := float64(max(b.RepeatFreq, 1))
+	switch b.Repeat {
+	case "d":
+		return b.Amount * month / freq
+	case "w":
+		return b.Amount * month / (7 * freq)
+	case "b":
+		return b.Amount * month / 14
+	case "s":
+		return b.Amount * 2
+	case "m":
+		return b.Amount / freq
+	case "y":
+		return b.Amount / (12 * freq)
+	}
+	return 0
+}
+
 // runRepeats crée les occurrences échues, en rattrapant les jours manqués. Comme dans Cospend,
 // la nouvelle dépense porte la répétition et l'ancienne la perd.
 func (s *server) runRepeats() error {

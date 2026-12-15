@@ -622,3 +622,45 @@ func TestItemsSplit(t *testing.T) {
 		}
 	}
 }
+
+func TestMonthlyCost(t *testing.T) {
+	for _, c := range []struct {
+		repeat string
+		freq   int64
+		want   float64
+	}{
+		{"m", 1, 100}, {"m", 3, 100.0 / 3}, {"y", 1, 100.0 / 12}, {"y", 2, 100.0 / 24}, {"w", 1, 100 * 365.25 / 12 / 7},
+		{"w", 2, 100 * 365.25 / 12 / 14}, {"d", 1, 100 * 365.25 / 12}, {"b", 5, 100 * 365.25 / 12 / 14}, {"s", 5, 200}, {"n", 1, 0}, {"m", 0, 100},
+	} {
+		if got := monthlyCost(Bill{Amount: 100, Repeat: c.repeat, RepeatFreq: c.freq}); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%s pas %d : %v, attendu %v", c.repeat, c.freq, got, c.want)
+		}
+	}
+}
+
+func TestRepeatsPage(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	if p := alice.page("/p/maison/repetees"); !strings.Contains(p, "Aucune dépense répétée") {
+		t.Fatalf("état vide absent : %s", p)
+	}
+	ts := time.Now().AddDate(0, 0, -10).Unix()
+	mk := func(what string, until *string, deleted int64) {
+		b := Bill{ProjectID: "maison", What: what, Amount: 600, Timestamp: ts, PayerID: ms[1].ID, CategoryID: 0, PaymentMode: "n",
+			Repeat: "m", RepeatFreq: 1, RepeatUntil: until, Deleted: deleted, LastChanged: 1}
+		if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := "2000-01-01"
+	mk("Loyer", nil, 0)
+	mk("Finie", &past, 0)
+	mk("Corbeille", nil, 1)
+	p := alice.page("/p/maison/repetees")
+	if !strings.Contains(p, "Loyer") || !strings.Contains(p, "Zoé") || !strings.Contains(p, "600,00") || strings.Contains(p, "Finie") || strings.Contains(p, "Corbeille</a>") {
+		t.Errorf("liste inattendue : %s", p)
+	}
+	srv.demo = true
+	if p := alice.page("/p/maison/repetees"); !strings.Contains(p, "arrêtées") || strings.Contains(p, "Prochaine date") {
+		t.Errorf("démo : %s", p)
+	}
+}

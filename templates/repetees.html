@@ -1,0 +1,22 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Dépenses répétées"}}</h1><a class="btn btn-quiet" href="{{.Base}}/reglages">{{.T "Retour"}}</a></div>
+{{if .Rows}}
+{{if .Stopped}}<p class="small muted">{{.T "Les répétitions sont arrêtées sur ce projet (archivé) ou ce serveur (démonstration) : aucune date n’est prévue."}}</p>{{else}}
+<p><strong>{{.Tf "Total estimé par mois : %s" (money .Monthly)}}</strong></p>
+<p class="small muted">{{.T "Estimation : chaque dépense est ramenée à un mois moyen, les remboursements ne comptent pas."}}</p>{{end}}
+<ul class="rows">
+  {{range .Rows}}<li class="stack">
+    <div class="row">
+      <a class="row-what" href="{{$.Base}}/d/{{.ID}}">{{.What}}</a><span class="row-amount">{{money .Amount}}</span>
+      <span class="row-meta">{{.Payer}} · {{.Freq}}</span><span></span>
+    </div>
+    <p class="small muted">{{if .Next}}{{$.T "Prochaine date"}} : {{.Next}}{{end}}{{if .Until}}{{if .Next}} · {{end}}{{$.T "Fin"}} : {{.Until}}{{end}}</p>
+  </li>{{end}}
+</ul>
+{{else}}
+<div class="empty">
+  <h2>{{.T "Aucune dépense répétée"}}</h2>
+  <p>{{.T "Une dépense répétée (loyer, abonnement) se crée en choisissant « Répéter » dans le formulaire de la dépense."}}</p>
+</div>
+{{end}}
+{{template "foot" .}}

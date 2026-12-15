@@ -409,6 +409,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, "/journal", levelViewer, s.webJournal)
 	both(get, "/export.csv", levelViewer, s.webExport)
 	both(get, "/corbeille", levelViewer, s.webTrash)
+	both(get, "/repetees", levelViewer, s.webRepeats)
 	both(post, "/corbeille/{bid}/restaurer", levelParticipant, s.webRestoreBill)
 	both(post, "/corbeille/{bid}/supprimer", levelParticipant, s.webPurgeBill)
 	get("/p/{pid}/export.json", levelAdmin, s.webExportJSON)
