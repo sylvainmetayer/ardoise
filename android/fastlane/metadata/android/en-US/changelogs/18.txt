@@ -1,0 +1,2 @@
+New: the statistics show the expenses of the last 12 months, even offline.
+Fix: a date picked in the calendar is no longer replaced by the one read on the receipt.

@@ -1,0 +1,2 @@
+Nouveau : les statistiques montrent les dépenses des 12 derniers mois, même hors ligne.
+Correction : une date choisie dans le calendrier n'est plus remplacée par celle du ticket lu.
