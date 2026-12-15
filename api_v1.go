@@ -125,6 +125,8 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+apiV1+"/auth/oidc", s.apiAuthOIDC)
 	mux.HandleFunc("POST "+apiV1+"/auth/code", s.apiAuthCode)
 	mux.HandleFunc("DELETE "+apiV1+"/token", s.api(s.apiRevoke))
+	// Le jeton est dans un en-tête, mais la norme MCP demande aussi de refuser une page d'un autre site.
+	mux.Handle(apiV1+"/mcp", http.NewCrossOriginProtection().Handler(s.api(s.mcp)))
 	// Une adresse inconnue de l'API répond en JSON, pas par la page 404 du web.
 	mux.HandleFunc(apiV1+"/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "unknown route") })
 }
@@ -151,31 +153,40 @@ func apiProject(p Project, level int) map[string]any {
 }
 
 func (s *server) apiProjects(w http.ResponseWriter, _ *http.Request, c apiCtx) error {
+	out, err := s.apiProjectList(c)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// apiProjectList : les projets que le jeton peut lire.
+func (s *server) apiProjectList(c apiCtx) ([]map[string]any, error) {
 	ids := []string{}
 	if c.share != nil {
 		ids = append(ids, c.share.ProjectID)
 	} else {
 		var err error
 		if ids, err = s.st.ProjectIDsOf(c.uid); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	out := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
 		level, err := s.apiLevel(c, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		p, err := s.st.Project(id)
 		if errors.Is(err, errNotFound) || level < levelViewer {
 			continue
 		} else if err != nil {
-			return err
+			return nil, err
 		}
 		out = append(out, apiProject(p, level))
 	}
-	writeJSON(w, http.StatusOK, out)
-	return nil
+	return out, nil
 }
 
 func apiLabels(ls []Label) []map[string]any {

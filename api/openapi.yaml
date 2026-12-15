@@ -497,6 +497,12 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+  /mcp:
+    post:
+      summary: Model Context Protocol endpoint (JSON-RPC 2.0), see the README
+      responses:
+        "200": { description: A JSON-RPC response }
+        "202": { description: Notification accepted }
   /auth:
     get:
       summary: How a client can log in on this server

@@ -223,6 +223,24 @@ Un projet personnel jeune, utilisé par le foyer de son auteur.
   qu'à l'affichage. Les soldes utilisent le poids actuel du membre : changer un poids
   recalcule le passé.
 
+## Serveur MCP, pour un assistant
+
+Ardoise répond au [Model Context Protocol](https://modelcontextprotocol.io) sur
+`/api/v1/mcp` (Streamable HTTP, sans session) : un assistant peut lire les projets, les
+soldes et les dépenses, et ajouter une dépense. Il ne peut rien modifier ni supprimer. Avec
+Claude Code :
+
+```sh
+claude mcp add --transport http ardoise https://ardoise.example/api/v1/mcp \
+  --header "Authorization: Bearer <jeton>"
+```
+
+Le jeton est un mot de passe d'appli créé dans « Mon compte » : il ouvre tous les projets du
+compte. Pour n'ouvrir qu'un projet, en lecture seule si on veut, prendre le jeton d'un lien
+d'invité (la fin de son adresse). Ce que l'assistant lit (noms, libellés, commentaires,
+montants) part chez l'entreprise qui le fait tourner. Pas de connexion OAuth : un client qui
+ne sait pas envoyer d'en-tête, comme un connecteur web de claude.ai, ne peut pas se connecter.
+
 ## API
 
 À côté de l'API de Cospend, Ardoise a la sienne sous `/api/v1`, décrite dans

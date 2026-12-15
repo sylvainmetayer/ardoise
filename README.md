@@ -224,6 +224,24 @@ A young personal project, used by its author's household.
   when displaying. Balances use the member's current weight, so changing a weight
   recomputes the past.
 
+## MCP server, for an assistant
+
+Ardoise answers the [Model Context Protocol](https://modelcontextprotocol.io) at
+`/api/v1/mcp` (Streamable HTTP, no session), so that an assistant can read the projects,
+balances and expenses, and add an expense. It cannot change or delete anything. With Claude
+Code:
+
+```sh
+claude mcp add --transport http ardoise https://ardoise.example/api/v1/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+The token is an app password from the "My account" page: it opens every project of the
+account. To open a single project, read-only if you wish, use the token of a guest link
+instead (the end of its address). What the assistant reads (names, labels, comments,
+amounts) goes to the company that runs it. There is no OAuth sign-in: a client that cannot
+send a header, such as a claude.ai web connector, cannot connect.
+
 ## API
 
 Beside the Cospend API, Ardoise has its own under `/api/v1`, described in
