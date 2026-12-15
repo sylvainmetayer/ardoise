@@ -673,6 +673,11 @@ func TestPieceAtCreation(t *testing.T) {
 	if len(e.files()) != 0 {
 		t.Errorf("fichiers écrits malgré le refus : %v", e.files())
 	}
+	// Une autre erreur : le fichier est à rechoisir, et le message n'est pas caché dans le bloc replié.
+	rec = e.create("/p/maison/ajouter", form(idem, url.Values{"amount": {""}}), jpegData)
+	if body := rec.Body.String(); rec.Code != 422 || !strings.Contains(body, "choisis-le de nouveau") || !strings.Contains(body, `<details class="more" open>`) {
+		t.Errorf("montant oublié avec un fichier : %d %s", rec.Code, body)
+	}
 	// La même saisie, avec un bon fichier, passe : le refus n'a pas pris la clé d'idempotence.
 	if rec = e.create("/p/maison/ajouter", form(idem, nil), jpegData); rec.Code != 303 || rec.Header().Get("Location") != "/p/maison?ok=added" {
 		t.Fatalf("envoi corrigé : %d %s %s", rec.Code, rec.Header().Get("Location"), rec.Body)

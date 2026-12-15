@@ -257,6 +257,7 @@
         try { var dt = new DataTransfer(); dt.items.add(by[e.name][0]); e.files = dt.files; } catch (err) { /* navigateur sans DataTransfer : à rechoisir */ }
       } else if (e.type === "checkbox") e.checked = (by[e.name] || []).indexOf(e.value) >= 0;
       else e.value = by[e.name][0];
+      if (e.name === "date") e.dispatchEvent(new Event("change", { bubbles: true })); // déjà choisie : la lecture d'un ticket n'y touche plus
     });
     var articles = form.querySelector("details.articles");
     if (articles && (by.split || [])[0] === "articles") articles.open = true;
