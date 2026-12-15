@@ -750,6 +750,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     var amountField by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(init?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty())) }
     val amount = amountField.text
     var day by rememberSaveable { mutableStateOf((bill?.let { dateOf(it.timestamp) } ?: LocalDate.now()).toEpochDay()) }
+    var dayChosen by rememberSaveable { mutableStateOf(false) } // validée dans le calendrier, même pour aujourd'hui
     var payer by rememberSaveable { mutableStateOf(init?.payerId ?: self) }
     var owers by rememberSaveable { mutableStateOf(init?.owerIds ?: people.map { it.id }) }
     var category by rememberSaveable { mutableStateOf(init?.categoryId ?: 0L) }
@@ -829,9 +830,9 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         } else {
             articles = found.items.map { (label, price) -> Article(label.take(60), price, people.map { it.id }) }
             ticketTotal = found.total?.let { round(it.toDouble() * 100).toLong() } ?: 0
-            // L'enseigne et la date lues ne remplacent rien de saisi : libellé vide, date laissée à aujourd'hui sur une nouvelle dépense (#29).
+            // L'enseigne et la date lues ne remplacent rien de saisi : libellé vide, date pas choisie sur une nouvelle dépense (#29).
             if (what.isBlank()) found.shop?.let { what = it }
-            if (bill == null && day == LocalDate.now().toEpochDay()) found.date?.let { day = it.toEpochDay() }
+            if (bill == null && !dayChosen) found.date?.let { day = it.toEpochDay() }
             if (ticketKept.isNotEmpty()) File(ticketKept).delete() // la photo du ticket lu avant celui-ci
             ticketKept = found.photo.orEmpty()
             Toast.makeText(ticketContext, ticketResources.getString(R.string.ticket_done, found.items.size), Toast.LENGTH_LONG).show()
@@ -899,7 +900,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             onDismissRequest = { picking = 0 },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { if (picking == 2) until = it / 86_400_000 else day = it / 86_400_000 }
+                    state.selectedDateMillis?.let { if (picking == 2) until = it / 86_400_000 else { day = it / 86_400_000; dayChosen = true } }
                     picking = 0
                 }) { Text(stringResource(R.string.ok)) }
             },
