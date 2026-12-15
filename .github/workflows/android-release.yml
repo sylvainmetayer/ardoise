@@ -98,7 +98,7 @@ jobs:
   play:
     needs: release
     # L'image 26.04 (ubuntu-latest) n'a plus fastlane.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     defaults:
       run:
