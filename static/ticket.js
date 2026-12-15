@@ -1,11 +1,19 @@
 // Lecture d'un ticket dans le navigateur (#7) : la photo ne quitte pas l'appareil. Le moteur (onnxruntime-web)
 // et les modèles de l'appli Android sont servis par le serveur lancé avec -ocr-dir, et chargés à la première photo.
 // shortcut: les règles (lignes, articles, total) sont celles de android/.../Ticket.kt, recopiées ; les garder ensemble, ou les servir d'une seule source si elles divergent.
-// Pas repris de l'appli : ticket couché, enseigne et date, PDF.
+// Pas repris de l'appli : ticket couché, PDF.
 (() => {
 const el = document.currentScript, base = el.dataset.ocr
 const file = document.getElementById('ticket-file'), status = document.getElementById('ticket-status')
 if (!file) return
+// La date est « choisie » dès que la personne y touche (même pour remettre aujourd'hui) ou si le formulaire revient d'une erreur ;
+// une date changée par le script (formulaire repris de la file hors ligne) l'est aussi. Seule la nôtre peut être remplacée.
+const what = document.getElementById('what'), date = document.getElementById('date')
+let picked = el.hasAttribute('data-keep-date'), auto = ''
+if (date) {
+  for (const ev of ['input', 'change', 'pointerdown']) date.addEventListener(ev, () => { picked = true })
+  date.addEventListener('keydown', e => { if (e.key !== 'Tab') picked = true })
+}
 const PRICE = /^(.*?\S)\s+(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d{1,4}[.,]\d{2})\s*(?:€|EUR)?\s*(?:[A-Z]\.?)?$/
 const TOTAL = /^t[o0c]tal/i, ASIDE = /^(sous.?t[o0c]tal|t[o0c]tal\s*h\.?\s?t|t\.?v\.?a)/i
 function ticketLines(words) {
@@ -38,6 +46,25 @@ function ticketItems(lines) {
     out.push([label, price])
   }
   return { items: out, total: null }
+}
+// Enseigne et date (#50), comme ticketHeader de Ticket.kt. \b et \w de Kotlin suivent les accents, pas ceux de JavaScript : réécrits.
+const W = '[\\p{L}\\p{N}_]', B = `(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`
+const uni = src => src.replaceAll('\\b', B).replaceAll('\\w', W)
+const DATE = /(?<![\d./-])(?:(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2}))(?!\d|[./-]\d)/g
+const NOT_SHOP = new RegExp(uni(String.raw`:|\d{5}|\d\d[ .]\d\d[ .]\d\d|www\.|@|\b(t[ée]l|siret|siren|tva|rue|avenue|av\.|bd|boulevard|route|chemin|all[ée]e|ticket|caisse|merci|description|d[ée]signation|montant|qt[ée]\w*)\b`), 'iu')
+const WELCOME = /^[^\p{L}\p{N}]*(bienvenue\s+((chez|aux?|[aà]|dans)\s+)?)?|[^\p{L}\p{N}]+$/giu
+const iso = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : null }
+// today : « AAAA-MM-JJ ». Rend { shop, date } ; date est la première lue qui ne soit ni future ni vieille de plus d'un an.
+function ticketHeader(lines, today) {
+  const top = []
+  for (const l of lines) { if (PRICE.test(l.trim()) || TOTAL.test(l)) break; top.push(l) }
+  const letters = l => (l.match(/\p{L}/gu) || []).length
+  const shop = top.slice(0, 6).filter(l => !NOT_SHOP.test(l)).map(l => l.replace(WELCOME, ''))
+    .find(l => letters(l) >= 3 && letters(l) * 10 >= l.replace(/\s/gu, '').length * 7)
+  const [y, m, d] = today.split('-').map(Number), floor = iso(y - 1, m, d) ?? iso(y - 1, m, d - 1)
+  const date = lines.flatMap(l => [...l.matchAll(DATE)]).map(g => g[4] ? iso(+g[4], +g[5], +g[6]) : iso(+g[3] + (g[3].length < 4 ? 2000 : 0), +g[2], +g[1]))
+    .find(t => t && t <= today && t > floor)
+  return { shop: shop?.slice(0, 60), date }
 }
 function tensor(ctx, w, h, mean, std) {
   const d = ctx.getImageData(0, 0, w, h).data, n = w * h, f = new Float32Array(3 * n)
@@ -125,7 +152,7 @@ file.addEventListener('change', async () => {
   try {
     const { det, rec, chars } = await engine()
     const img = await createImageBitmap(photo)
-    const r = ticketItems(ticketLines(await read(img, det, rec, chars)))
+    const lines = ticketLines(await read(img, det, rec, chars)), r = ticketItems(lines)
     img.close()
     if (!r.items.length) status.textContent = el.dataset.none
     else {
@@ -135,6 +162,10 @@ file.addEventListener('change', async () => {
       const split = document.getElementById('split')
       split.value = 'articles'
       split.dispatchEvent(new Event('change', { bubbles: true }))
+      // Rien de saisi n'est remplacé : le libellé seulement s'il est vide, la date seulement si personne ne l'a choisie.
+      const head = ticketHeader(lines, new Date().toLocaleDateString('sv'))
+      if (what && head.shop && !what.value.trim()) { what.value = head.shop; what.dispatchEvent(new Event('input', { bubbles: true })) }
+      if (date && head.date && !(picked || date.value !== date.defaultValue && date.value !== auto)) date.value = auto = head.date
       status.textContent = el.dataset.done.replace('%d', kept.length) +
         (r.items.length > rows.length ? ' ' + el.dataset.more.replace('%d', r.items.length - rows.length) : '') +
         (r.total && Math.round(r.total * 100) !== Math.round(sum * 100) ? ' ' + el.dataset.mismatch.replace('%s', r.total).replace('%s', sum.toFixed(2)) : '')
