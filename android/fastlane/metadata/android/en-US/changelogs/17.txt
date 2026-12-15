@@ -1,0 +1,1 @@
+Fix: the photo of a receipt is no longer lost when the expense is moved to the trash before the photo is sent, then restored.

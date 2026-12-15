@@ -31,6 +31,9 @@ data class ProjectData(
  */
 private const val RESTORE = """{"deleted":false}"""
 
+/** Ce qui se compte comme modification en attente : pas la photo d'une dépense jetée avant son envoi, qui ne partira pas. */
+private const val SHOWN = "NOT (kind='piece' AND bill_id<0)"
+
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
 internal const val SCHEMA = 3
 
@@ -121,7 +124,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     fun waitingProjects(): List<String> = readableDatabase.rows("SELECT DISTINCT pid FROM outbox") { it.getString(0) }
 
     /** Nombre de modifications pas encore envoyées, tous projets confondus. */
-    fun waitingCount(): Int = readableDatabase.rows("SELECT COUNT(*) FROM outbox") { it.getInt(0) }[0]
+    fun waitingCount(): Int = readableDatabase.rows("SELECT COUNT(*) FROM outbox WHERE $SHOWN") { it.getInt(0) }[0]
 
     fun load(pid: String): ProjectData? {
         val db = readableDatabase
@@ -140,7 +143,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             reimbursementCategory = head.second.first,
             bills = all.filter { !it.deleted },
             trashed = all.filter { it.deleted },
-            waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=?", pid) { it.getLong(0) }.toSet(),
+            waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=? AND $SHOWN", pid) { it.getLong(0) }.toSet(),
             refused = head.third,
             synced = head.second.second,
         )
@@ -204,14 +207,17 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     /** Sort une dépense de la corbeille : le serveur ne change que ce champ. */
     fun restoreBill(pid: String, bill: Bill) = tx { db ->
         db.putBill(pid, bill.copy(deleted = false))
-        db.delete("outbox", "pid=? AND bill_id=?", arrayOf(pid, bill.id.toString()))
+        db.delete("outbox", "pid=? AND bill_id=? AND kind<>'piece'", arrayOf(pid, bill.id.toString()))
         db.queue(pid, bill.id, Op.PATCH, RESTORE)
     }
 
-    /** Met une dépense à la corbeille. Jamais envoyée au serveur, elle disparaît simplement. */
+    /**
+     * Met une dépense à la corbeille. Jamais envoyée au serveur, elle disparaît simplement.
+     * Sa photo reste en file et part avant la suppression : la dépense peut encore être restaurée.
+     */
     fun trashBill(pid: String, old: Long) = tx { db ->
         val id = renamed[pid to old] ?: old
-        db.delete("outbox", "pid=? AND bill_id=?", arrayOf(pid, id.toString()))
+        db.delete("outbox", "pid=? AND bill_id=? AND kind<>'piece'", arrayOf(pid, id.toString()))
         db.delete("bill", "pid=? AND id=?", arrayOf(pid, id.toString()))
         if (id > 0) db.queue(pid, id, Op.DELETE, "")
     }

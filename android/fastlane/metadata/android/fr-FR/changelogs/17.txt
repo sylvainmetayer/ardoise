@@ -1,0 +1,1 @@
+Correction : la photo d'un ticket n'est plus perdue quand la dépense est mise à la corbeille avant l'envoi de la photo, puis restaurée.
