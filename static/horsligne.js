@@ -86,6 +86,7 @@
 
   // ---- File d'attente (IndexedDB) ---------------------------------------------------------------------------------
   // Une entrée : { id, user, action, base, fields: [[nom, valeur]…], savedAt, status: "pending" | "invalid" }.
+  // Une valeur est un texte, ou le fichier joint (File : IndexedDB sait le garder tel quel).
   // La file est conservée au changement de personne, mais n'est envoyée que par celle qui l'a remplie.
 
   var dbp;
@@ -127,7 +128,8 @@
   // send rejoue une dépense vers le POST du formulaire, avec la session du navigateur. Rend { outcome, url }.
   function send(item) {
     var base = new URL(item.base, location.origin).pathname;
-    var body = new URLSearchParams(item.fields);
+    var body = item.fields.some(function (f) { return typeof f[1] !== "string"; }) ? new FormData() : new URLSearchParams();
+    item.fields.forEach(function (f) { body.append(f[0], f[1]); });
     body.append("as", item.user); // le serveur refuse l'envoi si la session est celle de quelqu'un d'autre
     return fetch(item.action, { method: "POST", body: body, credentials: "same-origin" }).then(function (res) {
       var r = { type: res.type, redirected: res.redirected, status: res.status, path: res.type === "basic" && res.redirected ? new URL(res.url).pathname : "" };
@@ -251,7 +253,9 @@
     item.fields.forEach(function (f) { (by[f[0]] = by[f[0]] || []).push(f[1]); });
     Array.prototype.forEach.call(form.elements, function (e) {
       if (!e.name || e.name === "idem" || !(e.name in by) && e.type !== "checkbox") return;
-      if (e.type === "checkbox") e.checked = (by[e.name] || []).indexOf(e.value) >= 0;
+      if (e.type === "file") { // le fichier de la file est remis dans le champ : il ne se perd pas à la correction
+        try { var dt = new DataTransfer(); dt.items.add(by[e.name][0]); e.files = dt.files; } catch (err) { /* navigateur sans DataTransfer : à rechoisir */ }
+      } else if (e.type === "checkbox") e.checked = (by[e.name] || []).indexOf(e.value) >= 0;
       else e.value = by[e.name][0];
     });
     var articles = form.querySelector("details.articles");
@@ -282,7 +286,7 @@
       var action = form.getAttribute("action");
       var item = {
         id: idem.value, user: me, action: action, base: action.replace(/\/ajouter$/, ""), savedAt: Date.now(), status: "pending",
-        fields: Array.from(new FormData(form), function (f) { return [f[0], String(f[1])]; }),
+        fields: Array.from(new FormData(form)).filter(function (f) { return typeof f[1] === "string" || f[1].size > 0; }),
       };
       // D'abord dans la file, ensuite l'envoi : une page fermée ou gelée en plein envoi ne perd rien, et le
       // serveur ignore une dépense reçue deux fois.

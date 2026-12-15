@@ -134,7 +134,7 @@ func (p page) Cur(tab string) template.HTMLAttr {
 // notices : les messages de réussite que ?ok= peut afficher. Une valeur absente de la liste n'affiche rien,
 // et jamais un texte venu de l'adresse.
 var notices = map[string]string{
-	"created": "Projet créé.", "added": "Dépense enregistrée.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "trashed": "Dépense mise à la corbeille.",
+	"created": "Projet créé.", "added": "Dépense enregistrée.", "added-nopiece": "Dépense enregistrée, mais sa pièce jointe n’a pas pu l’être : ouvre la dépense pour la joindre.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "trashed": "Dépense mise à la corbeille.",
 	"settled": "Remboursement noté.", "member-added": "Personne ajoutée.", "member-saved": "Personne enregistrée.",
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
@@ -222,6 +222,8 @@ func (s *server) web(need int, h whandler) http.Handler {
 			limit = importMax + importSlack
 		} else if strings.HasSuffix(r.Pattern, pieceSuffix) && r.Method == http.MethodPost {
 			limit = pieceMax + pieceSlack
+		} else if r.Method == http.MethodPost && strings.HasSuffix(r.Pattern, "/ajouter") && isMultipart(r) {
+			limit = pieceMax + pieceSlack // la saisie d'une dépense avec sa pièce ; les autres envois restent à 1 Mo
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		c := wctx{page: page{Lang: langOf(r), Demo: s.demo}}
@@ -959,6 +961,7 @@ type billForm struct {
 	Hints                              string // création : JSON de paires [libellé, catégorie], la plus récente d'abord
 	Piece                              *Attachment
 	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
+	FileAgain                          bool   // saisie refusée avec un fichier joint : le navigateur ne le garde pas, il faut le rechoisir
 }
 
 // articleRow est une ligne de la répartition « Par articles » : un article, son prix, qui le prend.
@@ -1121,7 +1124,19 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if err != nil {
 		return err
 	}
-	if err := r.ParseForm(); err != nil {
+	if old == nil && isMultipart(r) { // saisie avec pièce jointe : le fichier tient en mémoire, deux envois à la fois au plus
+		if r.ContentLength < 0 || r.ContentLength > 1<<20 {
+			release, ok := uploadSlot(w, r)
+			if !ok {
+				return nil
+			}
+			defer release()
+		}
+		err = r.ParseMultipartForm(pieceMax + pieceSlack)
+	} else {
+		err = r.ParseForm()
+	}
+	if err != nil {
 		s.errorPage(w, c.page, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
 		return nil
 	}
@@ -1140,6 +1155,24 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			return err
 		} else if seen {
 			return done(w, r, c.page.Base, "added")
+		}
+	}
+	var data []byte // la pièce jointe d'une nouvelle dépense, s'il y en a une
+	var filename string
+	if old == nil && r.MultipartForm != nil {
+		if fhs := r.MultipartForm.File["file"]; len(fhs) > 0 && fhs[0].Size > 0 {
+			filename = fhs[0].Filename
+			if fhs[0].Size > pieceMax {
+				f.Errors["file"] = f.T("Ce fichier dépasse la taille permise (10 Mo).")
+			} else if fl, err := fhs[0].Open(); err != nil {
+				f.Errors["file"] = f.T("Aucun fichier reçu.")
+			} else {
+				data, err = io.ReadAll(fl)
+				fl.Close()
+				if err != nil {
+					f.Errors["file"] = f.T("Aucun fichier reçu.")
+				}
+			}
 		}
 	}
 	f.Amount, f.What, f.Date = strings.TrimSpace(form.Get("amount")), strings.TrimSpace(form.Get("what")), form.Get("date")
@@ -1299,7 +1332,8 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		f.Errors["for"] = f.T("Coche au moins une personne.")
 	}
 	if len(f.Errors) > 0 {
-		for _, k := range []string{"amount", "what", "payer", "for", "date", "parts", "comment"} {
+		f.FileAgain = data != nil
+		for _, k := range []string{"amount", "what", "payer", "for", "date", "parts", "comment", "file"} {
 			if f.Errors[k] != "" {
 				f.Focus = k
 				break
@@ -1309,14 +1343,6 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return s.render(w, http.StatusUnprocessableEntity, "depense.html", f)
 	}
 
-	if idem != "" {
-		// Après les contrôles : un envoi refusé ne réserve rien, la version corrigée pourra partir.
-		if fresh, err := s.st.IdemClaim(idem, pid, now); err != nil {
-			return err
-		} else if !fresh {
-			return done(w, r, c.page.Base, "added")
-		}
-	}
 	// Midi : la date reste la même quel que soit le fuseau du client qui la relira.
 	ts := day.Add(12 * time.Hour).Unix()
 	if day.Format("2006-01-02") == time.Unix(now, 0).Format("2006-01-02") {
@@ -1369,6 +1395,24 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	} else if split == "perso" && rest >= cent {
 		add(rest, owers, "")
 	}
+	// Une pièce refusée (type, place) ne crée rien et ne réserve pas la clé : la saisie revient avec l'erreur. Une copie par dépense.
+	if data != nil {
+		if status, msg, err := s.checkPiece(pid, 0, data, len(bills)); err != nil {
+			return err
+		} else if status != 0 {
+			f.Errors["file"], f.Focus, f.FileAgain = f.T(msg), "file", true
+			s.ticketReader(w, f)
+			return s.render(w, status, "depense.html", f)
+		}
+	}
+	if idem != "" {
+		// Après les contrôles : un envoi refusé ne réserve rien, la version corrigée pourra partir.
+		if fresh, err := s.st.IdemClaim(idem, pid, now); err != nil {
+			return err
+		} else if !fresh {
+			return done(w, r, c.page.Base, "added")
+		}
+	}
 	if err := s.st.SaveBills(bills, billOwers); err != nil {
 		if idem != "" {
 			s.st.IdemRelease(idem) // rien n'a été écrit : la personne (ou la file) pourra réessayer
@@ -1379,12 +1423,25 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if old != nil {
 		action = "edit"
 	}
+	lost := false
 	for _, nb := range bills {
 		s.record(c.page.P, c.actor, action, billLine(*nb), true)
 		s.checkBudget(c.page.P, *nb)
+		if data != nil {
+			// La dépense existe déjà : si la pièce échoue, elle reste et la personne en est avertie.
+			if status, msg, err := s.savePiece(pid, nb.ID, data, filename); status != 0 || err != nil {
+				log.Printf("pièce de la dépense %d de %s non enregistrée : %d %s %v", nb.ID, pid, status, msg, err)
+				lost = true
+			} else {
+				s.record(c.page.P, c.actor, "attach", billLine(*nb), false)
+			}
+		}
 	}
 	if old != nil {
 		return done(w, r, c.page.Base, "edited")
+	}
+	if lost {
+		return done(w, r, c.page.Base, "added-nopiece")
 	}
 	return done(w, r, c.page.Base, "added")
 }

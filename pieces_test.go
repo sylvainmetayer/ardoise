@@ -191,10 +191,10 @@ func TestPieceUploadAndServe(t *testing.T) {
 	if rec := e.get(e.path(e2)); rec.Code != 404 {
 		t.Errorf("lecture sans pièce : %d", rec.Code)
 	}
-	// Le formulaire de création ne reçoit pas de fichier, et celui de la pièce n'est pas dans le formulaire mis en file hors ligne.
+	// Le formulaire de création reçoit son fichier (multipart, toujours mis en file hors ligne) ; celui de la pièce d'une dépense non.
 	add := e.get("/p/maison/ajouter").Body.String()
-	if strings.Contains(add, `type="file"`) || strings.Contains(add, "multipart") || !strings.Contains(add, "data-queue") {
-		t.Error("la saisie hors ligne a changé")
+	if !strings.Contains(add, `type="file"`) || !strings.Contains(add, "multipart") || !strings.Contains(add, "data-queue") {
+		t.Error("la saisie avec pièce manque au formulaire de création")
 	}
 	if page := e.get("/p/maison/d/" + itoa(e.bill.ID)).Body.String(); strings.Contains(page, "data-queue") {
 		t.Error("un formulaire de pièce est intercepté par la file hors ligne")
@@ -604,4 +604,118 @@ func TestPieceSweepAndLostFile(t *testing.T) {
 	if rec.Code != 404 || !strings.Contains(rec.Body.String(), "introuvable sur le serveur") {
 		t.Errorf("fichier perdu : %d", rec.Code)
 	}
+}
+
+// create poste une nouvelle dépense en multipart, avec ou sans fichier (data nil : champ de fichier vide, comme un navigateur).
+func (e pieceEnv) create(path string, fields url.Values, data []byte) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, vs := range fields {
+		for _, v := range vs {
+			mw.WriteField(k, v)
+		}
+	}
+	hdr := textproto.MIMEHeader{}
+	name := ""
+	if data != nil {
+		name = "ticket.jpg"
+	}
+	hdr.Set("Content-Disposition", `form-data; name="file"; filename="`+name+`"`)
+	hdr.Set("Content-Type", "application/octet-stream")
+	fw, _ := mw.CreatePart(hdr)
+	fw.Write(data)
+	mw.Close()
+	req := httptest.NewRequest("POST", path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if !strings.HasPrefix(path, "/i/") {
+		req.Header.Set("Remote-User", "alice")
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestPieceAtCreation(t *testing.T) {
+	e := pieceSetup(t)
+	ms, _ := e.srv.st.Members("maison", 0)
+	var zoe, yann Member
+	for _, m := range ms {
+		switch m.Name {
+		case "Zoé":
+			zoe = m
+		case "Yann":
+			yann = m
+		}
+	}
+	form := func(idem string, extra url.Values) url.Values {
+		v := url.Values{"amount": {"20"}, "what": {"Courses"}, "payer": {itoa(zoe.ID)}, "for": {itoa(zoe.ID), itoa(yann.ID)},
+			"date": {"2026-12-05"}, "idem": {idem}}
+		for k, x := range extra {
+			v[k] = x
+		}
+		return v
+	}
+	count := func() int { return len(allBills(t, e.srv, "maison")) }
+	before := count() // la dépense de pieceSetup
+
+	// Un fichier refusé : rien n'est créé, la saisie revient avec l'erreur reliée au champ, et la clé n'est pas réservée.
+	idem := "aaaaaaaaaaaaaaaaaaaaaaaa"
+	rec := e.create("/p/maison/ajouter", form(idem, nil), []byte("<html>pas une photo</html>"))
+	if rec.Code != http.StatusUnsupportedMediaType || count() != before {
+		t.Fatalf("type refusé : %d, %d dépenses", rec.Code, count())
+	}
+	for _, want := range []string{`value="Courses"`, `aria-invalid="true"`, `id="file-help"`, "Ce type de fichier n’est pas accepté"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("page refusée sans %q", want)
+		}
+	}
+	if len(e.files()) != 0 {
+		t.Errorf("fichiers écrits malgré le refus : %v", e.files())
+	}
+	// La même saisie, avec un bon fichier, passe : le refus n'a pas pris la clé d'idempotence.
+	if rec = e.create("/p/maison/ajouter", form(idem, nil), jpegData); rec.Code != 303 || rec.Header().Get("Location") != "/p/maison?ok=added" {
+		t.Fatalf("envoi corrigé : %d %s %s", rec.Code, rec.Header().Get("Location"), rec.Body)
+	}
+	if count() != before+1 || len(e.files()) != 1 {
+		t.Fatalf("après envoi : %d dépenses, fichiers %v", count(), e.files())
+	}
+	// Rejouée, elle ne crée rien de plus.
+	if rec = e.create("/p/maison/ajouter", form(idem, nil), jpegData); rec.Code != 303 || count() != before+1 || len(e.files()) != 1 {
+		t.Errorf("rejeu : %d, %d dépenses, fichiers %v", rec.Code, count(), e.files())
+	}
+	// Montants à la main : deux dépenses, une copie de la pièce chacune.
+	rec = e.create("/p/maison/ajouter", form("bbbbbbbbbbbbbbbbbbbbbbbb", url.Values{"split": {"montants"}, "part-" + itoa(zoe.ID): {"12"}, "part-" + itoa(yann.ID): {"8"}}), pdfData)
+	if rec.Code != 303 || count() != before+3 || len(e.files()) != 3 {
+		t.Fatalf("répartition : %d, %d dépenses, fichiers %v", rec.Code, count(), e.files())
+	}
+	// Sans fichier (champ vide) : une dépense sans pièce.
+	if rec = e.create("/p/maison/ajouter", form("cccccccccccccccccccccccc", nil), nil); rec.Code != 303 || len(e.files()) != 3 {
+		t.Errorf("sans fichier : %d, fichiers %v", rec.Code, e.files())
+	}
+	// Trop gros pour la place du projet, compté pour toutes les copies : rien n'est créé.
+	n := count()
+	if err := e.srv.st.writeAttachmentRow(e.bill, pieceQuota-int64(len(jpegData))-1); err != nil {
+		t.Fatal(err)
+	}
+	rec = e.create("/p/maison/ajouter", form("dddddddddddddddddddddddd", url.Values{"split": {"montants"}, "part-" + itoa(zoe.ID): {"12"}, "part-" + itoa(yann.ID): {"8"}}), jpegData)
+	if rec.Code != http.StatusRequestEntityTooLarge || count() != n || !strings.Contains(rec.Body.String(), "500 Mo") {
+		t.Errorf("quota : %d, %d dépenses", rec.Code, count())
+	}
+	// Un invité qui peut saisir joint aussi sa pièce.
+	if rec = e.create("/i/"+e.edit+"/ajouter", form("eeeeeeeeeeeeeeeeeeeeeeee", nil), nil); rec.Code != 303 {
+		t.Errorf("invité sans fichier : %d", rec.Code)
+	}
+	// Démonstration : refusé, rien n'est créé.
+	e.srv.demo = true
+	n = count()
+	if rec = e.create("/p/maison/ajouter", form("ffffffffffffffffffffffff", nil), jpegData); rec.Code != http.StatusForbidden || count() != n {
+		t.Errorf("démonstration : %d, %d dépenses", rec.Code, count())
+	}
+}
+
+// writeAttachmentRow : une ligne de pièce d'une taille donnée, sans fichier, pour approcher le plafond du projet.
+func (s *Store) writeAttachmentRow(b Bill, size int64) error {
+	_, err := s.SetAttachment(&Attachment{ProjectID: b.ProjectID, BillID: b.ID, Name: "x.pdf", Mime: "application/pdf", Size: size, File: "x"})
+	return err
 }

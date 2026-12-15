@@ -344,6 +344,10 @@ func (s *server) webPiece(w http.ResponseWriter, r *http.Request, c wctx) error 
 	return nil
 }
 
+func isMultipart(r *http.Request) bool {
+	return strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+}
+
 var uploadSlots = make(chan struct{}, 2)
 
 // uploadSlot prend une des places d'envoi et borne la lecture du corps à deux minutes. Rend de quoi la libérer,
@@ -360,22 +364,31 @@ func uploadSlot(w http.ResponseWriter, r *http.Request) (func(), bool) {
 	}
 }
 
-// savePiece vérifie le type et la place du projet, écrit le fichier et l'attache à la dépense, qui est marquée
-// modifiée pour que les applis la relisent. Rend 0 si c'est fait, sinon le code HTTP et le message (à traduire).
-func (s *server) savePiece(pid string, billID int64, data []byte, filename string) (int, string, error) {
+// checkPiece juge le fichier sans rien écrire : démonstration, type, place du projet pour `copies` exemplaires
+// (la dépense exceptBill, qui va être remplacée, n'est pas comptée). Rend 0 s'il passe, sinon le code HTTP et le message (à traduire).
+func (s *server) checkPiece(pid string, exceptBill int64, data []byte, copies int) (int, string, error) {
 	if s.demo {
 		return http.StatusForbidden, "Les pièces jointes sont désactivées sur ce serveur de démonstration.", nil
 	}
-	typ, ext := sniffPiece(data[:min(len(data), 512)])
-	if typ == "" {
+	if typ, _ := sniffPiece(data[:min(len(data), 512)]); typ == "" {
 		return http.StatusUnsupportedMediaType, "Ce type de fichier n’est pas accepté : envoie une photo (JPEG, PNG, WebP, HEIC) ou un PDF.", nil
 	}
 	// shortcut: plafond fixe par projet, sans réglage ; à rendre réglable si un projet en a vraiment besoin de plus.
-	if used, err := s.st.PiecesSize(pid, billID); err != nil {
+	if used, err := s.st.PiecesSize(pid, exceptBill); err != nil {
 		return 0, "", err
-	} else if used+int64(len(data)) > pieceQuota {
+	} else if used+int64(len(data))*int64(copies) > pieceQuota {
 		return http.StatusRequestEntityTooLarge, "Ce projet a atteint la place permise pour ses pièces jointes (500 Mo) : retire d’abord des pièces.", nil
 	}
+	return 0, "", nil
+}
+
+// savePiece vérifie le type et la place du projet, écrit le fichier et l'attache à la dépense, qui est marquée
+// modifiée pour que les applis la relisent. Rend 0 si c'est fait, sinon le code HTTP et le message (à traduire).
+func (s *server) savePiece(pid string, billID int64, data []byte, filename string) (int, string, error) {
+	if status, msg, err := s.checkPiece(pid, billID, data, 1); status != 0 || err != nil {
+		return status, msg, err
+	}
+	typ, ext := sniffPiece(data[:min(len(data), 512)])
 	file, err := s.st.writePiece(data)
 	if err != nil {
 		return 0, "", err
