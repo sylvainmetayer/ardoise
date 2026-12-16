@@ -316,12 +316,8 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 		return nil
 	}
 	// Total du ticket dont cette dépense est une part : un en-tête, car un serveur plus ancien refuse un champ inconnu du corps.
-	if h := r.Header.Get("Ticket-Total"); h != "" {
-		t, err := strconv.ParseFloat(h, 64)
-		if err != nil || math.IsNaN(t) || t < b.Amount || t > 1e9 {
-			apiError(w, http.StatusUnprocessableEntity, "Ticket-Total must be an amount at least as large as the expense")
-			return nil
-		}
+	// Ce n'est qu'un indice pour l'avis de doublon : illisible ou dépassé par le montant (part modifiée avant l'envoi), il est ignoré.
+	if t, err := strconv.ParseFloat(r.Header.Get("Ticket-Total"), 64); err == nil && t >= b.Amount && t <= 1e9 {
 		b.TicketTotal = math.Round(t*100) / 100
 	}
 	b.LastChanged = s.now()

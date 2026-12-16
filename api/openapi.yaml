@@ -401,7 +401,7 @@ paths:
           schema: { type: number, minimum: 0 }
           description: >
             Optional. The receipt total when this expense is one part of a receipt split
-            in several expenses (one per person); at least the amount of this expense.
+            in several expenses (one per person). Ignored when below the amount of this expense.
             It is a header and not a body field because an older server refuses unknown
             body fields and ignores unknown headers. Returned as ticket_total.
       requestBody:
