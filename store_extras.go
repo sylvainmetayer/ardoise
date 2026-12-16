@@ -47,6 +47,8 @@ var addedColumns = []string{
 	`ALTER TABLE projects ADD COLUMN reminded_ts INTEGER NOT NULL DEFAULT 0`,
 	// API v1 : la dépense créée avec cette clé, pour la rendre à l'appli qui rejoue sa demande. 0 : pas encore écrite.
 	`ALTER TABLE idempotency ADD COLUMN bill_id INTEGER NOT NULL DEFAULT 0`,
+	// Total du ticket d'une saisie découpée en plusieurs dépenses (« par articles », montants, pourcentages…) ; 0 : dépense seule.
+	`ALTER TABLE bills ADD COLUMN ticket_total REAL NOT NULL DEFAULT 0`,
 }
 
 func (s *Store) migrate() error {

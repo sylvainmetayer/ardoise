@@ -46,6 +46,7 @@ type apiBillInput struct {
 	ID            any `json:"id"`
 	HasAttachment any `json:"has_attachment"`
 	LastChanged   any `json:"last_changed"`
+	TicketTotal   any `json:"ticket_total"`
 }
 
 func apiBill(b Bill, attached bool) map[string]any {
@@ -53,11 +54,15 @@ func apiBill(b Bill, attached bool) map[string]any {
 	if owers == nil {
 		owers = []int64{}
 	}
-	return map[string]any{"id": b.ID, "what": b.What, "comment": b.Comment, "amount": b.Amount,
+	m := map[string]any{"id": b.ID, "what": b.What, "comment": b.Comment, "amount": b.Amount,
 		"timestamp": b.Timestamp, "payer_id": b.PayerID, "ower_ids": owers, "category_id": b.CategoryID,
 		"payment_mode_id": b.PaymentModeID, "repeat": b.Repeat, "repeat_freq": b.RepeatFreq,
 		"repeat_all_active": b.RepeatAllActive != 0, "repeat_until": b.RepeatUntil,
 		"deleted": b.Deleted != 0, "has_attachment": attached, "last_changed": b.LastChanged}
+	if b.TicketTotal > 0 {
+		m["ticket_total"] = b.TicketTotal // absent d'une dépense seule : l'ancienne appli ne le lit pas
+	}
+	return m
 }
 
 // apiProj ouvre un projet pour qui a au moins le niveau demandé. Faux : la réponse est déjà écrite.
@@ -309,6 +314,15 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 	if msg != "" {
 		apiError(w, http.StatusUnprocessableEntity, msg)
 		return nil
+	}
+	// Total du ticket dont cette dépense est une part : un en-tête, car un serveur plus ancien refuse un champ inconnu du corps.
+	if h := r.Header.Get("Ticket-Total"); h != "" {
+		t, err := strconv.ParseFloat(h, 64)
+		if err != nil || math.IsNaN(t) || t < b.Amount || t > 1e9 {
+			apiError(w, http.StatusUnprocessableEntity, "Ticket-Total must be an amount at least as large as the expense")
+			return nil
+		}
+		b.TicketTotal = math.Round(t*100) / 100
 	}
 	b.LastChanged = s.now()
 	if idem == "" {

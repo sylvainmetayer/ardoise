@@ -548,11 +548,17 @@ func (s *server) webSimilar(w http.ResponseWriter, r *http.Request, c wctx) erro
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
+	amount = math.Round(amount*100) / 100
 	b, payer := found[0], ""
 	if m, ok := memberByID(c.members, b.PayerID); ok {
 		payer = m.Name
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if math.Abs(b.Amount-amount) >= 0.005 { // trouvée par le total du ticket, pas par sa part
+		_, err = fmt.Fprintf(w, c.page.T("Un ticket de %s semble déjà saisi : « %s », %s, payé par %s. Tu peux enregistrer quand même."),
+			money(b.TicketTotal), b.What, strings.ToLower(dayLabel(c.page, time.Unix(b.Timestamp, 0), time.Unix(s.now(), 0))), payer)
+		return err
+	}
 	_, err = fmt.Fprintf(w, c.page.T("Une dépense semble déjà saisie : « %s », %s, payée par %s (%s). Tu peux enregistrer quand même."),
 		b.What, strings.ToLower(dayLabel(c.page, time.Unix(b.Timestamp, 0), time.Unix(s.now(), 0))), payer, money(b.Amount))
 	return err
