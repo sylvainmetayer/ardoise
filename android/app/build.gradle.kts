@@ -98,7 +98,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.7.0")
     constraints {
         // camera-view amène la 1.1.0, que Google Play signale comme obsolète ; l'appli ne s'en sert pas.
-        implementation("androidx.fragment:fragment:1.9.1")
+        implementation("androidx.fragment:fragment:1.9.2")
     }
     implementation("com.google.zxing:core:3.5.4") // les QR codes des liens d'invité : les dessiner, en lire un
     // Exécute les modèles de lecture de ticket sur le téléphone : la compilation réduite et sans télémétrie d'android/ocr.
