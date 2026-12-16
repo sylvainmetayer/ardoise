@@ -2,31 +2,37 @@ package dev.sylvain.ardoise
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,14 +47,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
 
@@ -59,79 +74,124 @@ import java.util.Locale
 private fun plain(v: Double): String = String.format(Locale.getDefault(), "%.2f", v).trimEnd('0').trimEnd(',', '.')
 
 /** Le mois en toutes lettres, dans la langue du téléphone : décembre 2026. */
-private fun monthName(m: java.time.YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", Locale.getDefault()))
+private fun monthName(m: YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", Locale.getDefault()))
 
 @Composable
 private fun Heading(text: Int) =
     Text(stringResource(text), Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
-/** Les totaux d'une période, par catégorie et par payeur ; les plafonds du mois quand le serveur les a donnés. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Une barre fine sur toute la largeur, de 0 à 1. Décorative : le montant est déjà lu dans le texte. */
+@Composable
+private fun Bar(part: Double, color: Color, modifier: Modifier = Modifier) =
+    Box(modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.fillMaxWidth(part.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(color))
+    }
+
+/** Le total de la période et les 12 derniers mois, sur l'ardoise. Toucher un mois ouvre ses chiffres. */
+@Composable
+private fun StatsBoard(title: String, total: String, evol: List<Pair<YearMonth, Double>>, on: (YearMonth) -> Boolean, cur: String, pick: (YearMonth) -> Unit) = OnBoard {
+    val top = evol.maxOf { it.second }
+    val partial = evol.any { !on(it.first) }
+    Surface(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), color = Board.background, contentColor = Board.Ink, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.stats_help), color = Board.Muted, style = MaterialTheme.typography.bodySmall)
+            Text(total, Modifier.padding(vertical = 4.dp), fontFamily = Chalk, style = MaterialTheme.typography.headlineMedium)
+            // Rien à dessiner tant qu'aucun des douze mois n'a de dépense.
+            if (top > 0) Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                evol.forEach { (month, spent) ->
+                    val chosen = partial && on(month)
+                    val label = stringResource(R.string.detail_field, monthName(month), money(spent, cur))
+                    Column(
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.extraSmall)
+                            .clickable(role = Role.Button) { pick(month) }
+                            .clearAndSetSemantics { contentDescription = label; selected = chosen; role = Role.Button; onClick { pick(month); true } },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.height(112.dp).fillMaxWidth().padding(horizontal = 3.dp), contentAlignment = Alignment.BottomCenter) {
+                            Box(
+                                Modifier.fillMaxWidth().fillMaxHeight(if (spent > 0) (spent / top).toFloat().coerceIn(0.02f, 1f) else 0f)
+                                    .background(if (chosen) Board.Chalk else if (partial) Board.Muted else Board.Ink),
+                            )
+                        }
+                        HorizontalDivider(color = Board.Muted)
+                        Text(
+                            monthName(month).take(1).uppercase(), color = if (chosen) Board.Ink else Board.Muted,
+                            fontWeight = if (chosen) FontWeight.Bold else null, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Le total et les mois, puis une seule vue à la fois : les catégories (avec les plafonds du mois quand le serveur les a donnés) ou les personnes. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
-    var period by rememberSaveable { mutableIntStateOf(0) } // 0 ce mois-ci, 1 cette année, 2 tout
+    var period by rememberSaveable { mutableIntStateOf(0) } // 0 ce mois-ci, 1 cette année, 2 tout, 3 le mois touché
+    var touched by rememberSaveable { mutableStateOf("") } // « 2026-08 »
+    var people by rememberSaveable { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
+    val thisMonth = YearMonth.from(today)
+    val month = if (period == 3) YearMonth.parse(touched) else thisMonth
     val from = when (period) {
-        0 -> today.withDayOfMonth(1).atStartOfDay(zone).toEpochSecond()
         1 -> today.withDayOfYear(1).atStartOfDay(zone).toEpochSecond()
-        else -> 0L
+        2 -> 0L
+        else -> month.atDay(1).atStartOfDay(zone).toEpochSecond()
     }
-    val s = remember(d.bills, from, d.reimbursementCategory) { stats(d.bills, from, Long.MAX_VALUE, d.reimbursementCategory) }
+    val to = if (period == 3) month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond() else Long.MAX_VALUE
+    val s = remember(d.bills, from, to, d.reimbursementCategory) { stats(d.bills, from, to, d.reimbursementCategory) }
     val evol = remember(d.bills, d.reimbursementCategory, today) { evolution(d.bills, today, zone, d.reimbursementCategory) }
-    val top = evol.maxOf { it.second }
+    val shares = remember(s, d.members) { s.shares(d.members) }
     val categories = d.categories.associate { it.id to it.name }
-    val names = d.members.associate { it.id to it.name }
     val cur = d.project.currency
+    val periods = listOf(R.string.stats_month, R.string.stats_year, R.string.stats_all)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-        item {
+        item(key = "top") {
             FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(R.string.stats_month, R.string.stats_year, R.string.stats_all).forEachIndexed { i, label ->
+                periods.forEachIndexed { i, label ->
                     FilterChip(selected = period == i, onClick = { period = i }, label = { Text(stringResource(label)) })
                 }
             }
-            Text(stringResource(R.string.stats_total, money(s.total, cur)), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.stats_help), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+            StatsBoard(
+                if (period == 3) monthName(month).replaceFirstChar { it.uppercase() } else stringResource(periods[period]), money(s.total, cur), evol,
+                on = { period == 2 || (period == 1 && it.year == today.year) || it == month && period != 1 }, cur = cur,
+            ) { if (it == thisMonth) period = 0 else { touched = it.toString(); period = 3 } }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                listOf(R.string.stats_categories, R.string.stats_people).forEachIndexed { i, label ->
+                    SegmentedButton(selected = people == (i == 1), onClick = { people = i == 1 }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(stringResource(label)) }
+                }
+            }
         }
-        item { Heading(R.string.stats_by_category) }
-        if (s.byCategory.isEmpty()) item { Text(stringResource(R.string.stats_none), Modifier.padding(horizontal = 16.dp)) }
-        items(s.byCategory.entries.sortedByDescending { it.value }, key = { "c" + it.key }) { (id, spent) ->
+        if (s.bills.isEmpty()) item(key = "none") { Text(stringResource(R.string.stats_none), Modifier.padding(16.dp)) }
+        else if (people) {
+            val top = d.members.maxOfOrNull { maxOf(s.byPayer[it.id] ?: 0.0, shares[it.id] ?: 0.0) } ?: 0.0
+            items(d.members.filter { (s.byPayer[it.id] ?: 0.0) >= 0.005 || (shares[it.id] ?: 0.0) >= 0.005 }, key = { "p" + it.id }) { m ->
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(m.name, style = MaterialTheme.typography.titleMedium)
+                    listOf(R.string.stats_paid to s.byPayer[m.id], R.string.stats_share to shares[m.id]).forEachIndexed { i, (label, v) ->
+                        Row(Modifier.padding(top = 4.dp)) {
+                            Text(stringResource(label), Modifier.weight(1f))
+                            Text(money(v ?: 0.0, cur))
+                        }
+                        Bar(if (top > 0) (v ?: 0.0) / top else 0.0, if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    }
+                }
+                HorizontalDivider()
+            }
+        } else items(s.byCategory.entries.sortedByDescending { it.value }, key = { "c" + it.key }) { (id, spent) ->
             // Le plafond est mensuel : il ne se compare qu'au mois en cours.
             val cap = budgets?.get(id)?.takeIf { period == 0 && it > 0 }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row {
                     Text(categories[id]?.ifBlank { null } ?: stringResource(R.string.stats_no_category), Modifier.weight(1f))
                     Text(if (cap == null) money(spent, cur) else stringResource(R.string.stats_of_cap, money(spent, cur), money(cap, cur)))
                 }
-                if (cap != null) {
-                    LinearProgressIndicator(
-                        progress = { (spent / cap).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        color = if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
-            }
-        }
-        item { Heading(R.string.stats_by_payer) }
-        items(s.byPayer.entries.sortedByDescending { it.value }, key = { "p" + it.key }) { (id, paid) ->
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                Text(names[id] ?: "?", Modifier.weight(1f))
-                Text(money(paid, cur))
-            }
-        }
-        // Les 12 derniers mois civils, quelle que soit la période choisie ; rien tant qu'il n'y a aucune dépense.
-        if (evol.any { it.second != 0.0 }) {
-            item { Heading(R.string.stats_evolution) }
-            items(evol, key = { "m" + it.first }) { (month, total) ->
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Row {
-                        Text(monthName(month), Modifier.weight(1f))
-                        Text(money(total, cur))
-                    }
-                    // La barre est décorative : le montant est déjà lu dans le texte.
-                    Box(Modifier.fillMaxWidth(if (top > 0 && total > 0) (total / top).toFloat().coerceIn(0.02f, 1f) else 0f).padding(top = 4.dp).height(4.dp).background(MaterialTheme.colorScheme.primary))
-                }
+                if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                else Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.primary)
             }
         }
     }

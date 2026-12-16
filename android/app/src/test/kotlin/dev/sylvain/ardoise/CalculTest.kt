@@ -53,6 +53,15 @@ class CalculTest {
         assertEquals(15.0, f[9].second, 1e-9)
     }
 
+    @Test fun partDeChacun() {
+        fun b(id: Long, amount: Double, t: Long, payer: Long, owers: List<Long>, cat: Long = 5) = Bill(id, "x", "", amount, t, payer, owers, cat, 0)
+        val members = listOf(Member(1, "A", 1.0, true), Member(2, "B", 0.5, true))
+        val s = stats(listOf(b(1, 30.0, 10, 1, listOf(1, 2)), b(2, 6.0, 11, 2, listOf(2)), b(3, 99.0, 12, 2, listOf(1), cat = -11), b(4, 99.0, 20, 1, listOf(2))), 0, 20, -11)
+        assertEquals(36.0, s.total, 1e-9) // ni le remboursement, ni la dépense d'après la période
+        assertEquals(20.0, s.shares(members).getValue(1), 1e-9) // deux tiers de 30 : le poids compte
+        assertEquals(16.0, s.shares(members).getValue(2), 1e-9)
+    }
+
     @Test fun modificationEnMasse() {
         fun b(id: Long, payer: Long, cat: Long, mode: Long) = Bill(id, "x", "", 1.0, 0, payer, listOf(1, 2), cat, mode)
         val bills = listOf(b(1, 1, 5, 0), b(2, 1, 7, 3), b(3, 2, -11, 0))

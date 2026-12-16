@@ -113,7 +113,10 @@ fun fold(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.For
 /** Une recherche trouve une dépense quand chacun de ses mots est dans le texte de la dépense (déjà passé par fold). */
 fun found(query: String, text: String) = fold(query).split(' ').all { it in text }
 
-data class Stats(val total: Double, val byCategory: Map<Long, Double>, val byPayer: Map<Long, Double>)
+data class Stats(val total: Double, val byCategory: Map<Long, Double>, val byPayer: Map<Long, Double>, val bills: List<Bill>) {
+    /** La part de chacun : ce qu'il a payé, moins ce que la période lui doit. */
+    fun shares(members: List<Member>): Map<Long, Double> = balances(members, bills).mapValues { (id, due) -> (byPayer[id] ?: 0.0) - due }
+}
 
 /** Les dépenses datées de from (compris) à to (exclu), hors remboursements, qui ne sont pas des dépenses. */
 fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long): Stats {
@@ -122,6 +125,7 @@ fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long):
         kept.sumOf { it.amount },
         kept.groupBy { it.categoryId }.mapValues { e -> e.value.sumOf { it.amount } },
         kept.groupBy { it.payerId }.mapValues { e -> e.value.sumOf { it.amount } },
+        kept,
     )
 }
 
