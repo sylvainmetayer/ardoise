@@ -25,6 +25,8 @@ var en = map[string]string{
 	"Modifier la sélection": "Change the selection", "Ne pas changer": "Do not change", "Continuer": "Continue",
 	"Toutes les dépenses de la liste (%d), sur toutes les pages": "Every expense in the list (%d), on all pages",
 	"Rien n’est modifié avant la page de confirmation.":          "Nothing changes before the confirmation page.",
+	"Historique": "History", "Rien n’est noté pour cette dépense : elle date d’avant l’historique.": "Nothing is recorded for this expense: it predates the history.",
+	"L’historique ne commence pas à la création : les actions plus anciennes n’ont pas été gardées pour cette dépense.": "The history does not start at creation: older actions were not kept for this expense.",
 	"Pièce jointe": "Attachment", "Aucune pièce jointe.": "No attachment.", "Ouvrir la pièce jointe : %s": "Open the attachment: %s",
 	"Remplacer la pièce jointe": "Replace the attachment", "Joindre une photo ou un PDF": "Attach a photo or a PDF",
 	"Joindre une photo ou un PDF (facultatif)":                                                        "Attach a photo or a PDF (optional)",

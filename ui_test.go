@@ -126,7 +126,7 @@ func TestGuestLinkConfirmAndJournal(t *testing.T) {
 	}
 	alice.post(base+"/liens/"+id+"/supprimer", nil)
 	// Une ancienne ligne « share » reste lisible.
-	srv.st.AddJournal("maison", 1, "alice", "share", "bob")
+	srv.st.AddJournal("maison", 1, "alice", "share", "bob", 0)
 	j := alice.page(base + "/journal")
 	wants(t, j, "a créé le lien d’invité Zoé", "a retiré le lien d’invité Zoé", "a changé les partages bob")
 	if strings.Contains(j, links[0].Token) {

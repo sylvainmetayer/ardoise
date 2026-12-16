@@ -1071,7 +1071,7 @@ func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) er
 	if err := s.st.SaveBill(&b, []int64{to.ID}); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "settle", billLine(b), true)
+	s.record(c.page.P, c.actor, "settle", billLine(b), b.ID, true)
 	return done(w, r, c.page.Base+"/soldes", "settled")
 }
 
@@ -1105,6 +1105,8 @@ type billForm struct {
 	Piece                              *Attachment
 	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
 	FileAgain                          bool   // saisie refusée avec un fichier joint : le navigateur ne le garde pas, il faut le rechoisir
+	History                            []historyRow
+	HistoryBorn                        bool // la première ligne de l'historique est la naissance de la dépense
 }
 
 // articleRow est une ligne de la répartition « Par articles » : un article, son prix, qui le prend.
@@ -1166,6 +1168,11 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	}
 	if b != nil && c.uid != "" && c.page.Level >= levelParticipant && !c.page.P.DeletionDisabled {
 		if f.MoveTargets, err = s.moveTargets(c.uid, pid); err != nil {
+			return nil, err
+		}
+	}
+	if b != nil {
+		if f.History, f.HistoryBorn, err = s.billHistory(c, b.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -1568,7 +1575,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	lost := false
 	for _, nb := range bills {
-		s.record(c.page.P, c.actor, action, billLine(*nb), true)
+		s.record(c.page.P, c.actor, action, billLine(*nb), nb.ID, true)
 		s.checkBudget(c.page.P, *nb)
 		if data != nil {
 			// La dépense existe déjà : si la pièce échoue, elle reste et la personne en est avertie.
@@ -1576,7 +1583,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 				log.Printf("pièce de la dépense %d de %s non enregistrée : %d %s %v", nb.ID, pid, status, msg, err)
 				lost = true
 			} else {
-				s.record(c.page.P, c.actor, "attach", billLine(*nb), false)
+				s.record(c.page.P, c.actor, "attach", billLine(*nb), nb.ID, false)
 			}
 		}
 	}
@@ -1605,7 +1612,7 @@ func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.st.SaveBill(b, nil); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "trash", billLine(*b), true)
+	s.record(c.page.P, c.actor, "trash", billLine(*b), b.ID, true)
 	return done(w, r, c.page.Base, "trashed")
 }
 
@@ -1742,7 +1749,7 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.st.SaveMember(&m); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "member", name, false)
+	s.record(c.page.P, c.actor, "member", name, 0, false)
 	if id == 0 {
 		return done(w, r, c.page.Base+"/reglages", "member-added")
 	}

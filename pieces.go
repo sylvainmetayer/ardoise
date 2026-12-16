@@ -494,7 +494,7 @@ func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error
 	} else if status != 0 {
 		return refuse(status, msg)
 	}
-	s.record(c.page.P, c.actor, "attach", billLine(*b), false)
+	s.record(c.page.P, c.actor, "attach", billLine(*b), b.ID, false)
 	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "attached")
 }
 
@@ -517,7 +517,7 @@ func (s *server) webDetach(w http.ResponseWriter, r *http.Request, c wctx) error
 	if old != "" {
 		s.st.removePieces([]string{old})
 		s.st.TouchBill(c.page.P.ID, b.ID, s.now())
-		s.record(c.page.P, c.actor, "detach", billLine(*b), false)
+		s.record(c.page.P, c.actor, "detach", billLine(*b), b.ID, false)
 	}
 	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "detached")
 }

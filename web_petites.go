@@ -280,8 +280,8 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if err := s.st.MoveBill(c.page.P.ID, b.ID, &nb, owers); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "moveout", billLine(nb)+" ("+dest.Name+")", true)
-	s.record(&dest, c.actor, "movein", billLine(nb)+" ("+c.page.P.Name+")", true)
+	s.record(c.page.P, c.actor, "moveout", billLine(nb)+" ("+dest.Name+")", b.ID, true)
+	s.record(&dest, c.actor, "movein", billLine(nb)+" ("+c.page.P.Name+")", nb.ID, true)
 	s.checkBudget(&dest, nb)
 	return done(w, r, "/p/"+url.PathEscape(toID), "moved")
 }
@@ -444,7 +444,7 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 	}
 	months := map[string]bool{} // le plafond d'une catégorie se vérifie une fois par mois touché
 	for _, b := range changed {
-		s.record(c.page.P, c.actor, "edit", billLine(*b), false)
+		s.record(c.page.P, c.actor, "edit", billLine(*b), b.ID, false)
 		if m := time.Unix(b.Timestamp, 0).Format("2006-01"); cat != nil && b.CategoryID == *cat && !months[m] {
 			months[m] = true
 			s.checkBudget(c.page.P, *b)

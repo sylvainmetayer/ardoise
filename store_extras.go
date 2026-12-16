@@ -47,6 +47,8 @@ var addedColumns = []string{
 	`ALTER TABLE projects ADD COLUMN reminded_ts INTEGER NOT NULL DEFAULT 0`,
 	// API v1 : la dépense créée avec cette clé, pour la rendre à l'appli qui rejoue sa demande. 0 : pas encore écrite.
 	`ALTER TABLE idempotency ADD COLUMN bill_id INTEGER NOT NULL DEFAULT 0`,
+	// Journal : la dépense concernée, pour l'historique de sa page. 0 : une autre action, ou une ligne écrite avant cette colonne.
+	`ALTER TABLE journal ADD COLUMN bill_id INTEGER NOT NULL DEFAULT 0`,
 }
 
 func (s *Store) migrate() error {
@@ -104,9 +106,28 @@ type JournalEntry struct {
 	Actor, Action, What string
 }
 
-func (s *Store) AddJournal(projectID string, ts int64, actor, action, what string) error {
-	_, err := s.db.Exec(`INSERT INTO journal(project_id, ts, actor, action, what) VALUES(?,?,?,?,?)`, projectID, ts, actor, action, what)
+// AddJournal : billID est la dépense concernée, 0 si l'action n'en vise pas.
+func (s *Store) AddJournal(projectID string, ts int64, actor, action, what string, billID int64) error {
+	_, err := s.db.Exec(`INSERT INTO journal(project_id, ts, actor, action, what, bill_id) VALUES(?,?,?,?,?,?)`, projectID, ts, actor, action, what, billID)
 	return err
+}
+
+// BillJournal rend les lignes du journal d'une dépense, de la plus ancienne à la plus récente.
+func (s *Store) BillJournal(projectID string, billID int64) ([]JournalEntry, error) {
+	rows, err := s.db.Query(`SELECT ts, actor, action, what FROM journal WHERE project_id=? AND bill_id=? ORDER BY id`, projectID, billID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []JournalEntry
+	for rows.Next() {
+		var e JournalEntry
+		if err := rows.Scan(&e.Ts, &e.Actor, &e.Action, &e.What); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) Journal(projectID string, limit int) ([]JournalEntry, error) {

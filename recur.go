@@ -108,7 +108,7 @@ func (s *server) repeatBill(b Bill) error {
 		if err := s.st.RepeatBill(&b, &nb, owers); err != nil {
 			return err
 		}
-		s.record(&p, "Ardoise", "repeat", billLine(nb), false)
+		s.record(&p, "Ardoise", "repeat", billLine(nb), nb.ID, false)
 		nb.OwerIDs = owers
 		b, created = nb, true
 	}
