@@ -18,7 +18,14 @@
       {{if $.Can 2}}<form method="post" action="{{$.Base}}/rembourser">
         <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}"><input type="hidden" name="amount" value="{{.Raw}}">
         <button class="btn" type="submit" aria-label="{{$.T "C’est fait"}} : {{.FromName}} {{$.T "donne"}} {{money .Amount}} {{$.T "à"}} {{.ToName}}">{{$.T "C’est fait"}}</button>
-      </form>{{end}}
+      </form>
+      <details class="settle-part"><summary>{{$.T "Autre montant"}}</summary>
+        <form class="inline" method="post" action="{{$.Base}}/rembourser">
+          <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}">
+          <div class="field"><label for="part-{{.From}}-{{.To}}">{{$.Tf "Ce que %s a donné à %s" .FromName .ToName}}</label><input class="input num" id="part-{{.From}}-{{.To}}" name="amount" inputmode="decimal" autocomplete="off" required></div>
+          <button class="btn" type="submit">{{$.T "Enregistrer"}}</button>
+        </form>
+      </details>{{end}}
     </li>{{end}}
   </ul>
   <p class="small muted">{{.T "« C’est fait » ajoute une dépense de remboursement, que tu peux supprimer depuis la liste."}}</p>

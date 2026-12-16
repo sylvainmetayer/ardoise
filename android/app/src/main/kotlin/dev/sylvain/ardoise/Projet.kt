@@ -263,15 +263,28 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         val names = d.members.associate { it.id to it.name }
         val from = names[t.from] ?: "?"
         val to = names[t.to] ?: "?"
+        // Le montant proposé, à changer si une partie seulement est rendue.
+        var typed by remember(t) { mutableStateOf(String.format(java.util.Locale.ROOT, "%.2f", t.amount).replace('.', ',')) }
+        val amount = compute(typed)?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it < 1e9 }
         AlertDialog(
             onDismissRequest = { settling = null },
             title = { Text(stringResource(R.string.settle_title)) },
-            text = { Text(stringResource(R.string.plan_line, from, money(t.amount, d.project.currency), to)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.plan_line, from, money(t.amount, d.project.currency), to))
+                    OutlinedTextField(
+                        typed, { typed = it }, Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true, isError = amount == null,
+                        label = { Text(stringResource(R.string.form_amount)) },
+                        supportingText = { Text(stringResource(R.string.settle_part)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+            },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = amount != null, onClick = {
                     settling = null
                     // Comme le site : une dépense « de → à » payée par qui rembourse, pour qui reçoit seul.
-                    val b = Bill(0, "$from → $to", "", round(t.amount * 100) / 100, System.currentTimeMillis() / 1000, t.from, listOf(t.to), d.reimbursementCategory.takeIf { it != 0L } ?: -11, 0)
+                    val b = Bill(0, "$from → $to", "", amount!!, System.currentTimeMillis() / 1000, t.from, listOf(t.to), d.reimbursementCategory.takeIf { it != 0L } ?: -11, 0)
                     vm.saveBill(b)
                 }) { Text(stringResource(R.string.save)) }
             },

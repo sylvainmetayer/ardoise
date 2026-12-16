@@ -70,6 +70,7 @@
     <string name="balance_lines">Les dépenses qui comptent, avec ce qu’elles ajoutent ou retirent au solde</string>
     <string name="plan_title">Pour équilibrer</string>
     <string name="plan_settle">Remboursé</string>
+    <string name="settle_part">Changez le montant si une partie seulement est rendue.</string>
     <string name="settle_title">Enregistrer ce remboursement ?</string>
     <string name="search">Rechercher</string>
     <string name="search_none">Aucune dépense ne correspond.</string>

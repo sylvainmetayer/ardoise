@@ -73,6 +73,7 @@
     <string name="balance_lines">The expenses that count, with what each adds to or takes off the balance</string>
     <string name="plan_title">To settle up</string>
     <string name="plan_settle">Paid back</string>
+    <string name="settle_part">Change the amount if only part of it is paid back.</string>
     <string name="settle_title">Record this repayment?</string>
     <string name="search">Search</string>
     <string name="search_none">No expense matches.</string>
