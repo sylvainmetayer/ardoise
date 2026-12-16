@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS attachments(
   bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
   name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, ts INTEGER NOT NULL, file TEXT NOT NULL,
   PRIMARY KEY(project_id, bill_id));
+-- Passage d'un compte dans la liste des dépenses d'un projet : prev, le passage précédent, d'où partent les repères « Nouveau » ; last, le plus récent.
+CREATE TABLE IF NOT EXISTS visits(
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL, prev INTEGER NOT NULL, last INTEGER NOT NULL,
+  PRIMARY KEY(project_id, user_id));
 `
 
 // Colonnes ajoutées après la première version : ALTER échoue si elles existent déjà, ce qui est attendu.
@@ -126,6 +131,40 @@ func (s *Store) BillJournal(projectID string, billID int64) ([]JournalEntry, err
 			return nil, err
 		}
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// visitWindow : tant que le dernier accès date de moins que cela, c'est la même visite (rechargement, retour d'une dépense, suite de la liste).
+const visitWindow = 30 * 60
+
+// Visit note l'accès de ce compte à la liste du projet et rend le passage précédent, d'où partent les repères.
+// Première visite : maintenant, donc aucun repère.
+func (s *Store) Visit(projectID, uid string, now int64) (prev int64, err error) {
+	err = s.db.QueryRow(`INSERT INTO visits(project_id, user_id, prev, last) VALUES(?,?,?,?)
+		ON CONFLICT(project_id, user_id) DO UPDATE SET prev=CASE WHEN ?-last >= ? THEN last ELSE prev END, last=?
+		RETURNING prev`, projectID, uid, now, now, now, visitWindow, now).Scan(&prev)
+	return prev, err
+}
+
+// Fresh rend les dépenses que d'autres que uid ont ajoutées ou modifiées depuis since : true si la dépense est née depuis.
+func (s *Store) Fresh(projectID, uid string, since int64) (map[int64]bool, error) {
+	rows, err := s.db.Query(`SELECT j.bill_id, MAX(j.action IN ('add','repeat','settle','movein')) FROM journal j
+		JOIN bills b ON b.id=j.bill_id AND b.project_id=j.project_id
+		WHERE j.project_id=? AND b.deleted=0 AND j.ts>? AND j.actor<>?
+		AND j.action IN ('add','repeat','settle','movein','edit','restore') GROUP BY j.bill_id`, projectID, since, uid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		var born bool
+		if err := rows.Scan(&id, &born); err != nil {
+			return nil, err
+		}
+		out[id] = born
 	}
 	return out, rows.Err()
 }

@@ -83,6 +83,7 @@ details.more > div { display: grid; gap: var(--space-md); padding-bottom: var(--
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2xs) var(--space-md); padding: var(--space-sm) 0; text-decoration: none; color: inherit; }
 .row:hover { background: var(--color-paper-2); }
 .row-what { font-weight: 600; overflow-wrap: anywhere; }
+.row-flag { display: inline-block; padding: 0 var(--space-xs); border: var(--rule-hair) solid var(--color-control-edge); border-radius: var(--radius-pill); font-size: var(--text-sm); font-weight: 400; color: var(--color-ink-2); white-space: nowrap; }
 .row-amount { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .row-meta { font-size: var(--text-sm); color: var(--color-muted); }
 .row-meta.num { text-align: right; }
