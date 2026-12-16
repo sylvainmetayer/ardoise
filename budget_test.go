@@ -311,3 +311,36 @@ func TestNtfySentencesTranslated(t *testing.T) {
 		}
 	}
 }
+
+// Ce que les répétitions ajouteront encore au mois : plusieurs passages, une fin, un mois suivant.
+func TestUpcoming(t *testing.T) {
+	until := "2026-12-17"
+	out := upcoming([]Bill{
+		{Timestamp: at("2026-12-10"), Amount: 10, CategoryID: 1, Repeat: "w", RepeatFreq: 1}, // le 17, le 24 et le 31
+		{Timestamp: at("2026-11-20"), Amount: 5, CategoryID: 1, Repeat: "m", RepeatFreq: 1},  // le 20
+		{Timestamp: at("2026-12-05"), Amount: 99, CategoryID: 1, Repeat: "m", RepeatFreq: 1}, // en janvier
+		{Timestamp: at("2026-12-10"), Amount: 1, CategoryID: 2, Repeat: "w", RepeatFreq: 1, RepeatUntil: &until},
+		{Timestamp: at("2026-12-10"), Amount: 99, CategoryID: 2, Repeat: "n"},
+	}, time.Unix(at("2026-12-15"), 0))
+	if len(out) != 2 || out[1] != 35 || out[2] != 1 {
+		t.Errorf("à venir : %v", out)
+	}
+}
+
+func TestBudgetUpcomingOnStats(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	srv.now = func() int64 { return at("2026-12-15") }
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	cats, _ := srv.st.Labels("maison", "categories", "a")
+	ms, _ := srv.st.Members("maison", 0)
+	c, id := itoa(cats[0].ID), itoa(ms[0].ID)
+	alice.post("/p/maison/budgets", url.Values{"budget-" + c: {"100"}})
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"60"}, "what": {"x"}, "payer": {id}, "for": {id}, "date": {"2026-12-10"}, "cat": {c}, "repeat": {"b"}})
+	wants(t, alice.page("/p/maison/stats"), "60 % du plafond", "à venir", "dépassement prévu de 20,00")
+	alice.post("/p/maison/archiver", url.Values{"on": {"1"}})
+	if strings.Contains(alice.page("/p/maison/stats"), "à venir") {
+		t.Error("projet archivé : ses répétitions sont arrêtées")
+	}
+}

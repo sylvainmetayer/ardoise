@@ -340,7 +340,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
                     Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
-                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }) { editing = it }
+                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
@@ -356,7 +356,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 @Composable
 private fun Bills(
     d: ProjectData, canWrite: Boolean, shared: Boolean, busy: Boolean, status: Int,
-    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onFilter: () -> Unit, onOpen: (Long) -> Unit,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onFilter: () -> Unit, onHistory: suspend (Long) -> History?, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
@@ -550,6 +550,7 @@ private fun Bills(
                         } else if (!b.hasAttachment) {
                             Text(stringResource(R.string.piece_none))
                         }
+                        HistoryOf(b.id, onHistory)
                     }
                 }
             },
@@ -1222,3 +1223,35 @@ internal fun DateBound(label: Int, value: String, onPick: (String) -> Unit) {
         ) { DatePicker(state) }
     }
 }
+
+/** L'historique d'une dépense, lu au serveur quand on le demande : il n'est pas dans la copie du téléphone. */
+@Composable
+private fun HistoryOf(id: Long, load: suspend (Long) -> History?) {
+    var open by rememberSaveable(id) { mutableStateOf(false) }
+    if (!open) {
+        TextButton(onClick = { open = true }) { Text(stringResource(R.string.history_show)) }
+        return
+    }
+    var loading by remember(id) { mutableStateOf(true) }
+    var history by remember(id) { mutableStateOf<History?>(null) }
+    LaunchedEffect(id) { history = load(id); loading = false }
+    Text(stringResource(R.string.history_title), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+    val h = history
+    when {
+        loading -> Loading()
+        h == null -> Text(stringResource(R.string.history_failed))
+        else -> {
+            h.rows.forEach { e ->
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    Text("${e.actor} ${e.did}")
+                    if (e.what.isNotEmpty()) Text(e.what, style = MaterialTheme.typography.bodySmall)
+                    Text(showMoment(e.timestamp), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (!h.complete) Text(stringResource(R.string.history_partial), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private fun showMoment(ts: Long): String =
+    java.time.Instant.ofEpochSecond(ts).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))

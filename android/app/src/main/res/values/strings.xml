@@ -77,6 +77,10 @@
     <string name="settle_title">Record this repayment?</string>
     <string name="search">Search</string>
     <string name="search_none">No expense matches.</string>
+    <string name="history_show">Show history</string>
+    <string name="history_title">History</string>
+    <string name="history_failed">History unavailable: it needs a connection and an up-to-date server.</string>
+    <string name="history_partial">Older actions were not kept.</string>
     <string name="detail_field">%1$s: %2$s</string>
     <string name="detail_open">see the details</string>
     <string name="detail_edit">Edit</string>
@@ -154,6 +158,8 @@
     <string name="stats_none">No expense over this period.</string>
     <string name="stats_open_bills">Show these expenses</string>
     <string name="stats_no_category">No category</string>
+    <string name="stats_coming">%1$s to come this month</string>
+    <string name="stats_coming_over">%1$s to come this month, expected to exceed by %2$s</string>
     <string name="stats_of_cap">%1$s of %2$s</string>
     <string name="manage_people">People</string>
     <string name="manage_parts">Shares: %1$s</string>

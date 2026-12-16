@@ -508,6 +508,25 @@ func (s *server) apiLiveBill(w http.ResponseWriter, r *http.Request, c apiCtx, n
 	return p, b, err == nil, err
 }
 
+// apiHistory : les lignes du journal de la dépense, avec les phrases du site dans la langue demandée.
+func (s *server) apiHistory(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, b, ok, err := s.apiLiveBill(w, r, c, levelViewer)
+	if !ok || err != nil {
+		return err
+	}
+	entries, err := s.st.BillJournal(p.ID, b.ID)
+	if err != nil {
+		return err
+	}
+	pg, rows := page{Lang: langOf(r)}, make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		rows = append(rows, map[string]any{"timestamp": e.Ts, "actor": pg.journalActor(e.Actor), "did": pg.T(actions[e.Action][0]), "what": e.What})
+	}
+	w.Header().Set("Vary", "Accept-Language")
+	writeJSON(w, http.StatusOK, map[string]any{"complete": bornIn(entries), "entries": rows})
+	return nil
+}
+
 func (s *server) apiGetPiece(w http.ResponseWriter, r *http.Request, c apiCtx) error {
 	p, b, ok, err := s.apiLiveBill(w, r, c, levelViewer)
 	if !ok || err != nil {

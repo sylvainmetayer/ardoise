@@ -88,6 +88,8 @@ class Api(private val server: String, private val token: String? = null) : Remot
         call("DELETE", "${project(pid)}/links/$id", null)
     }
 
+    fun history(pid: String, id: Long): History = parseHistory(call("GET", "${project(pid)}/bills/$id/history", null))
+
     private fun caps(json: String): Map<Long, Double> =
         org.json.JSONArray(json).let { a -> (0 until a.length()).associate { a.getJSONObject(it).run { getLong("category_id") to getDouble("amount") } } }
 
@@ -194,6 +196,7 @@ class Api(private val server: String, private val token: String? = null) : Remot
             c.readTimeout = 20_000
             c.instanceFollowRedirects = false // un jeton ne suit pas une redirection
             c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("Accept-Language", java.util.Locale.getDefault().language)
             if (withToken && token != null) c.setRequestProperty("Authorization", "Bearer $token")
             if (key != null) c.setRequestProperty("Idempotency-Key", key)
             if (ticket != null) c.setRequestProperty("Ticket-Total", ticket)
@@ -213,4 +216,15 @@ class Api(private val server: String, private val token: String? = null) : Remot
             c.disconnect()
         }
     }
+}
+
+/** Une ligne de l'historique : la phrase vient du serveur, dans la langue du téléphone. */
+data class HistoryRow(val timestamp: Long, val actor: String, val did: String, val what: String)
+
+/** complete : la première ligne est la création de la dépense ; sinon les actions plus anciennes n'ont pas été gardées. */
+data class History(val complete: Boolean, val rows: List<HistoryRow>)
+
+fun parseHistory(json: String): History = JSONObject(json).let { o ->
+    val a = o.getJSONArray("entries")
+    History(o.getBoolean("complete"), (0 until a.length()).map { a.getJSONObject(it).run { HistoryRow(getLong("timestamp"), getString("actor"), getString("did"), getString("what")) } })
 }

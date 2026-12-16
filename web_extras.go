@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -237,13 +238,14 @@ type historyRow struct{ When, Actor, Did, What string }
 // Même droit de lecture que la page Journal, dont elle reprend les lignes.
 func (s *server) billHistory(c wctx, billID int64) (rows []historyRow, born bool, err error) {
 	entries, err := s.st.BillJournal(c.page.P.ID, billID)
-	for i, e := range entries {
-		if i == 0 {
-			born = e.Action == "add" || e.Action == "repeat" || e.Action == "settle" || e.Action == "movein"
-		}
+	for _, e := range entries {
 		rows = append(rows, historyRow{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor), c.page.T(actions[e.Action][0]), e.What})
 	}
-	return rows, born, err
+	return rows, bornIn(entries), err
+}
+
+func bornIn(entries []JournalEntry) bool {
+	return len(entries) > 0 && slices.Contains([]string{"add", "repeat", "settle", "movein"}, entries[0].Action)
 }
 
 // --- Corbeille
@@ -504,6 +506,7 @@ type budgetStat struct {
 	Pct        int // borné à 100
 	Over       bool
 	Note       string
+	Next       string // ce que les répétitions ajouteront encore ce mois-ci
 }
 
 type budgetRow struct {
@@ -799,6 +802,10 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	if err != nil {
 		return err
 	}
+	var coming map[int64]float64
+	if c.page.P.ArchivedTs == nil && !s.demo { // sinon les répétitions sont arrêtées
+		coming = upcoming(bills, time.Unix(s.now(), 0))
+	}
 	for _, l := range cats {
 		limit, ok := caps[l.ID]
 		if !ok || l.Name == nil {
@@ -811,6 +818,12 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			bs.Note = c.page.Tf("Plafond dépassé de %s", money(spent-limit))
 		} else {
 			bs.Note = c.page.Tf("%d %% du plafond", bs.Pct)
+		}
+		if next := coming[l.ID]; next >= cent {
+			bs.Next = c.page.Tf("%s à venir", money(next))
+			if !bs.Over && spent+next-limit >= cent {
+				bs.Next += ", " + c.page.Tf("dépassement prévu de %s", money(spent+next-limit))
+			}
 		}
 		data.Budgets = append(data.Budgets, bs)
 	}

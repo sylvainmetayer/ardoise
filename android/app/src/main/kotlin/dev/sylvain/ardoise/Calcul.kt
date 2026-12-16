@@ -300,6 +300,25 @@ fun repeats(bills: List<Bill>, zone: java.time.ZoneId): List<Repeated> = bills.f
     if (until != null && next > until) null else Repeated(b, next, until)
 }.sortedBy { it.next }
 
+/** Par catégorie, ce que les dépenses répétées ajouteront encore au mois de today. Même règle que upcoming du serveur (recur.go). */
+fun upcoming(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.ZoneId): Map<Long, Double> {
+    val start = today.withDayOfMonth(1)
+    val end = start.plusMonths(1)
+    val out = mutableMapOf<Long, Double>()
+    for (b in bills) {
+        if (b.deleted) continue
+        val until = b.repeatUntil?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        var at = b
+        for (guard in 0 until 1000) { // une date absurde ne doit pas bloquer l'écran
+            val next = nextRepeat(at, zone) ?: break
+            if (next >= end || until != null && next > until) break
+            if (next >= start) out[b.categoryId] = (out[b.categoryId] ?: 0.0) + b.amount
+            at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond())
+        }
+    }
+    return out
+}
+
 /** Une dépense répétée ramenée à un montant moyen par mois, comme monthlyCost du serveur. « b » et « s » ignorent le pas. */
 fun monthlyCost(b: Bill): Double {
     val month = 365.25 / 12 // jours

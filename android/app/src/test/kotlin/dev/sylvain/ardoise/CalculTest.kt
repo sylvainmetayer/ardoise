@@ -305,4 +305,20 @@ class CalculTest {
         assertEquals(java.time.LocalDate.parse("2027-03-10"), rows[2].next)
         assertEquals(700.0, monthlyTotal(rows, -11), 1e-9) // 600 + 100, sans les 50 remboursés
     }
+
+    @Test
+    fun aVenirCeMois() {
+        val today = java.time.LocalDate.parse("2026-12-15")
+        val bills = listOf(
+            rep("w", "2026-12-10", amount = 10.0, id = 1), // le 17, le 24 et le 31
+            rep("m", "2026-11-20", amount = 5.0, id = 2), // le 20
+            rep("m", "2026-12-05", amount = 99.0, id = 3), // en janvier
+            rep("w", "2026-12-10", amount = 1.0, id = 4, until = "2026-12-17", cat = 7), // le 17 seulement
+            rep("d", "2026-12-10", amount = 99.0, id = 5, deleted = true),
+        )
+        val out = upcoming(bills, today, paris)
+        assertEquals(35.0, out[bills[0].categoryId]!!, 1e-9)
+        assertEquals(1.0, out[7L]!!, 1e-9)
+        assertEquals(2, out.size)
+    }
 }

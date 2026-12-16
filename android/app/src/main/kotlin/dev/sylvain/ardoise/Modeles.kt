@@ -410,6 +410,8 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
 
     fun addMember(name: String, weight: Double) = manage { depot.addMember(pid, name, weight) }
     fun patchMember(id: Long, name: String?, weight: Double?, activated: Boolean?) = manage { depot.patchMember(pid, id, name, weight, activated) }
+    /** Nul sans réseau, ou si le serveur est d'avant l'historique. */
+    suspend fun history(id: Long): History? = runCatching { depot.history(pid, id) }.getOrNull()
     fun setBudgets(budgets: Map<Long, Double>) = manage {
         val saved = depot.setBudgets(pid, budgets)
         _uiState.update { it.copy(budgets = saved) }
