@@ -1,0 +1,1 @@
+Les statistiques sont plus claires : le total et les 12 derniers mois en haut, puis les catégories ou les personnes. Touchez un mois pour voir son détail. La part de chacun s'affiche à côté de ce qu'il a payé.

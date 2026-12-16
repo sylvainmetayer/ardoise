@@ -1,0 +1,1 @@
+Clearer statistics: the total and the last 12 months at the top, then categories or people. Tap a month to see its details. Each person's share now shows next to what they paid.
