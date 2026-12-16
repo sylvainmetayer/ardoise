@@ -53,9 +53,9 @@ class SchemaTest {
         published.forEach { (version, orders) -> assertEquals("depuis la version $version", fresh, columns(orders + schema(version))) }
     }
 
-    @Test fun laMiseAJourFaitToutRelireSansRepere() {
-        assertEquals("UPDATE project SET since=NULL", schema(3).last())
-        assertEquals("UPDATE project SET since=NULL", schema(4).last())
+    @Test fun lePasDesRepetitionsFaitToutRelire() {
+        assertEquals("UPDATE project SET since=NULL", schema(3).first())
+        assertEquals(2, schema(4).size) // les deux tables des nouveautés, sans rien relire
         assertEquals(emptyList<String>(), schema(5))
     }
 }

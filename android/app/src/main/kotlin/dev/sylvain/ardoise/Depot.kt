@@ -38,6 +38,7 @@ interface Depot {
     suspend fun load(pid: String): ProjectData?
     /** La personne ouvre le projet : c'est un passage, d'où partent les repères « nouveau ». */
     suspend fun visit(pid: String) {}
+    suspend fun left(pid: String) {}
     /** Envoie la file d'attente du projet puis lit ce qui a changé sur le serveur. */
     suspend fun synchronize(pid: String)
     /** ticket : la photo du ticket lu, jointe à la dépense une fois celle-ci envoyée ; le fichier est copié, pas pris. */
@@ -79,6 +80,7 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
 
     override suspend fun load(pid: String) = io { base.load(pid) }
     override suspend fun visit(pid: String) = io { base.visit(pid); Unit }
+    override suspend fun left(pid: String) = io { base.left(pid); Unit }
     override suspend fun synchronize(pid: String) = io {
         syncTurn.withLock {
             // Ouvert par une notification avant toute lecture de la liste : la copie ne connaît pas encore le projet.

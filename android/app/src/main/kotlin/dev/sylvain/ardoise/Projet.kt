@@ -162,8 +162,9 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 
     // À l'ouverture, et à chaque retour dans l'appli.
     LifecycleResumeEffect(vm) {
+        vm.visible()
         vm.refresh()
-        onPauseOrDispose {}
+        onPauseOrDispose { vm.hidden() }
     }
     LaunchedEffect(ui.sessionLost, ui.gone) {
         if (ui.sessionLost) onSessionLost()

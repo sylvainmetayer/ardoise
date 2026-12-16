@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONException
 
 // L'état des écrans. Un écran lit uiState et appelle les méthodes ; ce qu'il doit faire une
@@ -256,8 +258,12 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     val site get() = depot.webProject(pid)
 
     init {
-        viewModelScope.launch { runCatching { depot.visit(pid) }; show() }
+        viewModelScope.launch { show() }
     }
+
+    /** L'écran arrive devant la personne, ou le quitte : les bornes d'une visite, d'où partent les repères « nouvelle ». */
+    fun visible() = viewModelScope.launch { runCatching { depot.visit(pid) }; show() }
+    fun hidden() = viewModelScope.launch { withContext(NonCancellable) { runCatching { depot.left(pid) } } } // le retour à la liste ferme aussi ce modèle
 
     // Une lecture ratée garde ce qui est à l'écran.
     private suspend fun show() {

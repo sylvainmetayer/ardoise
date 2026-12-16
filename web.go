@@ -623,7 +623,7 @@ type billRow struct {
 	Icon              string
 	Amount            float64
 	Piece             bool   // la dépense a une pièce jointe
-	Flag              string // « Nouveau » ou « Modifié » : ajoutée ou changée par d'autres depuis le passage précédent
+	Flag              string // « Nouvelle » ou « Modifiée » : ajoutée ou changée par d'autres depuis le passage précédent
 }
 
 type billDay struct {
@@ -820,7 +820,7 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		for _, d := range data.Days {
 			for i, row := range d.Rows {
 				if born, ok := fresh[row.ID]; ok {
-					d.Rows[i].Flag = c.page.T(map[bool]string{true: "Nouveau", false: "Modifié"}[born])
+					d.Rows[i].Flag = c.page.T(map[bool]string{true: "Nouvelle", false: "Modifiée"}[born])
 				}
 			}
 		}

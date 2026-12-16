@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS attachments(
   bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
   name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, ts INTEGER NOT NULL, file TEXT NOT NULL,
   PRIMARY KEY(project_id, bill_id));
--- Passage d'un compte dans la liste des dépenses d'un projet : prev, le passage précédent, d'où partent les repères « Nouveau » ; last, le plus récent.
+-- Passage d'un compte dans la liste des dépenses d'un projet : prev, le passage précédent, d'où partent les repères « Nouvelle » ; last, le plus récent.
 CREATE TABLE IF NOT EXISTS visits(
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL, prev INTEGER NOT NULL, last INTEGER NOT NULL,

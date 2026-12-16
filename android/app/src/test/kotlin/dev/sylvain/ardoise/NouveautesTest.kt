@@ -14,6 +14,11 @@ class NouveautesTest {
         assertEquals(mapOf(2L to MARK_CHANGED, 4L to MARK_NEW), marksOf(known, incoming, waiting = setOf(6L), tracking = true))
     }
 
+    @Test fun uneEcheanceNeMarquePasLAncienneDepense() {
+        val known = mapOf(1L to bill(1).copy(repeat = "m", repeatFreq = 3))
+        assertEquals(emptyMap<Long, Int>(), marksOf(known, listOf(bill(1).copy(hasAttachment = true)), emptySet(), tracking = true))
+    }
+
     @Test fun premiereLectureOuSynchroCompleteNeRepereRien() {
         assertEquals(emptyMap<Long, Int>(), marksOf(emptyMap(), listOf(bill(1), bill(2)), emptySet(), tracking = false))
     }

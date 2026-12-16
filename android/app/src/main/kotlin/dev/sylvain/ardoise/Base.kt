@@ -48,15 +48,19 @@ internal fun visitAt(old: Pair<Long, Long>?, now: Long): Pair<Long, Long> = when
     else -> old.first to now
 }
 
+private fun same(old: Bill?, b: Bill) =
+    old?.copy(repeat = b.repeat, repeatUntil = b.repeatUntil, repeatFreq = b.repeatFreq, hasAttachment = b.hasAttachment) == b
+
 /**
  * Les repères d'une lecture du serveur : les dépenses qu'elle apporte ou change sans que ce téléphone les ait envoyées
  * (ses envois reviennent identiques à ce que done a gardé). known : la copie avant la lecture ; tracking faux pour un
  * projet encore jamais lu ou relu en entier après une mise à jour : tout y serait « nouveau ».
+ * La répétition et la pièce jointe ne comptent pas : à chaque échéance, le serveur retire la répétition de l'ancienne dépense.
  * shortcut: une modification faite par la même personne depuis le site ou un autre téléphone est repérée aussi.
  */
 internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<Long>, tracking: Boolean): Map<Long, Int> =
     if (!tracking) emptyMap()
-    else incoming.filter { !it.deleted && it.id !in waiting && known[it.id] != it }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
+    else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
 internal const val SCHEMA = 5
@@ -86,12 +90,11 @@ internal fun schema(from: Int): List<String> = buildList {
         add("ALTER TABLE member ADD COLUMN user_id TEXT")
         add(modes)
     }
-    // Répétition et pièce jointe (3), pas de la répétition (4), repères de nouveautés (5) : tout est relu au prochain passage,
-    // et cette première lecture ne repère rien (marksOf).
+    // Répétition et pièce jointe (3), puis pas de la répétition (4) : tout est relu au prochain passage, sans rien repérer (marksOf).
+    if (from < 4) add("UPDATE project SET since=NULL")
     if (from < 5) {
         add(marks)
         add(visits)
-        add("UPDATE project SET since=NULL")
     }
 }
 
@@ -194,6 +197,9 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         db.insertWithOnConflict("visit", null, ContentValues().apply { put("pid", pid); put("prev", prev); put("last", last) }, SQLiteDatabase.CONFLICT_REPLACE)
         db.delete("mark", "pid=? AND ts<=?", arrayOf(pid, prev.toString()))
     }
+
+    /** La personne quitte l'écran : ce que la synchronisation a apporté pendant la visite est vu, et ne reviendra pas à la suivante. */
+    fun left(pid: String, now: Long = System.currentTimeMillis()) = tx { db -> db.execSQL("UPDATE visit SET last=? WHERE pid=?", arrayOf<Any>(now, pid)) }
 
     fun clearRefused(pid: String) {
         writableDatabase.execSQL("UPDATE project SET refused=0 WHERE id=?", arrayOf(pid))
