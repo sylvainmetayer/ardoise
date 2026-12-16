@@ -70,17 +70,19 @@ data class BalanceDetail(val paid: Double, val share: Double, val given: Double,
  * de la plus ancienne à la plus récente, pour que la somme des lignes soit exactement le solde ; la part se déduit du solde.
  */
 fun balanceDetail(members: List<Member>, bills: List<Bill>, id: Long, reimbursementCategory: Long): BalanceDetail {
-    fun cents(v: Double) = (Math.round(abs(v) * 100) * Math.signum(v)).toLong() // à l'écart de zéro, comme le serveur
+    fun cents(v: Double) = java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP).movePointRight(2).toLong() // l'arrondi de « %.2f », celui des montants affichés
     var cum = 0.0
     var shown = 0L
     var paid = 0.0
     var given = 0.0
     var received = 0.0
     val lines = ArrayList<Pair<Bill, Double>>()
-    for (b in bills.filter { it.payerId == id || id in it.owerIds }.sortedWith(compareBy({ it.timestamp }, { it.id }))) {
+    val mine = bills.filter { it.payerId == id || id in it.owerIds }.sortedWith(compareBy({ it.timestamp }, { it.id }))
+    val total = balances(members, bills).getValue(id) // le solde de l'onglet Soldes : la dernière ligne retombe dessus, même sur un demi-centime
+    for (b in mine) {
         val effect = balances(members, listOf(b)).getValue(id)
         cum += effect
-        val c = cents(cum)
+        val c = cents(if (b === mine.last()) total else cum)
         lines += b to (c - shown) / 100.0
         shown = c
         val p = if (b.payerId == id) b.amount else 0.0
