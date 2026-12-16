@@ -158,6 +158,13 @@ fun compute(text: String): Double? {
     return terms.sum()
 }
 
+/** Les dépenses déjà saisies qui ressemblent à une nouvelle (#64) : même montant (au demi-centime), date à un jour près, hors corbeille et remboursements. La plus récente d'abord. */
+fun similar(bills: List<Bill>, amount: Double, day: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): List<Bill> =
+    bills.filter {
+        !it.deleted && abs(it.amount - amount) < 0.005 && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) &&
+            abs(java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochSecond(it.timestamp).atZone(zone).toLocalDate(), day)) <= 1
+    }.sortedByDescending { it.timestamp }
+
 /** Les filtres de la liste des dépenses. Nul (0 pour person) : tout ; category 0 : sans catégorie. person : payeur ou bénéficiaire. from compris, to exclu. */
 data class Filter(val category: Long? = null, val mode: Long? = null, val person: Long = 0, val from: Long = 0, val to: Long = Long.MAX_VALUE) {
     val active get() = this != Filter()

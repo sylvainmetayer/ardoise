@@ -1019,6 +1019,18 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             OutlinedButton(onClick = { picking = 1 }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.form_date, showDate(LocalDate.ofEpochDay(day))))
             }
+            // Un simple avis, jamais bloquant : une dépense saisie pour le même ticket par une autre personne (#64).
+            if (bill == null) {
+                val total = if (items == null) parseAmount(amount) else (items.sumOf { it.cents } / 100.0).takeIf { it > 0 }
+                val twin = total?.let { t -> similar(d.bills, t, LocalDate.ofEpochDay(day), ZoneId.systemDefault(), d.reimbursementCategory).firstOrNull() }
+                if (twin != null) {
+                    Text(
+                        stringResource(R.string.form_similar, twin.what, showDate(dateOf(twin.timestamp)), d.members.firstOrNull { it.id == twin.payerId }?.name.orEmpty(), money(twin.amount, d.project.currency)),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
             Text(stringResource(R.string.form_payer), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 people.forEach { m -> FilterChip(selected = payer == m.id, onClick = { payer = m.id }, label = { Text(m.name) }) }
