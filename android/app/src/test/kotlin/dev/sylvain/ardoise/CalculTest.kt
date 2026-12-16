@@ -160,6 +160,24 @@ class CalculTest {
         assertEquals(setOf(5L, 0L), s.byCategory.keys)
     }
 
+    @Test fun detailDuSolde() {
+        val ms = listOf(Member(1, "A", 1.0, true), Member(2, "B", 2.0, true), Member(3, "C", 1.0, true))
+        // Des tiers qui ne tombent pas juste, un remboursement, une personne disparue (9) parmi les bénéficiaires.
+        val bills = (1L..7).map { Bill(it, "x", "", 10.0, it, 1, listOf(1, 2), 0, 0) } +
+            Bill(8, "Rbt", "", 5.0, 8, 3, listOf(1), -11, 0) + Bill(9, "Y", "", 9.0, 9, 3, listOf(3, 9), 0, 0)
+        val bal = balances(ms, bills)
+        for (m in ms) {
+            val d = balanceDetail(ms, bills, m.id, -11)
+            assertEquals(Math.round(bal.getValue(m.id) * 100) / 100.0, d.balance, 1e-9)
+            assertEquals(d.balance, d.lines.sumOf { Math.round(it.second * 100) } / 100.0, 1e-9) // la somme des lignes écrites est le solde écrit
+            assertEquals(d.balance, d.paid - d.share + d.given - d.received, 1e-9)
+        }
+        val a = balanceDetail(ms, bills, 1, -11)
+        assertEquals((8L downTo 1L).toList(), a.lines.map { it.first.id }) // du plus récent au plus ancien
+        assertEquals(70.0, a.paid, 1e-9)
+        assertEquals(5.0, a.received, 1e-9)
+    }
+
     @Test fun exportCsv() {
         val d = ProjectData(
             Project("p", "Projet", false), listOf(Member(1, "Alice", 1.0, true), Member(2, "Bob, dit \"B\"", 1.0, true)),

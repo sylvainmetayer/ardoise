@@ -60,6 +60,12 @@
     <string name="balance_gets">reçoit</string>
     <string name="balance_owes">doit</string>
     <string name="balance_even">à jour</string>
+    <string name="balance_open">voir d’où vient ce solde</string>
+    <string name="balance_given">Remboursements donnés</string>
+    <string name="balance_received">Remboursements reçus</string>
+    <string name="balance_total">Solde</string>
+    <string name="balance_formula">Solde = payé − part + remboursements donnés − remboursements reçus.</string>
+    <string name="balance_lines">Les dépenses qui comptent, avec ce qu’elles ajoutent ou retirent au solde</string>
     <string name="plan_title">Pour équilibrer</string>
     <string name="plan_settle">Remboursé</string>
     <string name="settle_title">Enregistrer ce remboursement ?</string>

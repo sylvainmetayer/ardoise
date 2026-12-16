@@ -637,6 +637,8 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
     val plan = remember(bal) { settlePlan(bal, d.members.map { it.id }) }
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
     val shown = d.members.filter { it.activated || abs(bal[it.id] ?: 0.0) >= 0.005 }
+    var who by rememberSaveable { mutableStateOf<Long?>(null) } // la personne dont on lit le détail
+    d.members.firstOrNull { it.id == who }?.let { BalanceDetailDialog(d, it) { who = null } }
     val context = LocalContext.current
     val resources = LocalResources.current
     // Le bilan en texte, pour n'importe quelle messagerie : les soldes, puis qui doit combien à qui.
@@ -670,6 +672,7 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
                             )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.balance_open)) { who = m.id },
                     )
                     HorizontalDivider()
                 }
@@ -697,6 +700,40 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
             }
         }
     }
+}
+
+/** D'où vient le solde d'une personne : ce qu'elle a payé, sa part, ses remboursements, puis les dépenses qui comptent et leur effet. */
+@Composable
+private fun BalanceDetailDialog(d: ProjectData, m: Member, onClose: () -> Unit) {
+    val detail = remember(d.members, d.bills, m.id) { balanceDetail(d.members, d.bills, m.id, d.reimbursementCategory) }
+    val cur = d.project.currency
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(m.name) },
+        text = {
+            LazyColumn {
+                item {
+                    listOf(
+                        R.string.stats_paid to money(detail.paid, cur), R.string.stats_share to money(detail.share, cur),
+                        R.string.balance_given to money(detail.given, cur), R.string.balance_received to money(detail.received, cur),
+                        R.string.balance_total to signed(detail.balance, cur),
+                    ).forEach { (label, v) -> Row { Text(stringResource(label), Modifier.weight(1f)); Text(v) } }
+                    Text(stringResource(R.string.balance_formula), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.balance_lines), Modifier.padding(top = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                }
+                items(detail.lines, key = { it.first.id }) { (b, effect) ->
+                    Row(Modifier.padding(vertical = 6.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(b.what)
+                            Text(showDate(dateOf(b.timestamp)) + ", " + money(b.amount, cur), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(signed(effect, cur))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 /** Un article en cours de saisie : son montant est encore du texte. */

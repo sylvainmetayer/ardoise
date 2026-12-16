@@ -62,6 +62,35 @@ fun balances(members: List<Member>, bills: List<Bill>): Map<Long, Double> {
     return bal
 }
 
+/** D'où vient le solde d'une personne. lines : les dépenses qui comptent pour elle, de la plus récente à la plus ancienne, avec leur effet au centime. */
+data class BalanceDetail(val paid: Double, val share: Double, val given: Double, val received: Double, val balance: Double, val lines: List<Pair<Bill, Double>>)
+
+/**
+ * Comme webBalanceOf du serveur : l'effet d'une dépense est celui que balances() lui donne seule, arrondi au centime en cumulé
+ * de la plus ancienne à la plus récente, pour que la somme des lignes soit exactement le solde ; la part se déduit du solde.
+ */
+fun balanceDetail(members: List<Member>, bills: List<Bill>, id: Long, reimbursementCategory: Long): BalanceDetail {
+    fun cents(v: Double) = (Math.round(abs(v) * 100) * Math.signum(v)).toLong() // à l'écart de zéro, comme le serveur
+    var cum = 0.0
+    var shown = 0L
+    var paid = 0.0
+    var given = 0.0
+    var received = 0.0
+    val lines = ArrayList<Pair<Bill, Double>>()
+    for (b in bills.filter { it.payerId == id || id in it.owerIds }.sortedWith(compareBy({ it.timestamp }, { it.id }))) {
+        val effect = balances(members, listOf(b)).getValue(id)
+        cum += effect
+        val c = cents(cum)
+        lines += b to (c - shown) / 100.0
+        shown = c
+        val p = if (b.payerId == id) b.amount else 0.0
+        if (reimbursementCategory != 0L && b.categoryId == reimbursementCategory) { given += p; received += p - effect } else paid += p
+    }
+    fun r(v: Double) = cents(v) / 100.0
+    val balance = shown / 100.0
+    return BalanceDetail(r(paid), r(r(paid) + r(given) - r(received) - balance), r(given), r(received), balance, lines.asReversed())
+}
+
 /** La personne du compte (lié par son nom) ou du lien d'invité dans le projet, si elle y est active. */
 fun selfMember(members: List<Member>, me: String?, guestMember: Long) =
     members.firstOrNull { it.activated && ((me != null && it.userId == me) || it.id == guestMember) }

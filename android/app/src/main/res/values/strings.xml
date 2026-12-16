@@ -63,6 +63,12 @@
     <string name="balance_gets">gets back</string>
     <string name="balance_owes">owes</string>
     <string name="balance_even">settled</string>
+    <string name="balance_open">see where this balance comes from</string>
+    <string name="balance_given">Reimbursements given</string>
+    <string name="balance_received">Reimbursements received</string>
+    <string name="balance_total">Balance</string>
+    <string name="balance_formula">Balance = paid − share + reimbursements given − reimbursements received.</string>
+    <string name="balance_lines">The expenses that count, with what each adds to or takes off the balance</string>
     <string name="plan_title">To settle up</string>
     <string name="plan_settle">Paid back</string>
     <string name="settle_title">Record this repayment?</string>
