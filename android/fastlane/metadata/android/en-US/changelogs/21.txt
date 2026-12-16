@@ -1,0 +1,4 @@
+• What's new: expenses added or changed since your last visit are marked in the list
+• Free date range in filters and statistics
+• Repeating expenses: choose the interval, for example every 3 months
+• The duplicate notice also recognises a receipt split by items

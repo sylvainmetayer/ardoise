@@ -1,0 +1,4 @@
+• Nouveautés : les dépenses ajoutées ou modifiées depuis votre dernière visite sont repérées dans la liste
+• Dates libres « Du / Au » dans les filtres et les statistiques
+• Dépenses répétées : choisissez le rythme, par exemple tous les 3 mois
+• L'avis de doublon reconnaît aussi un ticket réparti par articles
