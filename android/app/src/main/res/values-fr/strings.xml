@@ -57,6 +57,8 @@
     <string name="bill_line">%1$s, payé par %2$s</string>
     <string name="bill_reimbursement">Remboursement</string>
     <string name="bill_waiting">Pas encore envoyée</string>
+    <string name="bill_new">Nouvelle</string>
+    <string name="bill_changed">Modifiée</string>
     <string name="balance_gets">reçoit</string>
     <string name="balance_owes">doit</string>
     <string name="balance_even">à jour</string>
@@ -201,6 +203,11 @@
     <string name="form_error_amount">Indiquez un montant supérieur à zéro.</string>
     <string name="form_error_payer">Choisissez qui a payé.</string>
     <string name="form_error_owers">Choisissez au moins une personne concernée.</string>
+    <plurals name="fresh">
+        <item quantity="one">%d dépense ajoutée ou modifiée depuis votre dernière visite.</item>
+        <item quantity="other">%d dépenses ajoutées ou modifiées depuis votre dernière visite.</item>
+        <item quantity="many">%d dépenses ajoutées ou modifiées depuis votre dernière visite.</item>
+    </plurals>
     <plurals name="waiting">
         <item quantity="one">%d saisie attend le retour du réseau.</item>
         <item quantity="other">%d saisies attendent le retour du réseau.</item>

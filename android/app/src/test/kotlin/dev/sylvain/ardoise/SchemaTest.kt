@@ -18,9 +18,14 @@ class SchemaTest {
         "CREATE TABLE bill(pid TEXT NOT NULL, id INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(pid, id))",
         "CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, bill_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL)",
     )
+    private val tables5 = tables3 + listOf(
+        "CREATE TABLE mark(pid TEXT NOT NULL, id INTEGER NOT NULL, kind INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(pid, id))",
+        "CREATE TABLE visit(pid TEXT PRIMARY KEY, prev INTEGER NOT NULL, last INTEGER NOT NULL)",
+    )
     private val published = mapOf(
         3 to tables3, // 0.1.0
         4 to tables3, // mêmes tables, tout est relu pour le pas des répétitions
+        5 to tables5, // repères de nouveautés : mark et visit
     )
 
     /** Les colonnes de chaque table, dans l'ordre, une fois les ordres passés sur une base vide. */
@@ -43,13 +48,14 @@ class SchemaTest {
 
     @Test fun miseAJourDepuisChaqueVersionPubliee() {
         val fresh = columns(schema(0))
-        assertEquals(6, fresh.size)
+        assertEquals(8, fresh.size)
         assertTrue("SCHEMA $SCHEMA n'a pas sa ligne dans published", SCHEMA in published)
         published.forEach { (version, orders) -> assertEquals("depuis la version $version", fresh, columns(orders + schema(version))) }
     }
 
-    @Test fun lePasDesRepetitionsFaitToutRelire() {
-        assertEquals(listOf("UPDATE project SET since=NULL"), schema(3))
-        assertEquals(emptyList<String>(), schema(4))
+    @Test fun laMiseAJourFaitToutRelireSansRepere() {
+        assertEquals("UPDATE project SET since=NULL", schema(3).last())
+        assertEquals("UPDATE project SET since=NULL", schema(4).last())
+        assertEquals(emptyList<String>(), schema(5))
     }
 }

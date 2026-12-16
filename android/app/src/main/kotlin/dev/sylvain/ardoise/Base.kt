@@ -23,6 +23,7 @@ data class ProjectData(
     val waiting: Set<Long>, // dépenses dont une modification n'est pas encore envoyée
     val refused: Int, // modifications que le serveur a refusées depuis la dernière lecture
     val synced: Boolean, // déjà lu une fois du serveur
+    val fresh: Map<Long, Int> = emptyMap(), // dépenses (hors corbeille) arrivées ou changées sans que ce téléphone les ait envoyées depuis la visite précédente : MARK_NEW ou MARK_CHANGED
 )
 
 /**
@@ -34,12 +35,37 @@ private const val RESTORE = """{"deleted":false}"""
 /** Ce qui se compte comme modification en attente : pas la photo d'une dépense jetée avant son envoi, qui ne partira pas. */
 private const val SHOWN = "NOT (kind='piece' AND bill_id<0)"
 
+internal const val MARK_NEW = 1
+internal const val MARK_CHANGED = 2
+
+/** Tant que le dernier accès à un projet date de moins que cela, c'est la même visite : rotation, retour d'une dépense, retour d'une appli quittée un instant. */
+internal const val VISIT_WINDOW = 30 * 60_000L
+
+/** (précédente, dernière) après une ouverture à l'instant now. Première ouverture : rien de plus ancien, donc aucun repère. */
+internal fun visitAt(old: Pair<Long, Long>?, now: Long): Pair<Long, Long> = when {
+    old == null -> now to now
+    now - old.second >= VISIT_WINDOW -> old.second to now
+    else -> old.first to now
+}
+
+/**
+ * Les repères d'une lecture du serveur : les dépenses qu'elle apporte ou change sans que ce téléphone les ait envoyées
+ * (ses envois reviennent identiques à ce que done a gardé). known : la copie avant la lecture ; tracking faux pour un
+ * projet encore jamais lu ou relu en entier après une mise à jour : tout y serait « nouveau ».
+ * shortcut: une modification faite par la même personne depuis le site ou un autre téléphone est repérée aussi.
+ */
+internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<Long>, tracking: Boolean): Map<Long, Int> =
+    if (!tracking) emptyMap()
+    else incoming.filter { !it.deleted && it.id !in waiting && known[it.id] != it }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
+
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 4
+internal const val SCHEMA = 5
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
     val modes = "CREATE TABLE mode(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))"
+    val marks = "CREATE TABLE mark(pid TEXT NOT NULL, id INTEGER NOT NULL, kind INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(pid, id))"
+    val visits = "CREATE TABLE visit(pid TEXT PRIMARY KEY, prev INTEGER NOT NULL, last INTEGER NOT NULL)"
     if (from == 0) {
         add(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
@@ -51,6 +77,8 @@ internal fun schema(from: Int): List<String> = buildList {
         add("CREATE TABLE category(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))")
         add("CREATE TABLE bill(pid TEXT NOT NULL, id INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(pid, id))")
         add("CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, bill_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL)")
+        add(marks)
+        add(visits)
         return@buildList
     }
     // Avant la 3, aucune version publiée : ces deux étapes ne sont pas dans SchemaTest.
@@ -58,8 +86,13 @@ internal fun schema(from: Int): List<String> = buildList {
         add("ALTER TABLE member ADD COLUMN user_id TEXT")
         add(modes)
     }
-    // Répétition et pièce jointe (3), puis pas de la répétition (4) : tout est relu au prochain passage.
-    if (from < 4) add("UPDATE project SET since=NULL")
+    // Répétition et pièce jointe (3), pas de la répétition (4), repères de nouveautés (5) : tout est relu au prochain passage,
+    // et cette première lecture ne repère rien (marksOf).
+    if (from < 5) {
+        add(marks)
+        add(visits)
+        add("UPDATE project SET since=NULL")
+    }
 }
 
 class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
@@ -76,7 +109,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     /** Efface toute la copie : déconnexion, autre compte, autre serveur. */
     fun clear() = tx { db ->
         renamed.clear()
-        listOf("project", "member", "category", "mode", "bill", "outbox").forEach { db.delete(it, null, null) }
+        listOf("project", "member", "category", "mode", "bill", "outbox", "mark", "visit").forEach { db.delete(it, null, null) }
     }
 
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
@@ -104,7 +137,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     }
 
     private fun SQLiteDatabase.forget(pid: String) =
-        listOf("project" to "id", "member" to "pid", "category" to "pid", "mode" to "pid", "bill" to "pid", "outbox" to "pid").forEach { (t, c) -> delete(t, "$c=?", arrayOf(pid)) }
+        listOf("project" to "id", "member" to "pid", "category" to "pid", "mode" to "pid", "bill" to "pid", "outbox" to "pid", "mark" to "pid", "visit" to "pid").forEach { (t, c) -> delete(t, "$c=?", arrayOf(pid)) }
 
     private fun readProject(c: android.database.Cursor) =
         Project(c.getString(0), c.getString(1), c.getInt(3) != 0, c.getString(2), c.getInt(4) != 0, c.getInt(5))
@@ -133,7 +166,12 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         }.firstOrNull() ?: return null
         val all = db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }
             .sortedWith(compareByDescending<Bill> { it.timestamp }.thenByDescending { it.id })
+        val live = all.filter { !it.deleted }.map { it.id }.toSet()
+        val prev = db.rows("SELECT prev FROM visit WHERE pid=?", pid) { it.getLong(0) }.firstOrNull()
+        val fresh = if (prev == null) emptyMap() else db.rows("SELECT id, kind FROM mark WHERE pid=? AND ts>?", pid, prev.toString()) { it.getLong(0) to it.getInt(1) }
+            .filter { it.first in live }.toMap()
         return ProjectData(
+            fresh = fresh,
             project = head.first,
             members = db.rows("SELECT id, name, weight, activated, user_id FROM member WHERE pid=? ORDER BY rowid", pid) {
                 Member(it.getLong(0), it.getString(1), it.getDouble(2), it.getInt(3) != 0, it.getString(4))
@@ -147,6 +185,14 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             refused = head.third,
             synced = head.second.second,
         )
+    }
+
+    /** La personne ouvre le projet : un passage, ou la suite du précédent s'il date de moins de [VISIT_WINDOW]. Pas la synchronisation en arrière-plan, ni le widget. */
+    fun visit(pid: String, now: Long = System.currentTimeMillis()) = tx { db ->
+        val old = db.rows("SELECT prev, last FROM visit WHERE pid=?", pid) { it.getLong(0) to it.getLong(1) }.firstOrNull()
+        val (prev, last) = visitAt(old, now)
+        db.insertWithOnConflict("visit", null, ContentValues().apply { put("pid", pid); put("prev", prev); put("last", last) }, SQLiteDatabase.CONFLICT_REPLACE)
+        db.delete("mark", "pid=? AND ts<=?", arrayOf(pid, prev.toString()))
     }
 
     fun clearRefused(pid: String) {
@@ -282,6 +328,8 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         tx { db ->
             // Projet oublié entre-temps (déconnexion pendant la lecture) : ne rien réécrire.
             if (db.rows("SELECT 1 FROM project WHERE id=?", pid) { 1 }.isEmpty()) return@tx
+            val tracking = db.rows("SELECT since FROM project WHERE id=?", pid) { !it.isNull(0) }.first()
+            val known = if (tracking && answer.bills.isNotEmpty()) db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }.associateBy { it.id } else emptyMap()
             db.upsertProject(answer.project)
             db.update("project", ContentValues().apply { put("reimb", answer.reimbursementCategory); put("since", answer.nextSince) }, "id=?", arrayOf(pid))
             db.delete("member", "pid=?", arrayOf(pid))
@@ -294,6 +342,12 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             answer.paymentModes.forEach { db.insert("mode", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name) }) }
             // Une dépense dont une saisie attend encore (faite pendant cette lecture) garde sa version du téléphone.
             val waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=?", pid) { it.getLong(0) }.toSet()
+            val now = System.currentTimeMillis()
+            marksOf(known, answer.bills, waiting, tracking).forEach { (id, kind) ->
+                // Nouvelle puis changée avant d'être vue : elle reste nouvelle.
+                val was = db.rows("SELECT kind FROM mark WHERE pid=? AND id=?", pid, id.toString()) { it.getInt(0) }.firstOrNull()
+                db.insertWithOnConflict("mark", null, ContentValues().apply { put("pid", pid); put("id", id); put("kind", minOf(kind, was ?: kind)); put("ts", now) }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
             answer.bills.filter { it.id !in waiting }.forEach { db.putBill(pid, it) }
             db.rows("SELECT id FROM bill WHERE pid=? AND id>0", pid) { it.getLong(0) }
                 .filter { it !in answer.billIds && it !in waiting }

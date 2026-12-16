@@ -256,7 +256,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     val site get() = depot.webProject(pid)
 
     init {
-        viewModelScope.launch { show() }
+        viewModelScope.launch { runCatching { depot.visit(pid) }; show() }
     }
 
     // Une lecture ratée garde ce qui est à l'écran.
