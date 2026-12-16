@@ -1,0 +1,2 @@
+• Repeating expenses: stop one, or skip only its next date (needs an up-to-date server)
+• Monthly statistics: compare each category with what the project usually spends
