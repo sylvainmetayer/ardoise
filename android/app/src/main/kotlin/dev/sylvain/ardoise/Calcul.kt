@@ -174,6 +174,20 @@ fun evolution(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.Zon
     return totals.mapIndexed { i, t -> last.minusMonths(11L - i) to t }
 }
 
+/** Ce que le projet dépense d'habitude par mois, en tout et par catégorie. */
+data class Usual(val total: Double, val byCategory: Map<Long, Double>)
+
+/** Même règle que usualMonth du serveur : les mois entiers d'avant, six au plus ; nul s'il y en a moins de trois, sans compter le premier mois du projet. */
+fun usualMonth(bills: List<Bill>, month: java.time.YearMonth, zone: java.time.ZoneId, reimbursementCategory: Long): Usual? {
+    val dated = bills.filter { !it.deleted && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) }
+        .map { java.time.YearMonth.from(java.time.Instant.ofEpochSecond(it.timestamp).atZone(zone)) to it }
+    val first = dated.minOfOrNull { it.first } ?: return null
+    val n = minOf(6, java.time.temporal.ChronoUnit.MONTHS.between(first, month).toInt() - 1)
+    if (n < 3) return null
+    val kept = dated.filter { it.first < month && it.first >= month.minusMonths(n.toLong()) }.map { it.second }
+    return Usual(kept.sumOf { it.amount } / n, kept.groupBy { it.categoryId }.mapValues { e -> e.value.sumOf { it.amount } / n })
+}
+
 /** Un calcul simple, comme « 12,50+8 » ou « 45/3 » : + - × ÷ sans parenthèses, virgule ou point. Nul s'il ne se lit pas. */
 fun compute(text: String): Double? {
     val s = text.filterNot { it.isWhitespace() }.replace(',', '.').replace('×', '*').replace('÷', '/').replace('−', '-')

@@ -168,6 +168,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     val rows = s.byCategory.entries.sortedByDescending { it.value }.map { it.key to it.value } + expected
     val categories = d.categories.associate { it.id to it.name }
     val cur = d.project.currency
+    val usual = remember(d.bills, month, period, d.reimbursementCategory) { if (period == 0 || period == 3) usualMonth(d.bills, month, zone, d.reimbursementCategory) else null }
     val periods = listOf(R.string.stats_month, R.string.stats_year, R.string.stats_all)
     if (dating) {
         val valid = dFrom.isNotEmpty() && dTo.isNotEmpty() && dFrom <= dTo // des dates « 2026-08-01 » se comparent comme du texte
@@ -201,6 +202,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 }, money(s.total, cur), evol,
                 on = { period == 2 || (period == 1 && it.year == today.year) || it == month && period != 1 && period != 4 }, cur = cur,
             ) { if (it == thisMonth) period = 0 else { touched = it.toString(); period = 3 } }
+            if (usual != null) Text(stringResource(R.string.stats_usual_total, money(usual.total, cur)), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 listOf(R.string.stats_categories, R.string.stats_people).forEachIndexed { i, label ->
                     SegmentedButton(selected = people == (i == 1), onClick = { people = i == 1 }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(stringResource(label)) }
@@ -235,6 +237,8 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 }
                 if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 else Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.outline) // plus pâle : une part du total, pas un plafond
+                val often = usual?.byCategory?.get(id) ?: 0.0
+                if (often >= 0.005) Text(stringResource(R.string.stats_usual, money(often, cur)), style = MaterialTheme.typography.bodySmall)
                 val next = if (cap == null) 0.0 else coming[id] ?: 0.0
                 if (cap != null && next >= 0.005) Text(
                     if (spent <= cap && spent + next - cap >= 0.005) stringResource(R.string.stats_coming_over, money(next, cur), money(spent + next - cap, cur))

@@ -389,6 +389,7 @@ type statRow struct {
 	Label, Icon  string
 	URL          string // la liste des dépenses de cette ligne, quand elle existe
 	Amount, Part float64
+	Usual        float64 // la moyenne des mois d'avant, quand la période est un mois
 	Prev         float64 // la même ligne un an plus tôt, quand la période est une année
 	Pct          int     // largeur de la barre, sur 100 : la même base que la part écrite à côté
 }
@@ -497,6 +498,29 @@ func statCols(pg page, bills []Bill, from, to, now time.Time, link func(url.Valu
 		}
 	}
 	return cols, byYear
+}
+
+// usualMonth : la moyenne par mois, et par catégorie, des mois entiers qui précèdent month : six au plus, trois au moins
+// (sinon n vaut 0). Le premier mois du projet, souvent entamé, n'en est pas. Les remboursements ne comptent pas.
+func usualMonth(bills []Bill, month time.Time) (byCat map[int64]float64, total float64, n int) {
+	index := func(t time.Time) int { return t.Year()*12 + int(t.Month()) }
+	last, first := index(month), math.MaxInt
+	for _, b := range bills {
+		if b.CategoryID != categoryReimburse {
+			first = min(first, index(time.Unix(b.Timestamp, 0)))
+		}
+	}
+	if n = min(6, last-first-1); first == math.MaxInt || n < 3 {
+		return nil, 0, 0
+	}
+	byCat = map[int64]float64{}
+	for _, b := range bills {
+		if i := index(time.Unix(b.Timestamp, 0)); b.CategoryID != categoryReimburse && i < last && i >= last-n {
+			byCat[b.CategoryID] += b.Amount / float64(n)
+			total += b.Amount / float64(n)
+		}
+	}
+	return byCat, total, n
 }
 
 // budgetStat : le plafond d'une catégorie et ce qui en est dépensé ce mois-ci.
@@ -741,6 +765,8 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Top                  []topBill
 		PrevYear             int // 0 hors bilan d'une année
 		PrevTotal            float64
+		Usual                float64
+		UsualMonths          int    // 0 : la période n'est pas un mois, ou le projet est trop jeune pour une habitude
 		PrevNote             string // l'écart avec l'année précédente, en toutes lettres
 	}{page: c.page, View: view, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
 		ByPM: statRows(byPM, byAmount(byPM))}
@@ -784,6 +810,21 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			} else if pct < 0 {
 				data.PrevNote = c.page.Tf("%d %% de moins", -pct)
 			}
+		}
+	}
+	if from.Day() == 1 && (period == "mois" || to.Equal(from.AddDate(0, 1, 0).Add(-time.Second))) {
+		var usual map[int64]float64
+		usual, data.Usual, data.UsualMonths = usualMonth(bills, from)
+		byName := map[string]float64{}
+		for id, v := range usual {
+			name := labels["categories"][id]
+			if name == "" {
+				name = none
+			}
+			byName[name] += v
+		}
+		for i := range data.ByCat {
+			data.ByCat[i].Usual = byName[data.ByCat[i].Label]
 		}
 	}
 	data.Title, data.Tab = c.page.T("Statistiques"), "stats"
