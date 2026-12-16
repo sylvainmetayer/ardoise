@@ -67,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
@@ -156,6 +157,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     fun closeForm() { editing = null; copying = 0 }
     var settling by remember { mutableStateOf<Transfer?>(null) }
     var opening by rememberSaveable { mutableStateOf<Opening?>(null) } // la catégorie touchée dans les stats : la liste s'ouvre déjà filtrée
+    val kept = rememberSaveableStateHolder() // la période des stats, retrouvée au retour
 
     // À l'ouverture, et à chaque retour dans l'appli.
     LifecycleResumeEffect(vm) {
@@ -246,6 +248,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     }
 
     BackHandler(onBack = onBack)
+    BackHandler(opening != null) { opening = null; tab = 2 } // venu des stats : on y revient
     val t = settling
     if (d != null && t != null && !canWrite) settling = null // archivé entre-temps
     if (d != null && t != null && canWrite) {
@@ -316,11 +319,11 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
                     Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
-                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening) { editing = it }
+                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
-                    StatsTab(d, ui.budgets) { opening = it; tab = 0 }
+                    kept.SaveableStateProvider("stats") { StatsTab(d, ui.budgets) { opening = it; tab = 0 } }
                 } else {
                     ManageTab(vm, d, ui, guest = me == null)
                 }
@@ -332,7 +335,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 @Composable
 private fun Bills(
     d: ProjectData, canWrite: Boolean, shared: Boolean, busy: Boolean, status: Int,
-    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onOpen: (Long) -> Unit,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onFilter: () -> Unit, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
@@ -371,6 +374,8 @@ private fun Bills(
     var fPeriod by rememberSaveable { mutableIntStateOf(opening?.period ?: 0) } // 1 ce mois-ci, 2 le mois dernier, 3 cette année, 4 fMonth
     var fMonth by rememberSaveable { mutableStateOf(opening?.month.orEmpty()) } // « 2026-08 », venu des stats
     var filtering by rememberSaveable { mutableStateOf(false) }
+    // Filtre changé à la main : celui des stats ne doit pas revenir après l'ouverture d'une dépense.
+    LaunchedEffect(fCategory, fPeriod) { if (opening != null && (fCategory != opening.category || fPeriod != opening.period)) onFilter() }
     val filter = remember(fCategory, fMode, fPerson, fPeriod, fMonth) {
         val month = LocalDate.now().withDayOfMonth(1)
         val (from, to) = when (fPeriod) {
