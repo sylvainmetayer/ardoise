@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 // Le schéma suit celui de Cospend (mêmes identifiants, mêmes champs) : l'import
@@ -292,11 +294,36 @@ func (f BillFilter) where(projectID string, withSince bool) (string, []any) {
 	if withSince && f.HasSince {
 		add("last_changed>?", f.Since)
 	}
-	if withSince && f.Search != "" {
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Search) + "%"
-		w, args = append(w, `(what LIKE ? ESCAPE '\' OR comment LIKE ? ESCAPE '\')`), append(args, like, like)
+	if withSince {
+		// Chaque mot doit se trouver quelque part dans la dépense, comme dans l'appli.
+		words := strings.Fields(fold(f.Search))
+		for _, word := range words[:min(len(words), 20)] { // borne : une adresse démesurée ne fait pas une requête démesurée
+			add("instr("+billText+", ?)>0", word)
+		}
 	}
 	return strings.Join(w, " AND "), args
+}
+
+// billText : ce que la recherche lit d'une dépense, passé par fold. Les mêmes champs que l'appli (texts, Projet.kt).
+var billText = `fold(what || ' ' || comment || ' ' || printf('%.2f', amount)
+	|| ' ' || COALESCE((SELECT name FROM members WHERE id=bills.payer_id), '')
+	|| ' ' || COALESCE((SELECT name FROM categories WHERE id=bills.category_id), '')
+	|| ' ' || COALESCE((SELECT name FROM payment_modes WHERE id=bills.payment_mode_id), '')
+	|| ' ' || COALESCE((SELECT group_concat(name, ' ') FROM members WHERE id IN (SELECT member_id FROM bill_owers WHERE bill_id=bills.id)), '')
+	|| CASE WHEN category_id=` + strconv.Itoa(categoryReimburse) + ` THEN ' remboursement reimbursement' ELSE '' END)`
+
+var foldAccents = strings.NewReplacer("à", "a", "â", "a", "ä", "a", "á", "a", "ã", "a", "å", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e",
+	"î", "i", "ï", "i", "í", "i", "ì", "i", "ñ", "n", "ô", "o", "ö", "o", "ó", "o", "ò", "o", "õ", "o", "ù", "u", "û", "u", "ü", "u", "ú", "u", "ÿ", "y", "ý", "y", ",", ".")
+
+// fold : sans accents ni majuscules, la virgule lue comme un point. « cinema » trouve « Cinéma », « 12,50 » trouve 12.50.
+// shortcut: les lettres accentuées d'Europe de l'Ouest seulement, golang.org/x/text s'il en faut d'autres.
+func fold(s string) string { return foldAccents.Replace(strings.ToLower(s)) }
+
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("fold", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		s, _ := args[0].(string)
+		return fold(s), nil
+	})
 }
 
 const billCols = `id, project_id, what, comment, amount, timestamp, payer_id, category_id, payment_mode_id,
