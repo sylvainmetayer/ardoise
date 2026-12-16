@@ -16,6 +16,23 @@ class CalculTest {
         assertEquals(3L, src.duplicate(setOf(1, 2, 3), 1, 900).payerId)
     }
 
+    @Test fun datesLibres() {
+        val zone = java.time.ZoneId.of("Europe/Paris")
+        fun at(d: String, h: Int = 0) = java.time.LocalDate.parse(d).atTime(h, 0).atZone(zone).toEpochSecond()
+        // Les deux bornes sont comprises : le 10 à 23 h entre, le 11 à 0 h non.
+        val (from, to) = freeRange("2026-12-05", "2026-12-10", zone)
+        val f = Filter(from = from, to = to)
+        fun b(t: Long) = Bill(1, "x", "", 1.0, t, 1, listOf(1), 0, 0)
+        assertEquals(listOf(false, true, true, false), listOf(at("2026-12-04", 23), at("2026-12-05"), at("2026-12-10", 23), at("2026-12-11")).map { f.keeps(b(it)) })
+        // Une seule borne suffit ; une date illisible compte pour absente.
+        assertEquals(0L to Long.MAX_VALUE, freeRange("", "pas une date", zone))
+        assertEquals(at("2026-12-05") to Long.MAX_VALUE, freeRange("2026-12-05", "", zone))
+        assertEquals(0L to at("2026-12-11"), freeRange("", "2026-12-10", zone))
+        // Ordre inversé : rien n'est gardé, comme sur le site.
+        val (a, z) = freeRange("2026-12-10", "2026-12-05", zone)
+        assertFalse(Filter(from = a, to = z).keeps(b(at("2026-12-07"))))
+    }
+
     @Test fun totaux() {
         fun b(id: Long, amount: Double, t: Long, payer: Long, cat: Long, deleted: Boolean = false) = Bill(id, "x", "", amount, t, payer, listOf(1), cat, 0, deleted)
         val s = stats(listOf(b(1, 10.0, 100, 1, 5), b(2, 4.0, 150, 2, 5), b(3, 7.0, 150, 1, 0), b(4, 99.0, 50, 1, 5), b(5, 99.0, 150, 1, -11), b(6, 99.0, 150, 1, 5, true)), 100, 200, -11)

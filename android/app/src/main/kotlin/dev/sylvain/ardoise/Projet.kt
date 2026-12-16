@@ -377,12 +377,16 @@ private fun Bills(
     var fCategory by rememberSaveable { mutableStateOf(opening?.category) }
     var fMode by rememberSaveable { mutableStateOf<Long?>(null) }
     var fPerson by rememberSaveable { mutableStateOf(0L) }
-    var fPeriod by rememberSaveable { mutableIntStateOf(opening?.period ?: 0) } // 1 ce mois-ci, 2 le mois dernier, 3 cette année, 4 fMonth
+    var fPeriod by rememberSaveable { mutableIntStateOf(opening?.period ?: 0) } // 1 ce mois-ci, 2 le mois dernier, 3 cette année, 4 fMonth, 5 fFrom et fTo
     var fMonth by rememberSaveable { mutableStateOf(opening?.month.orEmpty()) } // « 2026-08 », venu des stats
+    var fFrom by rememberSaveable { mutableStateOf(opening?.from.orEmpty()) } // dates libres (période 5), « 2026-08-01 » ; vide : sans borne
+    var fTo by rememberSaveable { mutableStateOf(opening?.to.orEmpty()) }
     var filtering by rememberSaveable { mutableStateOf(false) }
     // Filtre changé à la main : celui des stats ne doit pas revenir après l'ouverture d'une dépense.
-    LaunchedEffect(fCategory, fPeriod) { if (opening != null && (fCategory != opening.category || fPeriod != opening.period)) onFilter() }
-    val filter = remember(fCategory, fMode, fPerson, fPeriod, fMonth) {
+    LaunchedEffect(fCategory, fPeriod, fFrom, fTo) {
+        if (opening != null && (fCategory != opening.category || fPeriod != opening.period || fFrom != opening.from || fTo != opening.to)) onFilter()
+    }
+    val filter = remember(fCategory, fMode, fPerson, fPeriod, fMonth, fFrom, fTo) {
         val month = LocalDate.now().withDayOfMonth(1)
         val (from, to) = when (fPeriod) {
             1 -> month to month.plusMonths(1)
@@ -392,7 +396,8 @@ private fun Bills(
             else -> null to null
         }
         fun start(day: LocalDate?) = day?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
-        Filter(fCategory, fMode, fPerson, start(from) ?: 0, start(to) ?: Long.MAX_VALUE)
+        if (fPeriod == 5) freeRange(fFrom, fTo, ZoneId.systemDefault()).let { Filter(fCategory, fMode, fPerson, it.first, it.second) }
+        else Filter(fCategory, fMode, fPerson, start(from) ?: 0, start(to) ?: Long.MAX_VALUE)
     }
     val bills = remember(d.bills, texts, query, filter) { d.bills.filter { filter.keeps(it) && found(query.trim(), texts[it.id].orEmpty()) } }
     if (filtering) {
@@ -410,7 +415,13 @@ private fun Bills(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     group(R.string.filter_period, listOf(1 to stringResource(R.string.stats_month), 2 to stringResource(R.string.filter_last_month), 3 to stringResource(R.string.stats_year)) +
-                        (if (fPeriod == 4) listOf(4 to monthName(YearMonth.parse(fMonth)).replaceFirstChar { it.uppercase() }) else emptyList()), fPeriod.takeIf { it != 0 }) { fPeriod = it ?: 0 }
+                        (if (fPeriod == 4) listOf(4 to monthName(YearMonth.parse(fMonth)).replaceFirstChar { it.uppercase() }) else emptyList()), fPeriod.takeIf { it != 0 }) { fPeriod = it ?: 0; fFrom = ""; fTo = "" }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Une seule borne suffit ; les deux vides, c'est plus de filtre.
+                        fun bounds(from: String, to: String) { fFrom = from; fTo = to; fPeriod = if (from.isEmpty() && to.isEmpty()) 0 else 5 }
+                        DateBound(R.string.dates_from, fFrom) { bounds(it, fTo) }
+                        DateBound(R.string.dates_to, fTo) { bounds(fFrom, it) }
+                    }
                     group(R.string.form_category, d.categories.filter { it.name.isNotBlank() }.map { it.id to it.name } + (0L to stringResource(R.string.bulk_no_category)), fCategory) { fCategory = it }
                     group(R.string.filter_person, d.members.map { it.id to it.name }, fPerson.takeIf { it != 0L }) { fPerson = it ?: 0 }
                     group(R.string.form_mode, d.paymentModes.filter { it.name.isNotBlank() }.map { it.id to it.name }, fMode) { fMode = it }
@@ -418,7 +429,7 @@ private fun Bills(
             },
             confirmButton = { TextButton(onClick = { filtering = false }) { Text(stringResource(R.string.close)) } },
             dismissButton = {
-                if (filter.active) TextButton(onClick = { fCategory = null; fMode = null; fPerson = 0; fPeriod = 0 }) { Text(stringResource(R.string.filter_clear)) }
+                if (filter.active) TextButton(onClick = { fCategory = null; fMode = null; fPerson = 0; fPeriod = 0; fFrom = ""; fTo = "" }) { Text(stringResource(R.string.filter_clear)) }
             },
         )
     }
@@ -1141,5 +1152,32 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 Text(stringResource(R.string.form_trash_help), style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+/** Un bouton « Du » ou « Au » : il ouvre le sélecteur de date, où « Effacer » retire la borne. Date « 2026-08-01 », vide : sans borne. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DateBound(label: Int, value: String, onPick: (String) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val day = runCatching { LocalDate.parse(value) }.getOrNull()
+    OutlinedButton(onClick = { open = true }) { Text(stringResource(label, day?.let(::showDate) ?: stringResource(R.string.dates_none))) }
+    if (open) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / 86_400_000).toString()) }
+                    open = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                Row {
+                    if (day != null) TextButton(onClick = { onPick(""); open = false }) { Text(stringResource(R.string.dates_clear)) }
+                    TextButton(onClick = { open = false }) { Text(stringResource(R.string.cancel)) }
+                }
+            },
+        ) { DatePicker(state) }
     }
 }

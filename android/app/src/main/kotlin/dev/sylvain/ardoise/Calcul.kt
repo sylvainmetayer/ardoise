@@ -190,8 +190,14 @@ fun compute(text: String): Double? {
     return terms.sum()
 }
 
-/** Ce que les statistiques demandent à la liste des dépenses : une catégorie (0 : sans), une période (celles de Filter dans la liste) et, pour le mois touché, « 2026-08 ». */
-data class Opening(val category: Long, val period: Int, val month: String) : java.io.Serializable
+/** Ce que les statistiques demandent à la liste des dépenses : une catégorie (0 : sans), une période (celles de Filter dans la liste), pour le mois touché « 2026-08 », pour les dates libres « 2026-08-01 » (from, to). */
+data class Opening(val category: Long, val period: Int, val month: String, val from: String = "", val to: String = "") : java.io.Serializable
+
+/** Les dates libres « Du / Au » comme le site : jours entiers en heure locale, bornes comprises, une seule permise, une date illisible compte pour absente. Rend (from, to exclu) pour Filter ; l'ordre inversé ne garde rien. */
+fun freeRange(from: String, to: String, zone: java.time.ZoneId): Pair<Long, Long> {
+    fun day(s: String) = runCatching { java.time.LocalDate.parse(s) }.getOrNull()
+    return (day(from)?.atStartOfDay(zone)?.toEpochSecond() ?: 0L) to (day(to)?.plusDays(1)?.atStartOfDay(zone)?.toEpochSecond() ?: Long.MAX_VALUE)
+}
 /** Les dépenses déjà saisies qui ressemblent à une nouvelle (#64) : même montant (au demi-centime), date à un jour près, hors corbeille et remboursements. La plus récente d'abord. */
 fun similar(bills: List<Bill>, amount: Double, day: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): List<Bill> =
     bills.filter {

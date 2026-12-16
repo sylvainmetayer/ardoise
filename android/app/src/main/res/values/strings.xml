@@ -251,6 +251,13 @@
     <string name="filter_clear">Clear all</string>
     <string name="filter_period">Period</string>
     <string name="filter_last_month">Last month</string>
+    <string name="dates_free">Free dates</string>
+    <string name="dates_from">From: %1$s</string>
+    <string name="dates_to">To: %1$s</string>
+    <string name="dates_none">none</string>
+    <string name="dates_clear">Clear</string>
+    <string name="dates_range">%1$s to %2$s</string>
+    <string name="dates_both">Pick two dates, the second not before the first.</string>
     <string name="filter_person">Person (paid or benefits)</string>
     <plurals name="filter_total">
         <item quantity="one">%1$d expense, %2$s in total</item>
