@@ -397,6 +397,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, "/etat", levelViewer, s.webState)
 	both(post, "/rembourser", levelParticipant, s.webReimburse)
 	both(get, "/ajouter", levelParticipant, s.webBillForm)
+	both(get, "/doublon", levelParticipant, s.webSimilar)
 	both(post, "/ajouter", levelParticipant, s.webSaveBill)
 	both(get, "/d/{bid}", levelViewer, s.webBillForm)
 	both(post, "/d/{bid}", levelParticipant, s.webSaveBill)

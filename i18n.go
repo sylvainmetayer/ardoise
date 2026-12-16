@@ -204,6 +204,7 @@ var en = map[string]string{
 	"La photo est lue dans ce navigateur, sans passer par un autre service, puis jointe à la dépense : tu peux la retirer avant d’enregistrer.":                           "The photo is read in this browser, without going through another service, then attached to the expense: you can remove it before saving.",
 	"La première lecture télécharge environ 16 Mo. Elle remplit les articles, le libellé s’il est vide et la date si tu n’en as pas choisi. Vérifie avant d’enregistrer.": "The first reading downloads about 16 MB. It fills in the items, the label if it is empty and the date if you have not picked one. Check everything before saving.",
 	"La photo du ticket lu sera jointe à la dépense.":                                                                                                                     "The photo of the receipt will be attached to the expense.", "Ne pas la joindre": "Do not attach it",
+	"Une dépense semble déjà saisie : « %s », %s, payée par %s (%s). Tu peux enregistrer quand même.": "An expense seems to be already entered: “%s”, %s, paid by %s (%s). You can still save.",
 	"Lecture du ticket…": "Reading the receipt…", "Aucun article lu sur cette photo.": "No item read on this photo.", "Articles lus : %d.": "Items read: %d.",
 	"%d autres n’ont pas tenu dans le formulaire.":                     "%d more did not fit in the form.",
 	"Le ticket annonce %s, les articles font %s : vérifie les lignes.": "The receipt says %s, the items add up to %s: check the lines.",

@@ -671,3 +671,45 @@ func TestRepeatsPage(t *testing.T) {
 		t.Errorf("démo : %s", p)
 	}
 }
+
+// #64 : même montant à un demi-centime, date à un jour près, hors corbeille et hors remboursements ; un simple avis en texte.
+func TestSimilarBills(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader, srv.publicURL = "Remote-User", "https://ardoise.example"
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	ms, _ := srv.st.Members("maison", 0)
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
+	save := func(what string, amount float64, d time.Time, cat, deleted int64) {
+		t.Helper()
+		b := Bill{ProjectID: "maison", What: what, Amount: amount, Timestamp: d.Unix(), PayerID: ms[0].ID, CategoryID: cat, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, Deleted: deleted}
+		if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("Pain", 12.5, day, 0, 0)
+	save("Corbeille", 7, day, 0, 1)
+	save("Remb", 8, day, categoryReimburse, 0)
+	save("Loin", 9, day.AddDate(0, 0, -2), 0, 0)
+	check := func(amount, date string) string {
+		t.Helper()
+		rec := alice.do("GET", "/p/maison/doublon?"+url.Values{"amount": {amount}, "date": {date}}.Encode(), nil)
+		if rec.Code == 204 {
+			return ""
+		}
+		return rec.Body.String()
+	}
+	for _, c := range []struct{ amount, date, want string }{
+		{"12,50", "2026-12-10", "Pain"}, {"10+2,5", "2026-12-11", "Pain"}, {"12.5", "2026-12-09", "Pain"},
+		{"12,50", "2026-12-12", ""}, {"12,51", "2026-12-10", ""}, {"7", "2026-12-10", ""}, {"8", "2026-12-10", ""}, {"9", "2026-12-10", ""},
+		{"9", "2026-12-11", ""}, {"9", "2026-12-09", "Loin"}, {"x", "2026-12-10", ""}, {"12,50", "pas une date", ""},
+	} {
+		got := check(c.amount, c.date)
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s le %s : %q, attendu %q", c.amount, c.date, got, c.want)
+		}
+	}
+	if got := check("12,50", "2026-12-10"); !strings.Contains(got, "payée par alice") || !strings.Contains(got, "12,50\u00a0€") {
+		t.Errorf("la phrase ne nomme pas le payeur et le montant : %q", got)
+	}
+}

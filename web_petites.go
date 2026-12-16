@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
@@ -527,4 +528,32 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 	}
 	sort.SliceStable(data.Rows, func(i, j int) bool { return data.Rows[i].next.Before(data.Rows[j].next) })
 	return s.render(w, http.StatusOK, "repetees.html", data)
+}
+
+// webSimilar (#64) : appelée par static/doublon.js pendant la saisie d'une nouvelle dépense. Répond en texte la phrase d'avertissement
+// si une dépense du même montant existe à un jour près, sinon 204. Un simple avis : l'enregistrement n'en dépend jamais, les API non plus.
+func (s *server) webSimilar(w http.ResponseWriter, r *http.Request, c wctx) error {
+	q := r.URL.Query()
+	amount, ok := parseExpr(q.Get("amount"))
+	day, err := time.ParseInLocation("2006-01-02", q.Get("date"), time.Local)
+	if !ok || amount <= 0 || err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	found, err := s.st.SimilarBills(c.page.P.ID, math.Round(amount*100)/100, day.AddDate(0, 0, -1).Unix(), day.AddDate(0, 0, 2).Unix())
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	b, payer := found[0], ""
+	if m, ok := memberByID(c.members, b.PayerID); ok {
+		payer = m.Name
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, err = fmt.Fprintf(w, c.page.T("Une dépense semble déjà saisie : « %s », %s, payée par %s (%s). Tu peux enregistrer quand même."),
+		b.What, strings.ToLower(dayLabel(c.page, time.Unix(b.Timestamp, 0), time.Unix(s.now(), 0))), payer, money(b.Amount))
+	return err
 }

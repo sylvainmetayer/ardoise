@@ -30,7 +30,7 @@
     </div>
     <p class="help help-error" id="for-help">{{index .Errors "for"}}</p>
   </fieldset>
-  <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p></div>
+  <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p>{{if not .Bill}}<div id="doublon" role="status"></div>{{end}}</div>
   <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "comment") (index .Errors "file") .FileAgain}} open{{end}}>
     <summary>{{.T "Plus de détails"}}</summary>
     <div>
@@ -128,6 +128,7 @@
   <p class="help" id="move-note">{{.T "Le payeur et les personnes concernées sont retrouvés par leur nom dans l’autre projet, la catégorie et le moyen de paiement aussi (sinon ils restent vides). La répétition n’est pas gardée. La dépense quitte ce projet pour de bon."}}</p>
 </form>
 {{end}}
-{{if .Ocr}}<script src="/static/ticket.js" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
+{{if not .Bill}}<script src="/static/doublon.js" defer data-url="{{.Base}}/doublon"></script>
+{{end}}{{if .Ocr}}<script src="/static/ticket.js" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
 {{end}}{{if .Hints}}<script src="/static/suggere.js" defer></script>
 {{end}}{{template "foot" .}}
