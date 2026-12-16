@@ -143,6 +143,7 @@ var notices = map[string]string{
 	"password-removed": "Mot de passe d’appli retiré.", "imported": "Projet importé.",
 	"remind": "Rappel enregistré.", "moved": "Dépense déplacée ici.",
 	"attached": "Pièce jointe enregistrée.", "detached": "Pièce jointe retirée.",
+	"repeat-stopped": "Répétition arrêtée.", "repeat-skipped": "Prochaine date sautée.", "repeat-unskipped": "La date sautée est remise.",
 	"archived": "Projet archivé.", "unarchived": "Projet sorti des archives.",
 	"label-added": "Ligne ajoutée.", "label-saved": "Ligne enregistrée.", "label-removed": "Ligne supprimée.",
 }
@@ -404,6 +405,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, "/d/{bid}", levelViewer, s.webBillForm)
 	both(post, "/d/{bid}", levelParticipant, s.webSaveBill)
 	both(post, "/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
+	both(post, "/d/{bid}/repetition", levelParticipant, s.webRepeatAct)
 	both(post, "/lot", levelParticipant, s.webBulk)
 	both(get, pieceSuffix, levelViewer, s.webPiece)
 	both(post, pieceSuffix, levelParticipant, s.webAttach)

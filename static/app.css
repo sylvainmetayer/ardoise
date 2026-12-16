@@ -93,6 +93,7 @@ details.more > div { display: grid; gap: var(--space-md); padding-bottom: var(--
 
 /* Pastille de la dépense : l'icône que la personne a choisie pour sa catégorie, sur un fond neutre. */
 .row:has(.row-icon) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.row-acts { grid-column: 1 / -1; }
 .row-icon { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--color-paper-2); font-size: var(--text-lg); font-weight: 600; color: var(--color-ink-2); line-height: 1; }
 .row:hover .row-icon { background: var(--color-paper-3); }
 /* Mode sélection : la ligne entière est le libellé de sa case. */

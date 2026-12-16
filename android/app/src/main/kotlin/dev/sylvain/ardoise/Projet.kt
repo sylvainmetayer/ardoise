@@ -252,7 +252,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 
     if (d != null && listing) {
         BackHandler { listing = false }
-        RepeatsScreen(d, canWrite, busy, onBack = { listing = false }, onOpen = { editing = it })
+        RepeatsScreen(d, canWrite, busy, onBack = { listing = false }, onSave = { vm.saveBill(it) }, onOpen = { editing = it })
         return
     }
     BackHandler(onBack = onBack)
@@ -978,6 +978,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
             hasAttachment = bill?.hasAttachment ?: false,
             repeatFreq = if (repeat in STEPPED) every.toLong() else bill?.repeatFreq ?: 1, // un autre rythme ignore le pas : celui du serveur reste
+            repeatSkip = bill?.repeatSkip.orEmpty(),
             ticketTotal = bill?.ticketTotal ?: 0.0,
             repeat = repeat.ifEmpty { null },
             repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,

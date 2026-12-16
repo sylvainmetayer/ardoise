@@ -119,6 +119,12 @@
     <string name="repeats_stopped">Les répétitions sont arrêtées sur ce projet archivé : aucune date n’est prévue.</string>
     <string name="repeats_who">%1$s · %2$s</string>
     <string name="repeats_next">Prochaine date</string>
+    <string name="repeats_skip">Sauter la prochaine</string>
+    <string name="repeats_unskip">Remettre la date sautée</string>
+    <string name="repeats_skipped">Date sautée</string>
+    <string name="repeats_stop">Arrêter</string>
+    <string name="repeats_stop_title">Arrêter cette répétition ?</string>
+    <string name="repeats_stop_text">« %1$s » ne sera plus ajoutée automatiquement. Les dépenses déjà créées restent.</string>
     <string name="repeats_none">Aucune dépense répétée</string>
     <string name="repeats_none_help">Une dépense répétée (loyer, abonnement) se crée en choisissant « Répéter » dans le formulaire de la dépense.</string>
     <plurals name="repeat_every_d">

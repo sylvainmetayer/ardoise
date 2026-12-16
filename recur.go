@@ -5,8 +5,25 @@ import (
 	"time"
 )
 
-// nextRepeat rend la date de la prochaine occurrence d'une dépense répétée.
+// nextRepeat rend la date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter exclues.
 func nextRepeat(b Bill) (time.Time, bool) {
+	for {
+		next, ok := stepRepeat(b)
+		if !ok || next.Format("2006-01-02") > b.RepeatSkip {
+			return next, ok
+		}
+		b.Timestamp = next.Unix()
+	}
+}
+
+// validSkip borne la date : nextRepeat avance pas à pas jusqu'à elle.
+func validSkip(day string) bool {
+	t, err := time.Parse("2006-01-02", day)
+	return day == "" || err == nil && t.Year() <= 2100
+}
+
+// stepRepeat avance d'un pas.
+func stepRepeat(b Bill) (time.Time, bool) {
 	t := time.Unix(b.Timestamp, 0)
 	freq := int(b.RepeatFreq)
 	if freq < 1 {
@@ -125,6 +142,7 @@ func (s *server) repeatBill(b Bill) error {
 		}
 		nb := b
 		nb.ID, nb.Timestamp, nb.LastChanged = 0, next.Unix(), now
+		nb.RepeatSkip = ""
 		nb.TicketTotal = 0 // l'occurrence ne vient pas du ticket
 		if err := s.st.RepeatBill(&b, &nb, owers); err != nil {
 			return err
