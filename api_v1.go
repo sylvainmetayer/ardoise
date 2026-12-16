@@ -110,6 +110,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/bills", s.api(s.apiCreateBill))
 	mux.HandleFunc("PATCH "+apiV1+"/projects/{pid}/bills/{bid}", s.api(s.apiEditBill))
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/bills/{bid}", s.api(s.apiDeleteBill))
+	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/bills/{bid}/history", s.api(s.apiHistory))
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiGetPiece))
 	mux.HandleFunc("PUT "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiPutPiece))
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiDeletePiece))

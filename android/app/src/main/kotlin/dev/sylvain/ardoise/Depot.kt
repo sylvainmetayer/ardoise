@@ -51,6 +51,7 @@ interface Depot {
     suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray)
     suspend fun deleteAttachment(pid: String, id: Long)
 
+    suspend fun history(pid: String, id: Long): History
     suspend fun budgets(pid: String): Map<Long, Double>
     suspend fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double>
     suspend fun addMember(pid: String, name: String, weight: Double)
@@ -121,6 +122,7 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     }
     override suspend fun deleteAttachment(pid: String, id: Long) = io { api.deleteAttachment(pid, id) }
 
+    override suspend fun history(pid: String, id: Long) = io { api.history(pid, id) }
     override suspend fun budgets(pid: String) = io { api.budgets(pid) }
     override suspend fun setBudgets(pid: String, budgets: Map<Long, Double>) = io { api.setBudgets(pid, budgets) }
     override suspend fun addMember(pid: String, name: String, weight: Double) = io { api.addMember(pid, name, weight) }

@@ -47,6 +47,7 @@ private class FakeDepot : Depot {
     override suspend fun attachment(pid: String, id: Long, dir: File): Piece { net(); return Piece(File(dir, "piece.pdf"), "application/pdf") }
     override suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray) { net(); calls += "put ${read().size}" }
     override suspend fun deleteAttachment(pid: String, id: Long) { net() }
+    override suspend fun history(pid: String, id: Long): History { net(); return History(true, emptyList()) }
     override suspend fun budgets(pid: String): Map<Long, Double> { net(); return mapOf(5L to 100.0) }
     override suspend fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double> { net(); return budgets }
     override suspend fun addMember(pid: String, name: String, weight: Double) { net(); calls += "add $name" }

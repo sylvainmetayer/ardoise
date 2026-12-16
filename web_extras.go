@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -237,13 +238,14 @@ type historyRow struct{ When, Actor, Did, What string }
 // Même droit de lecture que la page Journal, dont elle reprend les lignes.
 func (s *server) billHistory(c wctx, billID int64) (rows []historyRow, born bool, err error) {
 	entries, err := s.st.BillJournal(c.page.P.ID, billID)
-	for i, e := range entries {
-		if i == 0 {
-			born = e.Action == "add" || e.Action == "repeat" || e.Action == "settle" || e.Action == "movein"
-		}
+	for _, e := range entries {
 		rows = append(rows, historyRow{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor), c.page.T(actions[e.Action][0]), e.What})
 	}
-	return rows, born, err
+	return rows, bornIn(entries), err
+}
+
+func bornIn(entries []JournalEntry) bool {
+	return len(entries) > 0 && slices.Contains([]string{"add", "repeat", "settle", "movein"}, entries[0].Action)
 }
 
 // --- Corbeille

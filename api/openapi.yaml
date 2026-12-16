@@ -457,6 +457,42 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/bills/{bid}/history:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { $ref: "#/components/parameters/bid" }
+    get:
+      summary: Who added and changed an expense, oldest first
+      parameters:
+        - name: Accept-Language
+          in: header
+          schema: { type: string }
+          description: English when it starts with "en", French otherwise.
+      responses:
+        "200":
+          description: The history of the expense.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [complete, entries]
+                properties:
+                  complete: { type: boolean, description: false when older actions were not kept }
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [timestamp, actor, did, what]
+                      properties:
+                        timestamp: { type: integer }
+                        actor: { type: string }
+                        did: { type: string, description: 'a phrase that follows the name, such as "a modifié"' }
+                        what: { type: string, description: the label and amount at that time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /projects/{pid}/bills/{bid}/attachment:
     parameters:
       - { $ref: "#/components/parameters/pid" }

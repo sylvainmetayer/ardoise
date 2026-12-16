@@ -73,6 +73,10 @@
     <string name="settle_title">Enregistrer ce remboursement ?</string>
     <string name="search">Rechercher</string>
     <string name="search_none">Aucune dépense ne correspond.</string>
+    <string name="history_show">Voir l’historique</string>
+    <string name="history_title">Historique</string>
+    <string name="history_failed">Historique indisponible : il faut une connexion et un serveur à jour.</string>
+    <string name="history_partial">Les actions plus anciennes n’ont pas été gardées.</string>
     <string name="detail_field">%1$s : %2$s</string>
     <string name="detail_open">voir le détail</string>
     <string name="detail_edit">Modifier</string>

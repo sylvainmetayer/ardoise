@@ -76,6 +76,10 @@
     <string name="settle_title">Record this repayment?</string>
     <string name="search">Search</string>
     <string name="search_none">No expense matches.</string>
+    <string name="history_show">Show history</string>
+    <string name="history_title">History</string>
+    <string name="history_failed">History unavailable: it needs a connection and an up-to-date server.</string>
+    <string name="history_partial">Older actions were not kept.</string>
     <string name="detail_field">%1$s: %2$s</string>
     <string name="detail_open">see the details</string>
     <string name="detail_edit">Edit</string>
