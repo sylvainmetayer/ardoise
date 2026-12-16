@@ -185,7 +185,7 @@ var en = map[string]string{
 	"Page introuvable": "Page not found", "Cette adresse ne mène à aucune page d’Ardoise.": "This address does not lead to any Ardoise page.",
 	"Catégorie (facultatif)": "Category (optional)", "Moyen de paiement (facultatif)": "Payment method (optional)",
 	"Commentaire (facultatif)": "Comment (optional)", "Nom de l’appareil (facultatif)": "Device name (optional)",
-	"1 dépense trouvée": "1 expense found", "%d dépenses trouvées": "%d expenses found", "Mois": "Month", "Part": "Share",
+	"1 dépense trouvée": "1 expense found", ", %s en tout": ", %s in total", "%d dépenses trouvées": "%d expenses found", "Mois": "Month", "Part": "Share",
 	// Réglages : sections repliées, liens d'invité, journal.
 	"Autres réglages": "More settings", "Hors du partage": "Out of the split", "Lien d’invité": "Guest link",
 	"Le lien de %s cessera de fonctionner. C’est sans retour.": "The link for %s will stop working. This cannot be undone.",

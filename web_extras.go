@@ -364,6 +364,7 @@ func (s *server) webExport(w http.ResponseWriter, r *http.Request, c wctx) error
 
 type statRow struct {
 	Label, Icon  string
+	URL          string // la liste des dépenses de cette ligne, quand elle existe
 	Amount, Part float64
 	Prev         float64 // la même ligne un an plus tôt, quand la période est une année
 	Pct          int     // largeur de la barre, sur 100 : la même base que la part écrite à côté
@@ -616,6 +617,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	none := c.page.T("Sans catégorie")
 	paid, owed := map[int64]float64{}, map[int64]float64{}
+	catIDs := map[string]map[int64]bool{}                                                     // les catégories qui portent un même nom : la ligne ne mène à la liste que s'il n'y en a qu'une
 	byCat, byPM, thisMonth := map[string]float64{}, map[string]float64{}, map[int64]float64{} // thisMonth : par catégorie, pour les plafonds
 	var total, prevTotal float64
 	prevCat, years := map[string]float64{}, map[int]bool{year: year != 0 && year < now.Year()} // l'année demandée reste dans la liste, même vide
@@ -664,6 +666,10 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			cat = none
 		}
 		byCat[cat] += b.Amount
+		if catIDs[cat] == nil {
+			catIDs[cat] = map[int64]bool{}
+		}
+		catIDs[cat][b.CategoryID] = true
 		pm := labels["payment_modes"][b.PaymentModeID]
 		if pm == "" {
 			pm = c.page.T("Non précisé")
@@ -714,6 +720,24 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		PrevNote             string // l'écart avec l'année précédente, en toutes lettres
 	}{page: c.page, View: view, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
 		ByPM: statRows(byPM, byAmount(byPM))}
+	// Les mêmes dates que la période : la liste donne le même total que la ligne.
+	listQ := url.Values{}
+	if period != "tout" {
+		listQ.Set("du", from.Format("2006-01-02"))
+		listQ.Set("au", to.Format("2006-01-02"))
+	}
+	for i, row := range data.ByCat {
+		if ids := catIDs[row.Label]; len(ids) == 1 {
+			for id := range ids {
+				v := maps.Clone(listQ)
+				v.Set("cat", strconv.FormatInt(id, 10))
+				if id == 0 {
+					v.Set("cat", "none")
+				}
+				data.ByCat[i].URL = c.page.Base + "?" + v.Encode()
+			}
+		}
+	}
 	for table, rows := range map[string][]statRow{"categories": data.ByCat, "payment_modes": data.ByPM} {
 		for i := range rows {
 			if rows[i].Icon = icons[table+rows[i].Label]; rows[i].Icon == "" {

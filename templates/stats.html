@@ -84,7 +84,7 @@
 {{template "foot" .}}
 {{define "bar"}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.}}" height="4"/></svg>{{end}}
 {{define "stat-rows"}}<ul class="rows">{{range .Rows}}<li class="row stat">
-    <span class="row-icon" aria-hidden="true">{{.Icon}}</span><span class="row-what">{{.Label}}</span><span class="row-amount">{{money .Amount}}</span>
+    <span class="row-icon" aria-hidden="true">{{.Icon}}</span><span class="row-what">{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</span><span class="row-amount">{{money .Amount}}</span>
     {{template "bar" .Pct}}<span class="row-meta num">{{printf "%.0f" .Part}} %{{if $.P.PrevYear}}{{if eq $.P.View "categories"}}, {{$.P.Tf "%s en %d" (money .Prev) $.P.PrevYear}}{{end}}{{end}}</span>
   </li>{{end}}</ul>{{end}}
 {{define "caps"}}{{if .Budgets}}

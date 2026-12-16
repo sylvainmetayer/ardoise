@@ -431,7 +431,7 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 	}
 	// Le nombre affiché fait partie de l'accord : s'il a changé entre-temps, la confirmation est redemandée.
 	if f.Get("confirm") != "1" || f.Get("count") != strconv.Itoa(data.Count) {
-		for _, k := range []string{"q", "payer", "cat", "pm", "page", "all", "to-cat", "to-pm", "to-payer", "id"} {
+		for _, k := range []string{"q", "payer", "cat", "pm", "du", "au", "page", "all", "to-cat", "to-pm", "to-payer", "id"} {
 			for _, v := range f[k] {
 				data.Fields = append(data.Fields, [2]string{k, v})
 			}

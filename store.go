@@ -261,6 +261,7 @@ type BillFilter struct {
 	HasSince                           bool
 	Deleted                            *int64 // nil : toutes
 	PayerID, CategoryID, PaymentModeID *int64
+	From, Before                       int64 // from <= timestamp < Before ; 0 : sans borne
 	Search                             string
 	Reverse                            bool
 	Limit, Offset                      int64
@@ -280,6 +281,12 @@ func (f BillFilter) where(projectID string, withSince bool) (string, []any) {
 	}
 	if f.PaymentModeID != nil {
 		add("payment_mode_id=?", *f.PaymentModeID)
+	}
+	if f.From != 0 {
+		add("timestamp>=?", f.From)
+	}
+	if f.Before != 0 {
+		add("timestamp<?", f.Before)
 	}
 	if withSince && f.HasSince {
 		add("last_changed>?", f.Since)
@@ -385,12 +392,13 @@ func (s *Store) CountBills(projectID string, f BillFilter) (int64, error) {
 	return n, err
 }
 
-// CountFound compte les dépenses que Bills rendrait sans limite : CountBills, lui, ignore la recherche.
-func (s *Store) CountFound(projectID string, f BillFilter) (int64, error) {
+// CountFound compte les dépenses que Bills rendrait sans limite (CountBills, lui, ignore la recherche),
+// et en donne le total, remboursements exclus comme dans les statistiques.
+func (s *Store) CountFound(projectID string, f BillFilter) (n int64, total float64, err error) {
 	where, args := f.where(projectID, true)
-	var n int64
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM bills WHERE `+where, args...).Scan(&n)
-	return n, err
+	err = s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN category_id<>? THEN amount ELSE 0 END),0) FROM bills WHERE `+where,
+		append([]any{categoryReimburse}, args...)...).Scan(&n, &total)
+	return
 }
 
 func (s *Store) BillIDs(projectID string, deleted *int64) ([]int64, error) {

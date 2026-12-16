@@ -24,18 +24,22 @@
         {{range .Members}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "payer")}} selected{{end}}>{{.Name}}</option>{{end}}
       </select></div>
       <div class="field"><label for="f-cat">{{.T "Catégorie"}}</label><select class="select" id="f-cat" name="cat">
-        <option value="0">{{.T "Toutes"}}</option>
+        <option value="0">{{.T "Toutes"}}</option><option value="none"{{if eq ($.Picked.Get "cat") "none"}} selected{{end}}>{{.T "Sans catégorie"}}</option>
         {{range .Categories}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "cat")}} selected{{end}}>{{.Name}}</option>{{end}}
       </select></div>
       <div class="field"><label for="f-pm">{{.T "Moyen de paiement"}}</label><select class="select" id="f-pm" name="pm">
         <option value="0">{{.T "Tous"}}</option>
         {{range .PaymentModes}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "pm")}} selected{{end}}>{{.Name}}</option>{{end}}
       </select></div>
+      <div class="inline">
+        <div class="field"><label for="f-du">{{.T "Du"}}</label><input class="input" id="f-du" name="du" type="date" value="{{.Picked.Get "du"}}"></div>
+        <div class="field"><label for="f-au">{{.T "Au"}}</label><input class="input" id="f-au" name="au" type="date" value="{{.Picked.Get "au"}}"></div>
+      </div>
       <div class="inline"><button class="btn" type="submit">{{.T "Filtrer"}}</button><a class="btn btn-quiet" href="{{.Base}}{{if .Select}}?sel=1{{end}}">{{.T "Tout afficher"}}</a></div>
     </div>
   </details>
 </form>
-{{if .Found}}<p role="status">{{if eq .Found 1}}{{.T "1 dépense trouvée"}}{{else}}{{.Tf "%d dépenses trouvées" .Found}}{{end}}</p>{{end}}
+{{if .Found}}<p role="status">{{if eq .Found 1}}{{.T "1 dépense trouvée"}}{{else}}{{.Tf "%d dépenses trouvées" .Found}}{{end}}{{.Tf ", %s en tout" (money .FoundTotal)}}</p>{{end}}
 {{if .Days}}{{if .Can 2}}<p><a class="btn btn-quiet" href="{{.SelectURL}}">{{if .Select}}{{.T "Quitter la sélection"}}{{else}}{{.T "Sélectionner des dépenses"}}{{end}}</a></p>{{end}}
 {{if .Select}}<form class="stack" method="post" action="{{.Base}}/lot">
 <input type="hidden" name="q" value="{{.Query}}"><input type="hidden" name="page" value="{{.PageNo}}">{{range $k, $v := .Picked}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}

@@ -697,6 +697,20 @@ func billFilterOf(v url.Values) (BillFilter, url.Values) {
 			picked.Set(name, strconv.FormatInt(id, 10))
 		}
 	}
+	if v.Get("cat") == "none" { // 0 veut dire « toutes » : « sans catégorie » a son mot
+		none := int64(0)
+		filter.CategoryID, picked["cat"] = &none, []string{"none"}
+	}
+	// Du jour entier de début au jour entier de fin, en heure locale : comme la période des statistiques.
+	for name, dst := range map[string]*int64{"du": &filter.From, "au": &filter.Before} {
+		if d, err := time.ParseInLocation("2006-01-02", v.Get(name), time.Local); err == nil {
+			if name == "au" {
+				d = d.AddDate(0, 0, 1)
+			}
+			*dst = d.Unix()
+			picked.Set(name, v.Get(name))
+		}
+	}
 	return filter, picked
 }
 
@@ -748,8 +762,9 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		MineWord, MineClass      string
 		Query, Prev, Next        string
 		Days                     []billDay
-		Found                    int64 // nombre de dépenses qui répondent à la recherche ou aux filtres
-		Select                   bool  // mode sélection
+		Found                    int64   // nombre de dépenses qui répondent à la recherche ou aux filtres
+		FoundTotal               float64 // leur total, remboursements exclus
+		Select                   bool    // mode sélection
 		SelectURL                string
 		PageNo                   int64
 	}{page: c.page, Select: sel, PageNo: pg, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
@@ -758,7 +773,7 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		return err
 	}
 	if q != "" || len(picked) > 0 || sel {
-		if data.Found, err = s.st.CountFound(pid, filter); err != nil {
+		if data.Found, data.FoundTotal, err = s.st.CountFound(pid, filter); err != nil {
 			return err
 		}
 	}
