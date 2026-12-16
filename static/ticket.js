@@ -1,7 +1,7 @@
 // Lecture d'un ticket dans le navigateur (#7) : aucun service extérieur ; la photo part ensuite avec la dépense, comme pièce jointe (#65). Le moteur (onnxruntime-web)
 // et les modèles de l'appli Android sont servis par le serveur lancé avec -ocr-dir, et chargés à la première photo.
 // shortcut: les règles (lignes, articles, total) sont celles de android/.../Ticket.kt, recopiées ; les garder ensemble, ou les servir d'une seule source si elles divergent.
-// Pas repris de l'appli : ticket couché, PDF.
+// Pas repris de l'appli : PDF.
 (() => {
 const el = document.currentScript, base = el.dataset.ocr
 const file = document.getElementById('ticket-file'), status = document.getElementById('ticket-status')
@@ -78,7 +78,7 @@ async function read(img, det, rec, chars) {
   const small = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })
   small.drawImage(img, 0, 0, w, h)
   const p = (await det.run({ [det.inputNames[0]]: tensor(small, w, h, [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]) }))[det.outputNames[0]].data
-  const seen = new Uint8Array(w * h), q = new Int32Array(w * h), fx = iw / w, fy = ih / h, words = []
+  const seen = new Uint8Array(w * h), q = new Int32Array(w * h), fx = iw / w, fy = ih / h, words = [], shape = [0, 0]
   for (let start = 0; start < w * h; start++) {
     if (seen[start] || p[start] <= 0.3) continue
     let n = 0, head = 0
@@ -107,6 +107,7 @@ async function read(img, det, rec, chars) {
     }
     const lw = u1 - u0 + 1, lh = v1 - v0 + 1, grow = lw * lh * 1.5 / (2 * (lw + lh)), hw = lw / 2 + grow, hh = lh / 2 + grow
     if (Math.min(hw, hh) * 2 < 3) continue
+    shape[lh > lw ? 1 : 0]++ // zones plus hautes que larges : lignes couchées
     const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, cx = (mx + cu * ux - cv * uy) * fx, cy = (my + cu * uy + cv * ux) * fy
     // La zone est un rectangle tourné : fx et fy sont presque égaux, une rotation suffit à la redresser.
     const bw = 2 * hw * fx, bh = 2 * hh * fy, cw = Math.max(8, Math.min(1600, Math.round(bw * 48 / bh)))
@@ -127,7 +128,30 @@ async function read(img, det, rec, chars) {
     text = text.trim()
     if (text && kept && sum / kept > 0.5) words.push({ cx, cy, ux, uy, h: bh, w: bw, text })
   }
+  words.shape = shape
   return words
+}
+// Le ticket tourné de deg (90, 180, 270) et réduit à 1600 points : un seul exemplaire en mémoire à la fois, celui de la lecture en cours.
+function turn(img, deg) {
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k), side = deg % 180
+  const c = new OffscreenCanvas(side ? h : w, side ? w : h), x = c.getContext('2d')
+  x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h)
+  return c
+}
+// Les sens à essayer après la lecture droite, le plus probable d'abord : des lignes plus hautes que larges disent un ticket sur le côté.
+// shortcut: à l'envers n'est reconnu que par l'échec de la lecture droite ; 90 et 270 ne se départagent que par essai.
+const sideways = words => words.shape[1] > words.shape[0]
+const turns = words => sideways(words) ? [90, 270, 180] : [180, 90, 270]
+// Lit d'abord à l'endroit ; ne tourne le ticket que si rien n'en sort. Rend { lines, r, shown } : shown est ce qui a été lu, droit (à joindre).
+async function readTicket(img, det, rec, chars) {
+  let words = await read(img, det, rec, chars), lines = ticketLines(words), r = ticketItems(lines)
+  if (r.items.length) return { lines, r, shown: img }
+  for (const deg of turns(words)) {
+    const t = turn(img, deg)
+    words = await read(t, det, rec, chars); lines = ticketLines(words); r = ticketItems(lines)
+    if (r.items.length) return { lines, r, shown: t }
+  }
+  return { lines: [], r, shown: img }
 }
 // Photo lue, jointe comme dans l'appli : réduite à 1600 points, en JPEG. Une pièce choisie à la main n'est jamais remplacée.
 const piece = document.getElementById('file'), kept = document.getElementById('ticket-kept')
@@ -169,8 +193,8 @@ file.addEventListener('change', async () => {
   try {
     const { det, rec, chars } = await engine()
     const img = await createImageBitmap(photo)
-    const lines = ticketLines(await read(img, det, rec, chars)), r = ticketItems(lines)
-    if (r.items.length) await attach(img).catch(console.error) // la pièce jointe ne doit jamais faire échouer la lecture
+    const { lines, r, shown } = await readTicket(img, det, rec, chars)
+    if (r.items.length) await attach(shown).catch(console.error) // la pièce jointe ne doit jamais faire échouer la lecture
     img.close()
     if (!r.items.length) status.textContent = el.dataset.none
     else {
