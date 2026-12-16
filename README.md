@@ -239,8 +239,12 @@ claude mcp add --transport http ardoise https://ardoise.example/api/v1/mcp \
 The token is an app password from the "My account" page: it opens every project of the
 account. To open a single project, read-only if you wish, use the token of a guest link
 instead (the end of its address). What the assistant reads (names, labels, comments,
-amounts) goes to the company that runs it. There is no OAuth sign-in: a client that cannot
-send a header, such as a claude.ai web connector, cannot connect.
+amounts) goes to the company that runs it. There is no OAuth sign-in: the
+client must be able to send a header.
+
+claude.ai can, according to [its documentation](https://claude.com/docs/connectors/custom/add-unlisted)
+(not tried with Ardoise yet): add a custom connector with the address above, then a request
+header `authorization` set to `Bearer <token>`. Ardoise must be reachable from the Internet.
 
 ## API
 

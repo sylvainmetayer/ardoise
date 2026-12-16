@@ -238,8 +238,13 @@ claude mcp add --transport http ardoise https://ardoise.example/api/v1/mcp \
 Le jeton est un mot de passe d'appli créé dans « Mon compte » : il ouvre tous les projets du
 compte. Pour n'ouvrir qu'un projet, en lecture seule si on veut, prendre le jeton d'un lien
 d'invité (la fin de son adresse). Ce que l'assistant lit (noms, libellés, commentaires,
-montants) part chez l'entreprise qui le fait tourner. Pas de connexion OAuth : un client qui
-ne sait pas envoyer d'en-tête, comme un connecteur web de claude.ai, ne peut pas se connecter.
+montants) part chez l'entreprise qui le fait tourner. Pas de connexion OAuth : le
+client doit savoir envoyer un en-tête.
+
+C'est le cas de claude.ai, d'après [sa documentation](https://claude.com/docs/connectors/custom/add-unlisted)
+(pas encore essayé avec Ardoise) : ajouter un connecteur personnalisé avec l'adresse
+ci-dessus, puis un en-tête de requête `authorization` qui vaut `Bearer <jeton>`. Ardoise doit
+être joignable depuis Internet.
 
 ## API
 
