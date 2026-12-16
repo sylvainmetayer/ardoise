@@ -1086,6 +1086,7 @@ type billForm struct {
 	Action                             string
 	Amount, What, Date, Comment        string
 	Split, Repeat, Until               string
+	Every                              string // « tous les N » ; ne compte que pour « d », « w », « m » et « y » (recur.go)
 	PayerID, CategoryID, PaymentModeID int64
 	Owers                              map[int64]bool
 	Parts                              map[int64]string
@@ -1241,7 +1242,7 @@ func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b 
 	} else {
 		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10)
 		f.Amount = strings.Replace(strconv.FormatFloat(b.Amount, 'f', -1, 64), ".", ",", 1)
-		f.What, f.Comment, f.Repeat = b.What, b.Comment, b.Repeat
+		f.What, f.Comment, f.Repeat, f.Every = b.What, b.Comment, b.Repeat, strconv.FormatInt(max(b.RepeatFreq, 1), 10)
 		if b.RepeatUntil != nil {
 			f.Until = *b.RepeatUntil
 		}
@@ -1372,6 +1373,19 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if len(f.Repeat) != 1 || !strings.Contains(frequencies, f.Repeat) {
 		f.Repeat = "n"
 	}
+	every := int64(1)
+	if old != nil {
+		every = old.RepeatFreq
+	}
+	// Champ absent (formulaire ouvert avant la mise à jour) ou rythme qui ignore le pas : il ne change pas.
+	if form.Has("every") && strings.Contains("dwmy", f.Repeat) {
+		f.Every = strings.TrimSpace(form.Get("every"))
+		n, err := strconv.ParseInt(f.Every, 10, 64)
+		if err != nil || n < 1 || n > 1000 {
+			f.Errors["every"] = f.T("Indique un nombre entier de 1 à 1000.")
+		}
+		every = n
+	}
 	day, err := time.ParseInLocation("2006-01-02", f.Date, time.Local)
 	if err != nil {
 		f.Errors["date"] = f.T("Cette date n’est pas lisible.")
@@ -1483,7 +1497,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	if len(f.Errors) > 0 {
 		f.FileAgain = data != nil
-		for _, k := range []string{"amount", "what", "payer", "for", "date", "parts", "comment", "file"} {
+		for _, k := range []string{"amount", "what", "payer", "for", "date", "parts", "every", "comment", "file"} {
 			if f.Errors[k] != "" {
 				f.Focus = k
 				break
@@ -1498,7 +1512,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if day.Format("2006-01-02") == time.Unix(now, 0).Format("2006-01-02") {
 		ts = now
 	}
-	b := Bill{ProjectID: pid, Repeat: f.Repeat, RepeatFreq: 1}
+	b := Bill{ProjectID: pid, Repeat: f.Repeat}
 	if old != nil {
 		b = *old
 		b.Repeat = f.Repeat
@@ -1506,7 +1520,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			ts = old.Timestamp
 		}
 	}
-	b.RepeatUntil = nil
+	b.RepeatFreq, b.RepeatUntil = every, nil
 	if f.Until != "" && f.Repeat != "n" {
 		b.RepeatUntil = &f.Until
 	}
