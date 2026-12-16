@@ -344,3 +344,45 @@ func TestBudgetUpcomingOnStats(t *testing.T) {
 		t.Error("projet archivé : ses répétitions sont arrêtées")
 	}
 }
+
+func TestUsualMonth(t *testing.T) {
+	bill := func(day string, amount float64, cat int64) Bill {
+		return Bill{Timestamp: at(day), Amount: amount, CategoryID: cat}
+	}
+	bills := []Bill{
+		bill("2026-08-31", 500, 0), // premier mois du projet : hors moyenne
+		bill("2026-09-01", 30, 1), bill("2026-11-30", 60, 1),
+		bill("2026-10-10", 9, 2), bill("2026-10-10", 99, categoryReimburse),
+		bill("2026-12-01", 99, 1), // le mois montré
+	}
+	byCat, total, n := usualMonth(bills, time.Unix(at("2026-12-15"), 0))
+	if n != 3 || total != 33 || byCat[1] != 30 || byCat[2] != 3 {
+		t.Errorf("habitude : %v %v %d", byCat, total, n)
+	}
+	if _, _, n = usualMonth(bills, time.Unix(at("2026-11-15"), 0)); n != 0 {
+		t.Errorf("deux mois entiers suffisent : %d", n)
+	}
+	if _, _, n = usualMonth(nil, time.Unix(at("2026-11-15"), 0)); n != 0 {
+		t.Errorf("projet vide : %d", n)
+	}
+}
+
+func TestUsualOnStats(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	srv.now = func() int64 { return at("2026-12-15") }
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	cats, _ := srv.st.Labels("maison", "categories", "a")
+	ms, _ := srv.st.Members("maison", 0)
+	c, id := itoa(cats[0].ID), itoa(ms[0].ID)
+	for _, day := range []string{"2026-08-10", "2026-09-10", "2026-10-10", "2026-11-10", "2026-12-10"} {
+		alice.post("/p/maison/ajouter", url.Values{"amount": {"60"}, "what": {"x"}, "payer": {id}, "for": {id}, "date": {day}, "cat": {c}})
+	}
+	wants(t, alice.page("/p/maison/stats?periode=mois"), "moyenne des 3 mois d’avant", "d’habitude 60,00")
+	for _, q := range []string{"annee", "tout", "12m", "dates&du=2026-12-01&au=2026-12-10"} {
+		if strings.Contains(alice.page("/p/maison/stats?periode="+q), "habitude") {
+			t.Errorf("%s : pas un mois entier", q)
+		}
+	}
+}

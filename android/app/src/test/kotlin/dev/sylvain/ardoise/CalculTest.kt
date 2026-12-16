@@ -321,4 +321,19 @@ class CalculTest {
         assertEquals(1.0, out[7L]!!, 1e-9)
         assertEquals(2, out.size)
     }
+
+    @Test
+    fun moisHabituel() {
+        val month = java.time.YearMonth.parse("2026-12")
+        val bills = listOf(
+            rep("n", "2026-08-31", amount = 500.0), // premier mois du projet : hors moyenne
+            rep("n", "2026-09-01", amount = 30.0, cat = 1), rep("n", "2026-11-30", amount = 60.0, cat = 1),
+            rep("n", "2026-10-10", amount = 9.0, cat = 2), rep("n", "2026-10-10", amount = 99.0, cat = -11), // remboursement
+            rep("n", "2026-12-01", amount = 99.0, cat = 1), // le mois montré
+        )
+        val u = usualMonth(bills, month, paris, -11)!!
+        assertEquals(33.0, u.total, 1e-9)
+        assertEquals(30.0, u.byCategory[1L]!!, 1e-9)
+        assertNull(usualMonth(bills, month.minusMonths(1), paris, -11)) // deux mois entiers seulement
+    }
 }

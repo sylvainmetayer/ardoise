@@ -161,6 +161,8 @@
     <string name="stats_no_category">Sans catégorie</string>
     <string name="stats_coming">%1$s à venir ce mois-ci</string>
     <string name="stats_coming_over">%1$s à venir ce mois-ci, dépassement prévu de %2$s</string>
+    <string name="stats_usual">d’habitude %1$s</string>
+    <string name="stats_usual_total">D’habitude %1$s par mois (moyenne des mois d’avant, six au plus)</string>
     <string name="stats_of_cap">%1$s sur %2$s</string>
     <string name="manage_people">Personnes</string>
     <string name="manage_parts">Parts : %1$s</string>
