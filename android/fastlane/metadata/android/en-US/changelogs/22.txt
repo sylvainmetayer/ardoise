@@ -1,0 +1,3 @@
+• Partial repayment: change the amount if only part of it is paid back
+• Monthly caps: repeating expenses still to come are shown, with the expected excess
+• History of an expense: who added or changed it, and when (needs an up-to-date server)

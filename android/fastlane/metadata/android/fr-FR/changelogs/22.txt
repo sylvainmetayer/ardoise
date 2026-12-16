@@ -1,0 +1,3 @@
+• Remboursement partiel : changez le montant si une partie seulement est rendue
+• Plafonds du mois : les dépenses répétées à venir sont annoncées, avec le dépassement prévu
+• Historique d'une dépense : qui l'a ajoutée ou modifiée, et quand (avec un serveur à jour)
