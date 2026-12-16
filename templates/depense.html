@@ -79,6 +79,7 @@
         <input class="input" id="file" name="file" type="file" data-max="10485760" data-too-big="{{.T "Ce fichier dépasse la taille permise (10 Mo)."}}" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" aria-describedby="file-hint{{if or (index .Errors "file") .FileAgain}} file-help{{end}}"{{if index .Errors "file"}} aria-invalid="true"{{end}}{{if eq .Focus "file"}} autofocus{{end}}>
         <p class="help" id="file-hint">{{.T "JPEG, PNG, WebP, HEIC ou PDF, 10 Mo au plus."}} {{.T "Avec une répartition qui crée plusieurs dépenses, la pièce est jointe à chacune."}}</p>
         <p class="help help-error" id="file-help">{{if index .Errors "file"}}{{index .Errors "file"}}{{else if .FileAgain}}{{.T "Le navigateur ne garde pas le fichier : choisis-le de nouveau."}}{{end}}</p>
+        {{if .Ocr}}<div id="ticket-kept" role="status"></div>{{end}}
       </div>{{end}}
     </div>
   </details>
@@ -127,6 +128,6 @@
   <p class="help" id="move-note">{{.T "Le payeur et les personnes concernées sont retrouvés par leur nom dans l’autre projet, la catégorie et le moyen de paiement aussi (sinon ils restent vides). La répétition n’est pas gardée. La dépense quitte ce projet pour de bon."}}</p>
 </form>
 {{end}}
-{{if .Ocr}}<script src="/static/ticket.js" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
+{{if .Ocr}}<script src="/static/ticket.js" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
 {{end}}{{if .Hints}}<script src="/static/suggere.js" defer></script>
 {{end}}{{template "foot" .}}

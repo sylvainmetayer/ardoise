@@ -201,6 +201,7 @@ var en = map[string]string{
 	"Plus grosses dépenses":     "Largest expenses",
 	"Lire la photo d’un ticket": "Read a receipt photo",
 	"La photo est lue dans ce navigateur et ne quitte pas l’appareil. La première lecture télécharge environ 16 Mo. Elle remplit les articles, le libellé s’il est vide et la date si tu n’en as pas choisi. Vérifie avant d’enregistrer.": "The photo is read in this browser and does not leave the device. The first reading downloads about 16 MB. It fills in the items, the label if it is empty and the date if you have not picked one. Check everything before saving.",
+	"La photo du ticket lu sera jointe à la dépense.": "The photo of the receipt will be attached to the expense.", "Ne pas la joindre": "Do not attach it",
 	"Lecture du ticket…": "Reading the receipt…", "Aucun article lu sur cette photo.": "No item read on this photo.", "Articles lus : %d.": "Items read: %d.",
 	"%d autres n’ont pas tenu dans le formulaire.":                     "%d more did not fit in the form.",
 	"Le ticket annonce %s, les articles font %s : vérifie les lignes.": "The receipt says %s, the items add up to %s: check the lines.",

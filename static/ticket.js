@@ -129,6 +129,23 @@ async function read(img, det, rec, chars) {
   }
   return words
 }
+// Photo lue, jointe comme dans l'appli : réduite à 1600 points, en JPEG. Une pièce choisie à la main n'est jamais remplacée.
+const piece = document.getElementById('file'), kept = document.getElementById('ticket-kept')
+let ours = false // la pièce du champ vient de la lecture
+if (piece) piece.addEventListener('change', () => { ours = false; kept.replaceChildren() }) // un choix de la personne (ou le retrait du champ)
+async function attach(img) {
+  if (!piece || piece.files.length && !ours) return
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = new OffscreenCanvas(Math.round(img.width * k), Math.round(img.height * k))
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+  const dt = new DataTransfer()
+  dt.items.add(new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.8 })], 'ticket.jpg', { type: 'image/jpeg' }))
+  piece.files = dt.files; ours = true
+  const p = document.createElement('p'), b = document.createElement('button')
+  p.className = 'help'; p.append(el.dataset.kept + ' ')
+  b.type = 'button'; b.className = 'btn btn-quiet'; b.textContent = el.dataset.unkeep
+  b.addEventListener('click', () => { piece.value = ''; ours = false; kept.replaceChildren(); piece.focus() })
+  p.append(b); kept.replaceChildren(p)
+}
 let ready
 const engine = () => ready ||= (async () => {
   await new Promise((ok, ko) => {
@@ -153,6 +170,7 @@ file.addEventListener('change', async () => {
     const { det, rec, chars } = await engine()
     const img = await createImageBitmap(photo)
     const lines = ticketLines(await read(img, det, rec, chars)), r = ticketItems(lines)
+    if (r.items.length) await attach(img).catch(console.error) // la pièce jointe ne doit jamais faire échouer la lecture
     img.close()
     if (!r.items.length) status.textContent = el.dataset.none
     else {
