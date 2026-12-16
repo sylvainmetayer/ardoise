@@ -61,6 +61,26 @@ func monthlyCost(b Bill) float64 {
 	return 0
 }
 
+// upcoming rend, par catégorie, ce que les dépenses répétées ajouteront encore au mois en cours.
+func upcoming(bills []Bill, now time.Time) map[int64]float64 {
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	end := start.AddDate(0, 1, 0)
+	out := map[int64]float64{}
+	for _, b := range bills {
+		for guard := 0; guard < 1000; guard++ { // la même borne que repeatBill
+			next, ok := nextRepeat(b)
+			if !ok || !next.Before(end) || (b.RepeatUntil != nil && *b.RepeatUntil != "" && next.Format("2006-01-02") > *b.RepeatUntil) {
+				break
+			}
+			if !next.Before(start) {
+				out[b.CategoryID] += b.Amount
+			}
+			b.Timestamp = next.Unix()
+		}
+	}
+	return out
+}
+
 // runRepeats crée les occurrences échues, en rattrapant les jours manqués. Comme dans Cospend,
 // la nouvelle dépense porte la répétition et l'ancienne la perd.
 func (s *server) runRepeats() error {

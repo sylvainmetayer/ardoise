@@ -161,6 +161,11 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     val s = remember(d.bills, from, to, d.reimbursementCategory) { stats(d.bills, from, to, d.reimbursementCategory) }
     val evol = remember(d.bills, d.reimbursementCategory, today) { evolution(d.bills, today, zone, d.reimbursementCategory) }
     val shares = remember(s, d.members) { s.shares(d.members) }
+    // Ce qui tombera encore ce mois-ci ; les répétitions d'un projet archivé sont arrêtées.
+    val coming = remember(d.bills, today, period, d.project.archived) { if (period == 0 && !d.project.archived) upcoming(d.bills, today, zone) else emptyMap() }
+    // Une catégorie plafonnée sans dépense se montre si quelque chose y est à venir.
+    val expected = coming.filter { (id, next) -> next >= 0.005 && id !in s.byCategory && (budgets?.get(id) ?: 0.0) > 0 }.keys.map { it to 0.0 }
+    val rows = s.byCategory.entries.sortedByDescending { it.value }.map { it.key to it.value } + expected
     val categories = d.categories.associate { it.id to it.name }
     val cur = d.project.currency
     val periods = listOf(R.string.stats_month, R.string.stats_year, R.string.stats_all)
@@ -202,7 +207,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 }
             }
         }
-        if (s.bills.isEmpty()) item(key = "none") { Text(stringResource(R.string.stats_none), Modifier.padding(16.dp)) }
+        if (if (people) s.bills.isEmpty() else rows.isEmpty()) item(key = "none") { Text(stringResource(R.string.stats_none), Modifier.padding(16.dp)) }
         else if (people) {
             val top = d.members.maxOfOrNull { maxOf(s.byPayer[it.id] ?: 0.0, shares[it.id] ?: 0.0) } ?: 0.0
             items(d.members.filter { (s.byPayer[it.id] ?: 0.0) >= 0.005 || (shares[it.id] ?: 0.0) >= 0.005 }, key = { "p" + it.id }) { m ->
@@ -218,7 +223,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 }
                 HorizontalDivider()
             }
-        } else items(s.byCategory.entries.sortedByDescending { it.value }, key = { "c" + it.key }) { (id, spent) ->
+        } else items(rows, key = { "c" + it.first }) { (id, spent) ->
             // Le plafond est mensuel : il ne se compare qu'au mois en cours.
             val cap = budgets?.get(id)?.takeIf { period == 0 && it > 0 }
             // Même catégorie, même période : la liste des dépenses qui font ce montant. 4 : le mois touché, 5 : les dates libres.
@@ -230,6 +235,12 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 }
                 if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 else Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.outline) // plus pâle : une part du total, pas un plafond
+                val next = if (cap == null) 0.0 else coming[id] ?: 0.0
+                if (cap != null && next >= 0.005) Text(
+                    if (spent <= cap && spent + next - cap >= 0.005) stringResource(R.string.stats_coming_over, money(next, cur), money(spent + next - cap, cur))
+                    else stringResource(R.string.stats_coming, money(next, cur)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

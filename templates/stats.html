@@ -93,6 +93,7 @@
   <ul class="rows">{{range .Budgets}}<li class="row stat">
     <span class="row-what">{{.Label}}</span><span class="row-amount">{{$.Tf "%s sur %s" (money .Spent) (money .Cap)}}</span>
     {{template "bar" .Pct}}<span class="row-meta num{{if .Over}} over{{end}}">{{.Note}}</span>
+    {{if .Next}}<span class="row-meta stat-next">{{.Next}}</span>{{end}}
   </li>{{end}}</ul>
 </section>
 {{end}}{{end}}

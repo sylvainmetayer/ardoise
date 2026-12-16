@@ -175,6 +175,7 @@ body { min-height: 100dvh; }
 .rows:has(> .duo), .rows:has(> .stat > .row-icon) { grid-template-columns: auto minmax(0, 1fr) minmax(6.5rem, auto); }
 .rows > .stat, .rows > .stat:has(.row-icon), .rows > .duo { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
 .stat .bar, .duo .bar { margin-top: 0; }
+.stat-next { grid-column: 1 / -1; } /* pas dans la colonne de droite, commune aux lignes : elle écraserait les noms */
 .stat .over { color: var(--color-error); font-weight: 600; }
 .stat:has(.over) .bar rect { fill: var(--color-error); }
 .duo { display: grid; row-gap: var(--space-2xs); padding: var(--space-sm) 0; }

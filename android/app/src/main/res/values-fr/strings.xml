@@ -154,6 +154,8 @@
     <string name="stats_none">Aucune dépense sur cette période.</string>
     <string name="stats_open_bills">Voir ces dépenses</string>
     <string name="stats_no_category">Sans catégorie</string>
+    <string name="stats_coming">%1$s à venir ce mois-ci</string>
+    <string name="stats_coming_over">%1$s à venir ce mois-ci, dépassement prévu de %2$s</string>
     <string name="stats_of_cap">%1$s sur %2$s</string>
     <string name="manage_people">Personnes</string>
     <string name="manage_parts">Parts : %1$s</string>

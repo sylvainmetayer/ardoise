@@ -153,6 +153,8 @@
     <string name="stats_none">No expense over this period.</string>
     <string name="stats_open_bills">Show these expenses</string>
     <string name="stats_no_category">No category</string>
+    <string name="stats_coming">%1$s to come this month</string>
+    <string name="stats_coming_over">%1$s to come this month, expected to exceed by %2$s</string>
     <string name="stats_of_cap">%1$s of %2$s</string>
     <string name="manage_people">People</string>
     <string name="manage_parts">Shares: %1$s</string>

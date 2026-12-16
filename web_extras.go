@@ -504,6 +504,7 @@ type budgetStat struct {
 	Pct        int // borné à 100
 	Over       bool
 	Note       string
+	Next       string // ce que les répétitions ajouteront encore ce mois-ci
 }
 
 type budgetRow struct {
@@ -799,6 +800,10 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	if err != nil {
 		return err
 	}
+	var coming map[int64]float64
+	if c.page.P.ArchivedTs == nil && !s.demo { // sinon les répétitions sont arrêtées
+		coming = upcoming(bills, time.Unix(s.now(), 0))
+	}
 	for _, l := range cats {
 		limit, ok := caps[l.ID]
 		if !ok || l.Name == nil {
@@ -811,6 +816,12 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			bs.Note = c.page.Tf("Plafond dépassé de %s", money(spent-limit))
 		} else {
 			bs.Note = c.page.Tf("%d %% du plafond", bs.Pct)
+		}
+		if next := coming[l.ID]; next >= cent {
+			bs.Next = c.page.Tf("%s à venir", money(next))
+			if !bs.Over && spent+next-limit >= cent {
+				bs.Next += ", " + c.page.Tf("dépassement prévu de %s", money(spent+next-limit))
+			}
 		}
 		data.Budgets = append(data.Budgets, bs)
 	}
