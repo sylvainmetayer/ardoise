@@ -24,7 +24,7 @@
   <div class="board-row"><h2 class="board-name">{{.PeriodName}}<span class="board-word">{{.T "Dépensé sur la période"}}</span></h2><span class="board-fig">{{money .Total}}</span></div>
   {{if .PrevYear}}<p class="stats-prev"><span>{{.Tf "Même période en %d" .PrevYear}}{{if .PrevNote}} ({{.PrevNote}}){{end}}</span><span class="num">{{money .PrevTotal}}</span></p>{{end}}
   <ol class="cols{{if .Partial}} cols-part{{end}}">{{range .Cols}}
-    <li><a href="{{.URL}}"{{if .On}} class="on"{{end}} title="{{.Name}} : {{money .Total}}" aria-label="{{.Name}} : {{money .Total}}"><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g transform="matrix(1 0 0 -1 0 100)"><rect width="10" height="{{.Pct}}"/></g></svg><span aria-hidden="true">{{.Short}}</span></a></li>{{end}}
+    <li><a href="{{.URL}}"{{if .On}} class="on"{{if $.Partial}} aria-current="true"{{end}}{{end}} title="{{.Name}} : {{money .Total}}" aria-label="{{.Name}} : {{money .Total}}"><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g transform="matrix(1 0 0 -1 0 100)"><rect width="10" height="{{.Pct}}"/></g></svg><span aria-hidden="true">{{.Short}}</span></a></li>{{end}}
   </ol>
 </section>
 <details class="more">
@@ -71,15 +71,7 @@
 </section>
 {{end}}
 </div>
-{{if .Budgets}}
-<section class="stack stats-caps{{if ne .View "categories"}} stats-wide{{end}}">
-  <h2>{{.T "Plafonds du mois"}}</h2>
-  <ul class="rows">{{range .Budgets}}<li class="row stat">
-    <span class="row-what">{{.Label}}</span><span class="row-amount">{{$.Tf "%s sur %s" (money .Spent) (money .Cap)}}</span>
-    {{template "bar" .Pct}}<span class="row-meta num{{if .Over}} over{{end}}">{{.Note}}</span>
-  </li>{{end}}</ul>
-</section>
-{{end}}
+{{template "caps" .}}
 </div>
 <p class="small muted">{{.T "Les remboursements ne comptent pas comme des dépenses."}}</p>
 {{else}}
@@ -87,6 +79,7 @@
   <h2>{{.T "Aucune dépense pour l’instant dans ce projet."}}</h2>
   <p>{{.T "Les chiffres arrivent avec la première dépense."}}</p>
 </div>
+{{template "caps" .}}
 {{end}}
 {{template "foot" .}}
 {{define "bar"}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.}}" height="4"/></svg>{{end}}
@@ -94,3 +87,12 @@
     <span class="row-icon" aria-hidden="true">{{.Icon}}</span><span class="row-what">{{.Label}}</span><span class="row-amount">{{money .Amount}}</span>
     {{template "bar" .Pct}}<span class="row-meta num">{{printf "%.0f" .Part}} %{{if $.P.PrevYear}}{{if eq $.P.View "categories"}}, {{$.P.Tf "%s en %d" (money .Prev) $.P.PrevYear}}{{end}}{{end}}</span>
   </li>{{end}}</ul>{{end}}
+{{define "caps"}}{{if .Budgets}}
+<section class="stack stats-caps{{if ne .View "categories"}} stats-wide{{end}}">
+  <h2>{{.T "Plafonds du mois"}}</h2>
+  <ul class="rows">{{range .Budgets}}<li class="row stat">
+    <span class="row-what">{{.Label}}</span><span class="row-amount">{{$.Tf "%s sur %s" (money .Spent) (money .Cap)}}</span>
+    {{template "bar" .Pct}}<span class="row-meta num{{if .Over}} over{{end}}">{{.Note}}</span>
+  </li>{{end}}</ul>
+</section>
+{{end}}{{end}}

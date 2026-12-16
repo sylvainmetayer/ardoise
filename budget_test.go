@@ -56,6 +56,9 @@ func TestStatCols(t *testing.T) {
 	if cols, _ = statCols(page{Lang: "fr"}, old, time.Unix(0, 0), time.Unix(1<<40, 0), now, url.Values.Encode); len(cols) != 9 || cols[1].Total != 0 || cols[1].Short != "’20" {
 		t.Errorf("une année vide garde sa place : %v", cols)
 	}
+	if cols, _ = statCols(page{Lang: "fr"}, append([]Bill{{Timestamp: at("2010-05-01"), Amount: 1, CategoryID: 1}}, bills...), day("2011-01-01"), day("2013-12-31"), now, url.Values.Encode); cols[len(cols)-1].Name != "2013" || !cols[len(cols)-1].On {
+		t.Errorf("une ancienne période de plusieurs années reste à l'écran : %v", cols)
+	}
 	bills = bills[2:]
 	if cols, byYear = run(time.Unix(0, 0), time.Unix(1<<40, 0)); byYear || cols[0].Name != "décembre 2026" || cols[3].Total != 99 {
 		t.Errorf("projet court : %v", cols)
@@ -178,6 +181,7 @@ func TestBudgetFormAndStats(t *testing.T) {
 		t.Fatalf("arrivée : %q", loc)
 	}
 	wants(t, alice.page(base+"/reglages"), `value="100.5"`)
+	wants(t, alice.page(base+"/stats"), "Plafonds du mois", "0 % du plafond") // visibles avant la première dépense
 	ms, _ := srv.st.Members("maison", 0)
 	id := itoa(ms[0].ID)
 	add := func(amount, date string) {

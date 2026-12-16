@@ -435,8 +435,8 @@ func statCols(pg page, bills []Bill, from, to, now time.Time, link func(url.Valu
 	switch {
 	case z-a >= 12:
 		// shortcut: les douze dernières années seulement, en montrer plus si un projet dépasse douze ans
-		years := min(last/12-first/12+1, 12)
-		for y := last/12 - years + 1; y <= last/12; y++ {
+		years := min(z/12-first/12+1, 12)
+		for y := z/12 - years + 1; y <= z/12; y++ {
 			v := url.Values{"periode": {strconv.Itoa(y)}}
 			if y == now.Year() {
 				v.Set("periode", "annee")
