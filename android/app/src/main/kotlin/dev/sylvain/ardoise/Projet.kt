@@ -1075,7 +1075,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 if (twin != null) {
                     Text(
                         stringResource(R.string.form_similar, twin.what, showDate(dateOf(twin.timestamp)), d.members.firstOrNull { it.id == twin.payerId }?.name.orEmpty(), money(twin.amount, d.project.currency)),
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
