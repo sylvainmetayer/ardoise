@@ -142,8 +142,12 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
         2 -> 0L
         else -> month.atDay(1).atStartOfDay(zone).toEpochSecond()
     }
-    // Un mois s'arrête à sa fin, comme sa colonne : une dépense datée du mois prochain n'y compte pas.
-    val to = if (period == 0 || period == 3) month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond() else Long.MAX_VALUE
+    // Un mois ou une année s'arrête à sa fin, comme ses colonnes : une dépense datée de la suite n'y compte pas.
+    val to = when (period) {
+        1 -> today.withDayOfYear(1).plusYears(1).atStartOfDay(zone).toEpochSecond()
+        2 -> Long.MAX_VALUE
+        else -> month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond()
+    }
     val s = remember(d.bills, from, to, d.reimbursementCategory) { stats(d.bills, from, to, d.reimbursementCategory) }
     val evol = remember(d.bills, d.reimbursementCategory, today) { evolution(d.bills, today, zone, d.reimbursementCategory) }
     val shares = remember(s, d.members) { s.shares(d.members) }
