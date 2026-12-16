@@ -402,7 +402,6 @@ fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -
     val names = d.members.associate { it.id to it.name }
     val cur = d.project.currency
     val stopped = d.project.archived // arrêtée, une répétition n'a plus de prochaine date ni de coût à venir
-    val date = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
     Scaffold(topBar = {
         BoardBar(stringResource(R.string.repeats_title), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
     }) { padding ->
@@ -435,8 +434,8 @@ fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -
                         supportingContent = {
                             Column {
                                 Text(stringResource(R.string.repeats_who, names[b.payerId] ?: "?", repeatLabel(b)))
-                                if (!stopped) Text(stringResource(R.string.detail_field, stringResource(R.string.repeats_next), r.next.format(date)))
-                                r.until?.let { Text(stringResource(R.string.form_until, it.format(date))) }
+                                if (!stopped) Text(stringResource(R.string.detail_field, stringResource(R.string.repeats_next), showDate(r.next)))
+                                r.until?.let { Text(stringResource(R.string.form_until, showDate(it))) }
                             }
                         },
                         trailingContent = { Text(money(b.amount, cur)) },
