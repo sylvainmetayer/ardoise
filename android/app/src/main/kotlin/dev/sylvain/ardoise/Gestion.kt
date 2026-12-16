@@ -132,20 +132,28 @@ private fun StatsBoard(title: String, total: String, evol: List<Pair<YearMonth, 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> Unit) {
-    var period by rememberSaveable { mutableIntStateOf(0) } // 0 ce mois-ci, 1 cette année, 2 tout, 3 le mois touché
+    var period by rememberSaveable { mutableIntStateOf(0) } // 0 ce mois-ci, 1 cette année, 2 tout, 3 le mois touché, 4 dates libres sFrom et sTo
     var touched by rememberSaveable { mutableStateOf("") } // « 2026-08 »
+    var sFrom by rememberSaveable { mutableStateOf("") } // « 2026-08-01 » ; le site veut les deux dates, dans l'ordre
+    var sTo by rememberSaveable { mutableStateOf("") }
+    var dating by rememberSaveable { mutableStateOf(false) }
+    var dFrom by rememberSaveable { mutableStateOf("") } // le brouillon du dialogue
+    var dTo by rememberSaveable { mutableStateOf("") }
     var people by rememberSaveable { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
     val thisMonth = YearMonth.from(today)
     val month = if (period == 3) YearMonth.parse(touched) else thisMonth
+    val free = freeRange(sFrom, sTo, zone)
     val from = when (period) {
+        4 -> free.first
         1 -> today.withDayOfYear(1).atStartOfDay(zone).toEpochSecond()
         2 -> 0L
         else -> month.atDay(1).atStartOfDay(zone).toEpochSecond()
     }
     // Un mois ou une année s'arrête à sa fin, comme ses colonnes : une dépense datée de la suite n'y compte pas.
     val to = when (period) {
+        4 -> free.second
         1 -> today.withDayOfYear(1).plusYears(1).atStartOfDay(zone).toEpochSecond()
         2 -> Long.MAX_VALUE
         else -> month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond()
@@ -156,16 +164,37 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     val categories = d.categories.associate { it.id to it.name }
     val cur = d.project.currency
     val periods = listOf(R.string.stats_month, R.string.stats_year, R.string.stats_all)
+    if (dating) {
+        val valid = dFrom.isNotEmpty() && dTo.isNotEmpty() && dFrom <= dTo // des dates « 2026-08-01 » se comparent comme du texte
+        AlertDialog(
+            onDismissRequest = { dating = false },
+            title = { Text(stringResource(R.string.dates_free)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DateBound(R.string.dates_from, dFrom) { dFrom = it }
+                    DateBound(R.string.dates_to, dTo) { dTo = it }
+                    Text(stringResource(R.string.dates_both), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(enabled = valid, onClick = { sFrom = dFrom; sTo = dTo; period = 4; dating = false }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { dating = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "top") {
             FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 periods.forEachIndexed { i, label ->
                     FilterChip(selected = period == i, onClick = { period = i }, label = { Text(stringResource(label)) })
                 }
+                FilterChip(selected = period == 4, onClick = { dFrom = sFrom; dTo = sTo; dating = true }, label = { Text(stringResource(R.string.dates_free)) })
             }
             StatsBoard(
-                if (period == 3) monthName(month).replaceFirstChar { it.uppercase() } else stringResource(periods[period]), money(s.total, cur), evol,
-                on = { period == 2 || (period == 1 && it.year == today.year) || it == month && period != 1 }, cur = cur,
+                when (period) {
+                    3 -> monthName(month).replaceFirstChar { it.uppercase() }
+                    4 -> stringResource(R.string.dates_range, showDate(LocalDate.parse(sFrom)), showDate(LocalDate.parse(sTo)))
+                    else -> stringResource(periods[period])
+                }, money(s.total, cur), evol,
+                on = { period == 2 || (period == 1 && it.year == today.year) || it == month && period != 1 && period != 4 }, cur = cur,
             ) { if (it == thisMonth) period = 0 else { touched = it.toString(); period = 3 } }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 listOf(R.string.stats_categories, R.string.stats_people).forEachIndexed { i, label ->
@@ -192,8 +221,8 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
         } else items(s.byCategory.entries.sortedByDescending { it.value }, key = { "c" + it.key }) { (id, spent) ->
             // Le plafond est mensuel : il ne se compare qu'au mois en cours.
             val cap = budgets?.get(id)?.takeIf { period == 0 && it > 0 }
-            // Même catégorie, même période : la liste des dépenses qui font ce montant. 4 : le mois touché.
-            val open = Opening(id, when (period) { 0 -> 1; 1 -> 3; 2 -> 0; else -> 4 }, if (period == 3) touched else "")
+            // Même catégorie, même période : la liste des dépenses qui font ce montant. 4 : le mois touché, 5 : les dates libres.
+            val open = Opening(id, when (period) { 0 -> 1; 1 -> 3; 2 -> 0; 3 -> 4; else -> 5 }, if (period == 3) touched else "", if (period == 4) sFrom else "", if (period == 4) sTo else "")
             Column(Modifier.clickable(onClickLabel = stringResource(R.string.stats_open_bills)) { onOpen(open) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row {
                     Text(categories[id]?.ifBlank { null } ?: stringResource(R.string.stats_no_category), Modifier.weight(1f))
@@ -389,7 +418,7 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
     }
 }
 
-private val EVERY = mapOf("d" to R.plurals.repeat_every_d, "w" to R.plurals.repeat_every_w, "m" to R.plurals.repeat_every_m, "y" to R.plurals.repeat_every_y)
+internal val EVERY = mapOf("d" to R.plurals.repeat_every_d, "w" to R.plurals.repeat_every_w, "m" to R.plurals.repeat_every_m, "y" to R.plurals.repeat_every_y)
 
 /** Le rythme, avec le pas quand il dépasse 1 : « Tous les 3 mois ». */
 @Composable

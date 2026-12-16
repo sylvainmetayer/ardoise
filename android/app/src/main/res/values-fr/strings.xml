@@ -102,6 +102,8 @@
     <string name="repeat_y">Chaque année</string>
     <string name="form_until">Jusqu’au %1$s</string>
     <string name="form_until_none">Sans date de fin</string>
+    <string name="form_every">Tous les… (de 1 à 1000)</string>
+    <string name="form_error_every">Indiquez un intervalle de 1 à 1000.</string>
     <string name="form_until_clear">Effacer</string>
     <string name="repeats_title">Dépenses répétées</string>
     <string name="repeats_entry_help">Prochaines dates et total estimé par mois.</string>
@@ -257,6 +259,13 @@
     <string name="filter_clear">Tout effacer</string>
     <string name="filter_period">Période</string>
     <string name="filter_last_month">Le mois dernier</string>
+    <string name="dates_free">Du / Au</string>
+    <string name="dates_from">Du : %1$s</string>
+    <string name="dates_to">Au : %1$s</string>
+    <string name="dates_none">aucune</string>
+    <string name="dates_clear">Effacer</string>
+    <string name="dates_range">Du %1$s au %2$s</string>
+    <string name="dates_both">Choisissez deux dates, la seconde pas avant la première.</string>
     <string name="filter_person">Personne (a payé ou en profite)</string>
     <plurals name="filter_total">
         <item quantity="one">%1$d dépense, %2$s au total</item>

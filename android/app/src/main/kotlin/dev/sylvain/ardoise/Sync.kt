@@ -53,8 +53,25 @@ fun billJson(b: Bill): JSONObject = JSONObject()
     .put("timestamp", b.timestamp).put("payer_id", b.payerId).put("ower_ids", JSONArray(b.owerIds))
     .put("category_id", b.categoryId).put("payment_mode_id", b.paymentModeId).put("deleted", b.deleted)
     .apply { if (b.repeat != null) put("repeat", b.repeat).put("repeat_until", b.repeatUntil.orEmpty()) } // vide : sans date de fin
-    .put("repeat_freq", b.repeatFreq) // copie du téléphone seulement : saveBill l'ôte du corps envoyé
+    .put("repeat_freq", b.repeatFreq) // sentBody l'ôte du corps envoyé quand elle n'a pas changé
     .put("has_attachment", b.hasAttachment) // gardé pour la copie du téléphone ; le serveur l'ignore en entrée
+
+/**
+ * Le corps d'une création ou d'une modification. La répétition (repeat, repeat_until) et son pas (repeat_freq) ne partent
+ * que si la personne les a changés : le serveur déplace la répétition d'une échéance à la suivante, et la copie du
+ * téléphone, qui peut retarder ou ignorer le pas (ancien serveur : 1), ne doit pas écraser ce qu'il a. stored : la copie
+ * du téléphone avant la saisie, nulle pour une nouvelle dépense ; queued : les corps déjà en file pour cette dépense.
+ */
+fun sentBody(b: Bill, stored: Bill?, queued: List<JSONObject>, restoring: Boolean): JSONObject {
+    val sameRepeat = stored != null && stored.repeat == b.repeat && stored.repeatUntil == b.repeatUntil && queued.none { it.has("repeat") }
+    val sameFreq = stored != null && stored.repeatFreq == b.repeatFreq && queued.none { it.has("repeat_freq") }
+    return billJson(b).apply {
+        remove("id"); remove("deleted")
+        if (restoring) put("deleted", false)
+        if (sameRepeat) { remove("repeat"); remove("repeat_until") }
+        if (sameFreq) remove("repeat_freq")
+    }
+}
 
 private fun parseLabel(o: JSONObject) = Label(o.getLong("id"), if (o.isNull("name")) "" else o.getString("name"))
 
