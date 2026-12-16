@@ -8,7 +8,8 @@ function check() {
   const n = ++seq
   if (!amount.value.trim() || !date.value) { out.replaceChildren(); return }
   fetch(url + '?' + new URLSearchParams({ amount: amount.value, date: date.value }), { credentials: 'same-origin' })
-    .then(r => r.status === 200 ? r.text() : '').catch(() => '')
+    .then(r => r.status === 200 && !r.redirected && /^text\/plain/.test(r.headers.get('Content-Type')) ? r.text() : '') // pas la page de connexion d'une session expirée
+    .catch(() => '')
     .then(t => {
       if (n !== seq) return // une réponse plus ancienne que la dernière saisie
       if (!t) return out.replaceChildren()
