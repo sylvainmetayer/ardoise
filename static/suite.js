@@ -12,6 +12,7 @@
     list.querySelectorAll("li").forEach(function (li) { seen[key(li)] = true; });
     next.querySelectorAll("h2").forEach(function (day) {
       // Une dépense ajoutée entre-temps décale les pages : celles qui sont déjà là ne reviennent pas.
+      // shortcut: une suppression les décale dans l'autre sens et peut en cacher une, jusqu'au rechargement par live.js (25 s) ; paginer par date si cela gêne
       var rows = Array.prototype.filter.call(day.nextElementSibling.children, function (li) { return !seen[key(li)]; });
       if (!rows.length) return;
       first = first || rows[0];
@@ -26,7 +27,7 @@
     var link = doc.querySelector("a[data-suite]");
     if (link) more.href = link.href;
     else {
-      if (document.activeElement === more && first) first.querySelector("a, input").focus();
+      if (document.activeElement === more) (first || list.lastElementChild.lastElementChild).querySelector("a, input").focus();
       more.remove();
       more = null;
     }
@@ -49,7 +50,8 @@
   }
 
   // Retour depuis une dépense, ou page rechargée par live.js : mêmes pages, même hauteur.
-  function save() { history.replaceState({ pages: pages, y: window.scrollY }, ""); }
+  // Pas pendant qu'on y revient : un départ au milieu garderait une position incomplète.
+  function save() { if (!back) history.replaceState({ pages: pages, y: window.scrollY }, ""); }
   var back = history.state && history.state.pages ? history.state : null;
   function restore() {
     if (back && more && pages < back.pages && !say.textContent) return load().then(restore);

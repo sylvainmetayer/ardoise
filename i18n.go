@@ -21,7 +21,7 @@ var en = map[string]string{
 	"1 remboursement garde sa catégorie et son payeur.":        "1 reimbursement keeps its category and its payer.",
 	"%d remboursements gardent leur catégorie et leur payeur.": "%d reimbursements keep their category and their payer.",
 	"Oui, modifier": "Yes, change them", "Quitter la sélection": "Leave the selection",
-	"Sélectionner des dépenses": "Select expenses", "Tout cocher sur cette page": "Tick all on this page",
+	"Sélectionner des dépenses": "Select expenses", "Tout cocher ce qui est affiché": "Tick everything shown",
 	"Modifier la sélection": "Change the selection", "Ne pas changer": "Do not change", "Continuer": "Continue",
 	"Toutes les dépenses de la liste (%d), sur toutes les pages": "Every expense in the list (%d), on all pages",
 	"Rien n’est modifié avant la page de confirmation.":          "Nothing changes before the confirmation page.",

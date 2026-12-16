@@ -39,7 +39,7 @@
 {{if .Days}}{{if .Can 2}}<p><a class="btn btn-quiet" href="{{.SelectURL}}">{{if .Select}}{{.T "Quitter la sélection"}}{{else}}{{.T "Sélectionner des dépenses"}}{{end}}</a></p>{{end}}
 {{if .Select}}<form class="stack" method="post" action="{{.Base}}/lot">
 <input type="hidden" name="q" value="{{.Query}}"><input type="hidden" name="page" value="{{.PageNo}}">{{range $k, $v := .Picked}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
-<p data-needs-js hidden><button class="btn" type="button" data-check-all>{{.T "Tout cocher sur cette page"}}</button></p>{{end}}
+<p data-needs-js hidden><button class="btn" type="button" data-check-all>{{.T "Tout cocher ce qui est affiché"}}</button></p>{{end}}
 <div id="liste">
   {{range .Days}}<h2 class="day">{{.Label}}</h2>
   <ul class="rows">
