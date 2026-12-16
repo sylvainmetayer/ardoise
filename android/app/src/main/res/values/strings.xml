@@ -189,6 +189,7 @@
     <string name="form_what">What</string>
     <string name="form_amount">Amount</string>
     <string name="form_date">Date: %1$s</string>
+    <string name="form_similar">An expense seems to be already entered: “%1$s”, on %2$s, paid by %3$s (%4$s). You can still save.</string>
     <string name="form_payer">Paid by</string>
     <string name="form_owers">For whom</string>
     <string name="form_category">Category</string>

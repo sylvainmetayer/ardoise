@@ -30,7 +30,7 @@
     </div>
     <p class="help help-error" id="for-help">{{index .Errors "for"}}</p>
   </fieldset>
-  <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p></div>
+  <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p>{{if not .Bill}}<div id="doublon" role="status"></div>{{end}}</div>
   <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "comment") (index .Errors "file") .FileAgain}} open{{end}}>
     <summary>{{.T "Plus de détails"}}</summary>
     <div>
@@ -60,7 +60,7 @@
         <summary>{{.T "Articles du ticket, pour la répartition « Par articles »"}}</summary>
         <div>
           <p class="help">{{.T "Un article par ligne : son prix, et qui le prend. Un article se partage à parts égales entre les personnes cochées. Le montant de la dépense doit être le total du ticket. Une dépense par personne sera enregistrée."}}</p>
-          {{if .Ocr}}<div class="field"><label for="ticket-file">{{.T "Lire la photo d’un ticket"}}</label><input class="input" id="ticket-file" type="file" accept="image/*" aria-describedby="ticket-help ticket-status"><p class="help" id="ticket-help">{{.T "La photo est lue dans ce navigateur et ne quitte pas l’appareil. La première lecture télécharge environ 16 Mo. Elle remplit les articles, le libellé s’il est vide et la date si tu n’en as pas choisi. Vérifie avant d’enregistrer."}}</p><p class="help" id="ticket-status" role="status"></p></div>{{end}}
+          {{if .Ocr}}<div class="field"><label for="ticket-file">{{.T "Lire la photo d’un ticket"}}</label><input class="input" id="ticket-file" type="file" accept="image/*" aria-describedby="ticket-help ticket-status"><p class="help" id="ticket-help">{{if or .Bill .Demo}}{{.T "La photo est lue dans ce navigateur et ne quitte pas l’appareil."}}{{else}}{{.T "La photo est lue dans ce navigateur, sans passer par un autre service, puis jointe à la dépense : tu peux la retirer avant d’enregistrer."}}{{end}} {{.T "La première lecture télécharge environ 16 Mo. Elle remplit les articles, le libellé s’il est vide et la date si tu n’en as pas choisi. Vérifie avant d’enregistrer."}}</p><p class="help" id="ticket-status" role="status"></p></div>{{end}}
           {{range $r := .Articles}}<fieldset class="field">
             <legend>{{$.Tf "Article %d" $r.N}}</legend>
             <div class="parts"><input class="input" name="art-{{$r.N}}" aria-label="{{$.Tf "Nom de l’article %d (facultatif)" $r.N}}" autocomplete="off" maxlength="60" value="{{$r.Label}}"><input class="input num" name="artp-{{$r.N}}" aria-label="{{$.Tf "Prix de l’article %d" $r.N}}" inputmode="decimal" autocomplete="off" value="{{$r.Price}}"{{if eq $.ArticleBad $r.N}} aria-invalid="true" aria-describedby="parts-help" autofocus{{end}}></div>
@@ -79,6 +79,7 @@
         <input class="input" id="file" name="file" type="file" data-max="10485760" data-too-big="{{.T "Ce fichier dépasse la taille permise (10 Mo)."}}" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" aria-describedby="file-hint{{if or (index .Errors "file") .FileAgain}} file-help{{end}}"{{if index .Errors "file"}} aria-invalid="true"{{end}}{{if eq .Focus "file"}} autofocus{{end}}>
         <p class="help" id="file-hint">{{.T "JPEG, PNG, WebP, HEIC ou PDF, 10 Mo au plus."}} {{.T "Avec une répartition qui crée plusieurs dépenses, la pièce est jointe à chacune."}}</p>
         <p class="help help-error" id="file-help">{{if index .Errors "file"}}{{index .Errors "file"}}{{else if .FileAgain}}{{.T "Le navigateur ne garde pas le fichier : choisis-le de nouveau."}}{{end}}</p>
+        {{if .Ocr}}<div id="ticket-kept" role="status"></div>{{end}}
       </div>{{end}}
     </div>
   </details>
@@ -127,6 +128,7 @@
   <p class="help" id="move-note">{{.T "Le payeur et les personnes concernées sont retrouvés par leur nom dans l’autre projet, la catégorie et le moyen de paiement aussi (sinon ils restent vides). La répétition n’est pas gardée. La dépense quitte ce projet pour de bon."}}</p>
 </form>
 {{end}}
-{{if .Ocr}}<script src="/static/ticket.js" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
+{{if not .Bill}}<script src="/static/doublon.js" defer data-url="{{.Base}}/doublon"></script>
+{{end}}{{if .Ocr}}<script src="/static/ticket.js" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
 {{end}}{{if .Hints}}<script src="/static/suggere.js" defer></script>
 {{end}}{{template "foot" .}}

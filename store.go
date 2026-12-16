@@ -311,6 +311,26 @@ func scanBill(sc interface{ Scan(...any) error }) (Bill, error) {
 	return b, err
 }
 
+// SimilarBills rend les dépenses du même montant (au demi-centime), datées de from à to (exclu), hors corbeille et hors remboursements ;
+// la plus récente d'abord (#64).
+func (s *Store) SimilarBills(projectID string, amount float64, from, to int64) ([]Bill, error) {
+	rows, err := s.db.Query(`SELECT `+billCols+` FROM bills WHERE project_id=? AND deleted=0 AND category_id<>? AND ABS(amount-?)<0.005
+		AND timestamp>=? AND timestamp<? ORDER BY timestamp DESC, id DESC`, projectID, categoryReimburse, amount, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Bill
+	for rows.Next() {
+		b, err := scanBill(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
 // Bills rend les dépenses avec leurs bénéficiaires, par date croissante (décroissante si Reverse).
 func (s *Store) Bills(projectID string, f BillFilter) ([]Bill, error) {
 	where, args := f.where(projectID, true)

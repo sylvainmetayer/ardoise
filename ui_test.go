@@ -226,7 +226,7 @@ func TestTicketOnTheSite(t *testing.T) {
 	os.WriteFile(filepath.Join(srv.ocrDir, "det.ort"), []byte("modele"), 0o644)
 	os.WriteFile(filepath.Join(srv.ocrDir, "secret.txt"), []byte("non"), 0o644)
 	rec := alice.do("GET", "/p/maison/ajouter", nil)
-	wants(t, rec.Body.String(), `id="ticket-file"`, `src="/static/ticket.js"`, `data-ocr="/static/ocr/"`)
+	wants(t, rec.Body.String(), `id="ticket-file"`, `id="ticket-kept"`, `data-unkeep=`, `src="/static/ticket.js"`, `data-ocr="/static/ocr/"`)
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'wasm-unsafe-eval'") {
 		t.Errorf("politique de la page de saisie : %q", csp)
 	}

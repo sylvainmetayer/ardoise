@@ -190,6 +190,7 @@
     <string name="form_what">Quoi</string>
     <string name="form_amount">Montant</string>
     <string name="form_date">Date : %1$s</string>
+    <string name="form_similar">Une dépense semble déjà saisie : « %1$s », le %2$s, payée par %3$s (%4$s). Vous pouvez enregistrer quand même.</string>
     <string name="form_payer">Payé par</string>
     <string name="form_owers">Pour qui</string>
     <string name="form_category">Catégorie</string>

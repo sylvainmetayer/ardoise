@@ -24,6 +24,15 @@ class CalculTest {
         assertEquals(mapOf(1L to 17.0, 2L to 4.0), s.byPayer)
     }
 
+    @Test fun depenseDejaSaisie() {
+        val zone = java.time.ZoneId.of("Europe/Paris")
+        val day = java.time.LocalDate.of(2026, 12, 10)
+        fun b(id: Long, amount: Double, d: java.time.LocalDate, cat: Long = 0, deleted: Boolean = false) = Bill(id, "x", "", amount, d.atTime(12, 0).atZone(zone).toEpochSecond(), 1, listOf(1), cat, 0, deleted)
+        val bills = listOf(b(1, 12.5, day), b(2, 12.5, day.minusDays(1)), b(3, 12.5, day.plusDays(2)), b(4, 12.51, day), b(5, 12.5, day, deleted = true), b(6, 12.5, day, cat = -11), b(7, 12.504, day.plusDays(1)))
+        assertEquals(listOf(7L, 1L, 2L), similar(bills, 12.5, day, zone, -11).map { it.id })
+        assertTrue(similar(bills, 99.0, day, zone, -11).isEmpty())
+    }
+
     @Test fun evolutionSur12Mois() {
         val zone = java.time.ZoneId.of("Europe/Paris")
         fun t(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).atStartOfDay(zone).toEpochSecond()
