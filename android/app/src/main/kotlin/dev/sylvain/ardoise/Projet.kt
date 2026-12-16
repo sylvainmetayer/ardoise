@@ -116,7 +116,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private fun dateOf(timestamp: Long): LocalDate = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
-private fun showDate(d: LocalDate): String = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+internal fun showDate(d: LocalDate): String = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
 /** Un montant à deux décimales dans la langue du téléphone, suivi de la devise du projet. */
 fun money(v: Double, currency: String): String {
@@ -133,7 +133,7 @@ fun parseAmount(text: String): Double? =
 
 /** Les répétitions du serveur, dans l'ordre du site. */
 private val NO_REPEAT = setOf("n", "")
-private val REPEATS = linkedMapOf(
+internal val REPEATS = linkedMapOf(
     "n" to R.string.repeat_n, "d" to R.string.repeat_d, "w" to R.string.repeat_w, "b" to R.string.repeat_b,
     "s" to R.string.repeat_s, "m" to R.string.repeat_m, "y" to R.string.repeat_y,
 )
@@ -156,6 +156,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     fun closeForm() { editing = null; copying = 0 }
     var settling by remember { mutableStateOf<Transfer?>(null) }
     var opening by rememberSaveable { mutableStateOf<Opening?>(null) } // la catégorie touchée dans les stats : la liste s'ouvre déjà filtrée
+    var listing by rememberSaveable { mutableStateOf(false) } // l'écran des dépenses répétées
 
     // À l'ouverture, et à chaque retour dans l'appli.
     LifecycleResumeEffect(vm) {
@@ -245,6 +246,11 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         }
     }
 
+    if (d != null && listing) {
+        BackHandler { listing = false }
+        RepeatsScreen(d, canWrite, busy, onBack = { listing = false }, onOpen = { editing = it })
+        return
+    }
     BackHandler(onBack = onBack)
     val t = settling
     if (d != null && t != null && !canWrite) settling = null // archivé entre-temps
@@ -322,7 +328,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                 } else if (tab == 2) {
                     StatsTab(d, ui.budgets) { opening = it; tab = 0 }
                 } else {
-                    ManageTab(vm, d, ui, guest = me == null)
+                    ManageTab(vm, d, ui, guest = me == null, onRepeats = { listing = true })
                 }
             }
         }
@@ -926,6 +932,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         val saved = Bill(
             bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
             hasAttachment = bill?.hasAttachment ?: false,
+            repeatFreq = bill?.repeatFreq ?: 1, // le formulaire ne la change pas, le serveur la garde
             repeat = repeat.ifEmpty { null },
             repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
         )

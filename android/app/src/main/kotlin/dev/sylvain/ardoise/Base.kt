@@ -35,7 +35,7 @@ private const val RESTORE = """{"deleted":false}"""
 private const val SHOWN = "NOT (kind='piece' AND bill_id<0)"
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 3
+internal const val SCHEMA = 4
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
@@ -58,8 +58,8 @@ internal fun schema(from: Int): List<String> = buildList {
         add("ALTER TABLE member ADD COLUMN user_id TEXT")
         add(modes)
     }
-    // Répétition et pièce jointe de chaque dépense : tout est relu au prochain passage.
-    if (from < 3) add("UPDATE project SET since=NULL")
+    // Répétition et pièce jointe (3), puis pas de la répétition (4) : tout est relu au prochain passage.
+    if (from < 4) add("UPDATE project SET since=NULL")
 }
 
 class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
@@ -179,7 +179,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         val stored = db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, b.id.toString()) { parseBill(JSONObject(it.getString(0))) }.firstOrNull()
         val sameRepeat = stored != null && stored.repeat == b.repeat && stored.repeatUntil == b.repeatUntil && queued.none { it.has("repeat") }
         val body = billJson(b).apply {
-            remove("id"); remove("deleted")
+            remove("id"); remove("deleted"); remove("repeat_freq") // le pas ne se change pas ici
             if (restoring) put("deleted", false)
             if (sameRepeat) { remove("repeat"); remove("repeat_until") }
         }.toString()

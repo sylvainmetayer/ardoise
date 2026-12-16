@@ -44,6 +44,7 @@ fun parseBill(o: JSONObject) = Bill(
     hasAttachment = o.optBoolean("has_attachment"),
     repeat = o.optString("repeat").ifEmpty { null },
     repeatUntil = if (o.isNull("repeat_until")) null else o.optString("repeat_until").ifEmpty { null },
+    repeatFreq = o.optLong("repeat_freq", 1).coerceAtLeast(1), // absent d'un ancien serveur ou d'une copie ancienne
 )
 
 /** La dépense telle qu'on l'envoie au serveur, et telle qu'on la garde sur le téléphone. */
@@ -52,6 +53,7 @@ fun billJson(b: Bill): JSONObject = JSONObject()
     .put("timestamp", b.timestamp).put("payer_id", b.payerId).put("ower_ids", JSONArray(b.owerIds))
     .put("category_id", b.categoryId).put("payment_mode_id", b.paymentModeId).put("deleted", b.deleted)
     .apply { if (b.repeat != null) put("repeat", b.repeat).put("repeat_until", b.repeatUntil.orEmpty()) } // vide : sans date de fin
+    .put("repeat_freq", b.repeatFreq) // copie du téléphone seulement : saveBill l'ôte du corps envoyé
     .put("has_attachment", b.hasAttachment) // gardé pour la copie du téléphone ; le serveur l'ignore en entrée
 
 private fun parseLabel(o: JSONObject) = Label(o.getLong("id"), if (o.isNull("name")) "" else o.getString("name"))

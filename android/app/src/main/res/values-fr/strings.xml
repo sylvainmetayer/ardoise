@@ -103,6 +103,35 @@
     <string name="form_until">Jusqu’au %1$s</string>
     <string name="form_until_none">Sans date de fin</string>
     <string name="form_until_clear">Effacer</string>
+    <string name="repeats_title">Dépenses répétées</string>
+    <string name="repeats_entry_help">Prochaines dates et total estimé par mois.</string>
+    <string name="repeats_total">Total estimé par mois</string>
+    <string name="repeats_help">Chaque dépense est ramenée à un mois moyen. Les remboursements ne comptent pas.</string>
+    <string name="repeats_stopped">Les répétitions sont arrêtées sur ce projet archivé : aucune date n’est prévue.</string>
+    <string name="repeats_who">%1$s · %2$s</string>
+    <string name="repeats_next">Prochaine date</string>
+    <string name="repeats_none">Aucune dépense répétée</string>
+    <string name="repeats_none_help">Une dépense répétée (loyer, abonnement) se crée en choisissant « Répéter » dans le formulaire de la dépense.</string>
+    <plurals name="repeat_every_d">
+        <item quantity="one">Tous les %1$d jour</item>
+        <item quantity="other">Tous les %1$d jours</item>
+        <item quantity="many">Tous les %1$d jours</item>
+    </plurals>
+    <plurals name="repeat_every_w">
+        <item quantity="one">Toutes les %1$d semaine</item>
+        <item quantity="other">Toutes les %1$d semaines</item>
+        <item quantity="many">Toutes les %1$d semaines</item>
+    </plurals>
+    <plurals name="repeat_every_m">
+        <item quantity="one">Tous les %1$d mois</item>
+        <item quantity="other">Tous les %1$d mois</item>
+        <item quantity="many">Tous les %1$d mois</item>
+    </plurals>
+    <plurals name="repeat_every_y">
+        <item quantity="one">Tous les %1$d an</item>
+        <item quantity="other">Tous les %1$d ans</item>
+        <item quantity="many">Tous les %1$d ans</item>
+    </plurals>
     <string name="trash_open">Corbeille (%1$d)</string>
     <string name="trash_title">Corbeille</string>
     <string name="trash_help">La corbeille se vide depuis le site.</string>

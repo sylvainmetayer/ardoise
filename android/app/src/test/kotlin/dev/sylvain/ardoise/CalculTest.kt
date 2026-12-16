@@ -2,6 +2,7 @@ package dev.sylvain.ardoise
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -212,5 +213,49 @@ class CalculTest {
         // Le total des dépenses est celui du ticket, au centime.
         assertEquals(1350, got.sumOf { Math.round(it.amount * 100) })
         assertEquals(300, itemBills(model.copy(what = "x".repeat(300)), listOf(Item("", 100, listOf(3))), members)[0].what.length)
+    }
+
+    // Mêmes cas que TestNextRepeat, TestMonthlyCost et TestRepeatsPage du serveur (extras_test.go, petites_test.go).
+    private val paris = java.time.ZoneId.of("Europe/Paris")
+    private fun at(day: String) = java.time.LocalDate.parse(day).atTime(12, 0).atZone(paris).toEpochSecond()
+    private fun rep(repeat: String?, from: String = "2026-12-10", freq: Long = 1, amount: Double = 100.0, id: Long = 1, cat: Long = 0, until: String? = null, deleted: Boolean = false) =
+        Bill(id, "x", "", amount, at(from), 1, listOf(1), cat, 0, deleted, repeat = repeat, repeatUntil = until, repeatFreq = freq)
+
+    @Test fun prochaineRepetition() {
+        for ((repeat, from, want) in listOf(
+            Triple("d", "2026-12-31", "2027-01-01"), Triple("w", "2026-12-10", "2026-12-17"), Triple("b", "2026-12-10", "2026-12-24"),
+            Triple("s", "2026-12-03", "2026-12-15"), Triple("s", "2026-12-15", "2027-01-01"), Triple("m", "2026-01-31", "2026-02-28"),
+            Triple("m", "2026-12-10", "2027-01-10"), Triple("y", "2024-02-29", "2025-02-28"),
+        )) assertEquals("$repeat depuis $from", java.time.LocalDate.parse(want), nextRepeat(rep(repeat, from), paris))
+        assertEquals(java.time.LocalDate.parse("2027-03-10"), nextRepeat(rep("m", freq = 3), paris))
+        assertEquals(java.time.LocalDate.parse("2026-12-24"), nextRepeat(rep("d", freq = 14), paris))
+        assertEquals(java.time.LocalDate.parse("2028-12-10"), nextRepeat(rep("y", freq = 2), paris))
+        assertEquals(java.time.LocalDate.parse("2027-01-01"), nextRepeat(rep("s", "2026-12-20", 5), paris)) // « s » ignore le pas
+        assertNull(nextRepeat(rep("n"), paris))
+        assertNull(nextRepeat(rep(null), paris))
+    }
+
+    @Test fun coutParMois() {
+        val month = 365.25 / 12
+        for ((repeat, freq, want) in listOf(
+            Triple("m", 1L, 100.0), Triple("m", 3L, 100.0 / 3), Triple("y", 1L, 100.0 / 12), Triple("y", 2L, 100.0 / 24), Triple("w", 1L, 100 * month / 7),
+            Triple("w", 2L, 100 * month / 14), Triple("d", 1L, 100 * month), Triple("b", 5L, 100 * month / 14), Triple("s", 5L, 200.0), Triple("n", 1L, 0.0), Triple("m", 0L, 100.0),
+        )) assertEquals("$repeat pas $freq", want, monthlyCost(rep(repeat, freq = freq)), 1e-9)
+    }
+
+    @Test fun listeDesRepetees() {
+        val bills = listOf(
+            rep("m", "2026-12-01", amount = 600.0, id = 1), // la plus proche : le 1er janvier
+            rep("m", "2026-12-10", amount = 50.0, id = 2, freq = 3, cat = -11), // remboursement : listé, hors du total
+            rep("m", "2026-12-05", id = 3, until = "2026-12-20"), // finie : la suite tombe après la fin
+            rep("m", "2026-12-06", id = 4, until = "2027-01-06"), // la fin tombe le jour même : encore en cours
+            rep("m", id = 5, deleted = true), // corbeille
+            rep("n", id = 6), rep(null, id = 7),
+        )
+        val rows = repeats(bills, paris)
+        assertEquals(listOf(1L, 4L, 2L), rows.map { it.bill.id })
+        assertEquals(java.time.LocalDate.parse("2027-01-06"), rows[1].next)
+        assertEquals(java.time.LocalDate.parse("2027-03-10"), rows[2].next)
+        assertEquals(700.0, monthlyTotal(rows, -11), 1e-9) // 600 + 100, sans les 50 remboursés
     }
 }

@@ -106,6 +106,31 @@
     <string name="form_until">Until %1$s</string>
     <string name="form_until_none">No end date</string>
     <string name="form_until_clear">Clear</string>
+    <string name="repeats_title">Repeated expenses</string>
+    <string name="repeats_entry_help">Next dates and estimated total per month.</string>
+    <string name="repeats_total">Estimated total per month</string>
+    <string name="repeats_help">Each expense is brought back to an average month. Refunds are not counted.</string>
+    <string name="repeats_stopped">Repeats are stopped on this archived project: no date is planned.</string>
+    <string name="repeats_who">%1$s · %2$s</string>
+    <string name="repeats_next">Next date</string>
+    <string name="repeats_none">No repeated expense</string>
+    <string name="repeats_none_help">A repeated expense (rent, subscription) is created by choosing “Repeat” in the expense form.</string>
+    <plurals name="repeat_every_d">
+        <item quantity="one">Every %1$d day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="repeat_every_w">
+        <item quantity="one">Every %1$d week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="repeat_every_m">
+        <item quantity="one">Every %1$d month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
+    <plurals name="repeat_every_y">
+        <item quantity="one">Every %1$d year</item>
+        <item quantity="other">Every %1$d years</item>
+    </plurals>
     <string name="trash_open">Trash (%1$d)</string>
     <string name="trash_title">Trash</string>
     <string name="trash_help">The trash is emptied from the website.</string>
