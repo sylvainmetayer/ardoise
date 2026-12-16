@@ -695,7 +695,7 @@ func billFilterOf(v url.Values) (BillFilter, url.Values) {
 	zero := int64(0)
 	filter := BillFilter{Deleted: &zero, Search: strings.TrimSpace(v.Get("q")), Reverse: true}
 	picked := url.Values{}
-	for name, dst := range map[string]**int64{"payer": &filter.PayerID, "cat": &filter.CategoryID, "pm": &filter.PaymentModeID} {
+	for name, dst := range map[string]**int64{"payer": &filter.PayerID, "who": &filter.PersonID, "cat": &filter.CategoryID, "pm": &filter.PaymentModeID} {
 		if id, err := strconv.ParseInt(v.Get(name), 10, 64); err == nil && id != 0 {
 			*dst = &id
 			picked.Set(name, strconv.FormatInt(id, 10))

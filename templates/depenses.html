@@ -20,6 +20,10 @@
   {{/* Fermés quand ils ont trouvé quelque chose : sur un téléphone, ouverts, ils cachent la liste. */}}<details class="more"{{if and .Picked (not .Days)}} open{{end}}>
     <summary>{{if .Picked}}{{.T "Filtres (actifs)"}}{{else}}{{.T "Filtres"}}{{end}}</summary>
     <div>
+      <div class="field"><label for="f-who">{{.T "Personne (a payé ou en profite)"}}</label><select class="select" id="f-who" name="who">
+        <option value="0">{{.T "Tout le monde"}}</option>
+        {{range .Members}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "who")}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></div>
       <div class="field"><label for="f-payer">{{.T "Payé par"}}</label><select class="select" id="f-payer" name="payer">
         <option value="0">{{.T "Tout le monde"}}</option>
         {{range .Members}}<option value="{{.ID}}"{{if eq (print .ID) ($.Picked.Get "payer")}} selected{{end}}>{{.Name}}</option>{{end}}
