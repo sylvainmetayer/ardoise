@@ -107,5 +107,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0") // les ViewModel, sans téléphone
     testImplementation("org.xerial:sqlite-jdbc:3.55.0.0") // le schéma de la base du téléphone, sans téléphone
-    testImplementation("org.json:json:20260814") // org.json d'Android n'existe pas dans les tests du poste
+    testImplementation("org.json:json:20261213") // org.json d'Android n'existe pas dans les tests du poste
 }
