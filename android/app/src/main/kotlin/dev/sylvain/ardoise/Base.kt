@@ -180,6 +180,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         val sameRepeat = stored != null && stored.repeat == b.repeat && stored.repeatUntil == b.repeatUntil && queued.none { it.has("repeat") }
         val body = billJson(b).apply {
             remove("id"); remove("deleted"); remove("repeat_freq") // le pas ne se change pas ici
+            if (b.id > 0) remove("ticket_total") // fixé à la création
             if (restoring) put("deleted", false)
             if (sameRepeat) { remove("repeat"); remove("repeat_until") }
         }.toString()

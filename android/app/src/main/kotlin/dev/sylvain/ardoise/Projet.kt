@@ -938,6 +938,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
             hasAttachment = bill?.hasAttachment ?: false,
             repeatFreq = bill?.repeatFreq ?: 1, // le formulaire ne la change pas, le serveur la garde
+            ticketTotal = bill?.ticketTotal ?: 0.0,
             repeat = repeat.ifEmpty { null },
             repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
         )
@@ -1078,8 +1079,11 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 val total = if (items == null) parseAmount(amount) else (items.sumOf { it.cents } / 100.0).takeIf { it > 0 }
                 val twin = total?.let { t -> similar(d.bills, t, LocalDate.ofEpochDay(day), ZoneId.systemDefault(), d.reimbursementCategory).firstOrNull() }
                 if (twin != null) {
+                    val payerName = d.members.firstOrNull { it.id == twin.payerId }?.name.orEmpty()
                     Text(
-                        stringResource(R.string.form_similar, twin.what, showDate(dateOf(twin.timestamp)), d.members.firstOrNull { it.id == twin.payerId }?.name.orEmpty(), money(twin.amount, d.project.currency)),
+                        // Trouvée par le total du ticket et non par sa part : on cite le ticket.
+                        if (abs(twin.amount - total) < 0.005) stringResource(R.string.form_similar, twin.what, showDate(dateOf(twin.timestamp)), payerName, money(twin.amount, d.project.currency))
+                        else stringResource(R.string.form_similar_ticket, money(twin.ticketTotal, d.project.currency), twin.what, showDate(dateOf(twin.timestamp)), payerName),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )

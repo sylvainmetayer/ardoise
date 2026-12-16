@@ -22,6 +22,7 @@ data class Bill(
     val repeat: String? = null, // nul : inconnue (copie d'une ancienne version), jamais envoyée ; n jamais, d jour, w semaine, b deux semaines, s le 1er et le 15, m mois, y année
     val repeatUntil: String? = null, // AAAA-MM-JJ
     val repeatFreq: Long = 1, // répétée tous les N jours, semaines, mois ou ans ; 1 si le serveur ne la donne pas
+    val ticketTotal: Double = 0.0, // le total du ticket dont c'est une part (saisie par articles), 0 sinon ; fixé à la création
 )
 
 /** Le modèle d'une copie, comme sur le site : datée de maintenant, sans commentaire, répétition ni pièce ; les personnes désactivées en sortent. */
@@ -192,10 +193,10 @@ fun compute(text: String): Double? {
 
 /** Ce que les statistiques demandent à la liste des dépenses : une catégorie (0 : sans), une période (celles de Filter dans la liste) et, pour le mois touché, « 2026-08 ». */
 data class Opening(val category: Long, val period: Int, val month: String) : java.io.Serializable
-/** Les dépenses déjà saisies qui ressemblent à une nouvelle (#64) : même montant (au demi-centime), date à un jour près, hors corbeille et remboursements. La plus récente d'abord. */
+/** Les dépenses déjà saisies qui ressemblent à une nouvelle (#64) : même montant, ou même total de ticket, (au demi-centime), date à un jour près, hors corbeille et remboursements. La plus récente d'abord. */
 fun similar(bills: List<Bill>, amount: Double, day: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): List<Bill> =
     bills.filter {
-        !it.deleted && abs(it.amount - amount) < 0.005 && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) &&
+        !it.deleted && (abs(it.amount - amount) < 0.005 || it.ticketTotal > 0 && abs(it.ticketTotal - amount) < 0.005) && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) &&
             abs(java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochSecond(it.timestamp).atZone(zone).toLocalDate(), day)) <= 1
     }.sortedByDescending { it.timestamp }
 
@@ -248,7 +249,7 @@ fun Item.parts(): Map<Long, Long> {
  */
 fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill> {
     val parts = items.map { it to it.parts() }
-    return members.mapNotNull { m ->
+    val bills = members.mapNotNull { m ->
         val mine = parts.filter { (_, p) -> (p[m.id] ?: 0) > 0 }
         if (mine.isEmpty()) return@mapNotNull null
         val detail = mine.filter { (i, _) -> i.label.isNotBlank() }
@@ -261,6 +262,9 @@ fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill>
             owerIds = listOf(m.id),
         )
     }
+    // Plusieurs dépenses : chacune retient le total du ticket, pour prévenir quand on le ressaisit (#64).
+    val total = Math.round(bills.sumOf { it.amount } * 100) / 100.0
+    return if (bills.size > 1) bills.map { it.copy(ticketTotal = total) } else bills
 }
 
 /** La date de la prochaine occurrence d'une dépense répétée, nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */
