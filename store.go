@@ -264,7 +264,8 @@ type BillFilter struct {
 	HasSince                           bool
 	Deleted                            *int64 // nil : toutes
 	PayerID, CategoryID, PaymentModeID *int64
-	From, Before                       int64 // from <= timestamp < Before ; 0 : sans borne
+	PersonID                           *int64 // a payé ou en profite
+	From, Before                       int64  // from <= timestamp < Before ; 0 : sans borne
 	Search                             string
 	Reverse                            bool
 	Limit, Offset                      int64
@@ -278,6 +279,10 @@ func (f BillFilter) where(projectID string, withSince bool) (string, []any) {
 	}
 	if f.PayerID != nil {
 		add("payer_id=?", *f.PayerID)
+	}
+	if f.PersonID != nil {
+		add("(payer_id=? OR EXISTS(SELECT 1 FROM bill_owers WHERE bill_id=bills.id AND member_id=?))", *f.PersonID)
+		args = append(args, *f.PersonID)
 	}
 	if f.CategoryID != nil {
 		add("category_id=?", *f.CategoryID)
