@@ -603,7 +603,7 @@ private fun Bills(
                 }
             }
             // Après la recherche et non en premier : arrivée pendant la synchronisation, la ligne resterait cachée au-dessus de la liste.
-            if (d.fresh.isNotEmpty()) item(key = "fresh") {
+            if (d.fresh.isNotEmpty() && !filter.active && query.isBlank()) item(key = "fresh") {
                 Text(
                     pluralStringResource(R.plurals.fresh, d.fresh.size, d.fresh.size),
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
