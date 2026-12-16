@@ -71,7 +71,7 @@ var en = map[string]string{
 	"Enregistrer": "Save", "Mettre à la corbeille": "Move to trash", "L’ardoise est vide": "The slate is empty",
 	"Ajoute d’abord les personnes qui partagent les frais, puis la première dépense.": "First add the people who share the costs, then the first expense.",
 	"Ajouter des personnes": "Add people", "Chercher une dépense": "Search an expense", "Chercher": "Search",
-	"Filtres": "Filters", "Tout le monde": "Everyone", "Toutes": "All", "Tous": "All", "Filtrer": "Filter",
+	"Filtres": "Filters", "Filtres (actifs)": "Filters (on)", "Tout le monde": "Everyone", "Toutes": "All", "Tous": "All", "Filtrer": "Filter",
 	"Tout afficher": "Show everything",
 	"Aucune dépense ne correspond à cette recherche.":                                  "No expense matches this search.",
 	"Aucune dépense pour l’instant dans ce projet.":                                    "No expense in this project yet.",
