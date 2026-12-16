@@ -102,7 +102,7 @@ func TestExtras(t *testing.T) {
 	if body := alice.page(base + "?payer=" + ids["Zoé"]); strings.Contains(body, "Loyer") || !strings.Contains(body, "Courses") {
 		t.Error("le filtre par payeur ne filtre pas")
 	}
-	wants(t, alice.page(base+"/stats"), "3 650,00 €", "Courses", "12/2026", "Sans catégorie")
+	wants(t, alice.page(base+"/stats"), "3 650,00 €", "Courses", "décembre 2026", "Sans catégorie")
 	wants(t, alice.page(base+"/stats?periode=dates&du=2026-12-01&au=2026-12-01"), "40,00 €")
 	csv := alice.page(base + "/export.csv")
 	wants(t, csv, "Date,Libellé,Montant", "2026-09-05,Loyer,900.00,alice,\"alice, Zoé\"")
@@ -137,17 +137,17 @@ func TestExtras(t *testing.T) {
 
 	// Une dépense datée dans le futur compte dans « tout le projet », pas dans les 12 derniers mois.
 	alice.post(base+"/ajouter", url.Values{"amount": {"1000"}, "what": {"Acompte"}, "payer": {ids["alice"]}, "for": both, "date": {"2027-03-01"}})
-	wants(t, alice.page(base+"/stats?periode=tout"), "03/2027")
-	if strings.Contains(alice.page(base+"/stats"), "03/2027") {
+	wants(t, alice.page(base+"/stats?periode=tout&vue=depenses"), "01/03/2027")
+	if strings.Contains(alice.page(base+"/stats?vue=depenses"), "01/03/2027") {
 		t.Error("une dépense future compte dans les 12 derniers mois")
 	}
 	// Bilan d'une année (#28) : une année passée se choisit, avec ses plus grosses dépenses ; l'année en cours
 	// rappelle la même période un an plus tôt, au total et par catégorie.
 	alice.post(base+"/ajouter", url.Values{"amount": {"500"}, "what": {"Vacances"}, "payer": {ids["alice"]}, "for": both, "date": {"2025-06-10"}})
 	wants(t, alice.page(base+"/stats"), `value="2025"`, "Année 2025")
-	wants(t, alice.page(base+"/stats?periode=2025"), "500,00", "Vacances", "10/06/2025", "Même période en 2024", `value="2025" selected`)
-	wants(t, alice.page(base+"/stats?periode=annee"), "Même période en 2025", "500,00", "de plus", `<th scope="col" class="num">2025</th>`)
-	if body := alice.page(base + "/stats?periode=2031"); !strings.Contains(body, `value="12m" selected`) {
+	wants(t, alice.page(base+"/stats?periode=2025&vue=depenses"), "500,00", "Vacances", "10/06/2025", "Même période en 2024", `value="2025" selected`)
+	wants(t, alice.page(base+"/stats?periode=annee"), "Même période en 2025", "500,00", "de plus", "€ en 2025")
+	if body := alice.page(base + "/stats?periode=2031"); !strings.Contains(body, "Les 12 derniers mois") {
 		t.Error("une année future doit retomber sur les 12 derniers mois")
 	}
 	// Un lien importé de Cospend avec mot de passe ne s'ouvre pas sur le web.

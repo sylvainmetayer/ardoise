@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"rsc.io/qr"
 )
@@ -361,7 +362,7 @@ func (s *server) webExport(w http.ResponseWriter, r *http.Request, c wctx) error
 // --- Statistiques
 
 type statRow struct {
-	Label        string
+	Label, Icon  string
 	Amount, Part float64
 	Prev         float64 // la même ligne un an plus tôt, quand la période est une année
 	Pct          int     // largeur de la barre, sur 100 : la même base que la part écrite à côté
@@ -386,42 +387,91 @@ func statRows(totals map[string]float64, order []string) []statRow {
 	return rows
 }
 
-// monthRow : les dépenses d'un mois civil. byCat est indexé par identifiant de catégorie.
-type monthRow struct {
-	Label string
-	Total float64
-	Pct   int // largeur de la barre sur 100, par rapport au mois le plus dépensé
-	Cats  []statRow
-	byCat map[int64]float64
+// statCol : une colonne du graphique, un mois ou une année, qui ouvre les stats de cette période.
+type statCol struct {
+	Name, Short, URL string
+	Total            float64
+	Pct              int  // hauteur sur 100, par rapport à la plus haute
+	On               bool // dans la période affichée
 }
 
-// evolution range les dépenses des 12 derniers mois civils (le mois de now compris, le dernier de la liste),
-// en laissant de côté les remboursements comme le reste de la page. Un mois sans dépense a un total nul.
-func evolution(bills []Bill, now time.Time) []monthRow {
-	first := time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, time.Local)
-	rows := make([]monthRow, 12)
-	for i := range rows {
-		rows[i] = monthRow{Label: first.AddDate(0, i, 0).Format("01/2006"), byCat: map[int64]float64{}}
+// monthTitle : « octobre 2026 ».
+func monthTitle(pg page, t time.Time) string {
+	if pg.Lang == "en" {
+		return t.Format("January 2006")
 	}
+	return months[t.Month()-1] + " " + strconv.Itoa(t.Year())
+}
+
+// statCols range les dépenses, hors remboursements, en douze mois autour de la période, ou par année quand elle est
+// plus longue. Les mois d'à côté restent visibles, pour situer la période et passer de l'un à l'autre.
+func statCols(pg page, bills []Bill, from, to, now time.Time, link func(url.Values) string) (cols []statCol, byYear bool) {
+	index := func(t time.Time) int { return t.Year()*12 + int(t.Month()) - 1 }
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.Local) }
+	totals, perYear := map[int]float64{}, map[int]float64{}
+	first, last := 0, 0
 	for _, b := range bills {
-		t := time.Unix(b.Timestamp, 0)
-		i := (t.Year()-first.Year())*12 + int(t.Month()-first.Month())
-		if i < 0 || i > 11 || b.CategoryID == categoryReimburse {
+		if b.CategoryID == categoryReimburse {
 			continue
 		}
-		rows[i].Total += b.Amount
-		rows[i].byCat[b.CategoryID] += b.Amount
+		t := time.Unix(b.Timestamp, 0)
+		if i := index(t); len(totals) == 0 {
+			first, last = i, i
+		} else {
+			first, last = min(first, i), max(last, i)
+		}
+		totals[index(t)] += b.Amount
+		perYear[t.Year()] += b.Amount
+	}
+	if len(totals) == 0 {
+		return nil, false
+	}
+	a, z, cur := index(from), index(to), index(now)
+	if z-a >= 12 { // « tout le projet » n'a pas de bornes : ce sont celles des dépenses
+		a, z = max(a, first), min(z, last)
+	}
+	start := a
+	switch {
+	case z-a >= 12:
+		var years []int
+		for y := range perYear {
+			years = append(years, y)
+		}
+		sort.Ints(years)
+		// shortcut: les douze dernières années seulement, en montrer plus si un projet dépasse douze ans
+		for _, y := range years[max(0, len(years)-12):] {
+			v := url.Values{"periode": {strconv.Itoa(y)}}
+			if y == now.Year() {
+				v.Set("periode", "annee")
+			} else if y > now.Year() {
+				v = url.Values{"periode": {"dates"}, "du": {day(y, 1, 1).Format("2006-01-02")}, "au": {day(y, 12, 31).Format("2006-01-02")}}
+			}
+			name := strconv.Itoa(y)
+			cols = append(cols, statCol{Name: name, Short: name, URL: link(v), Total: perYear[y], On: y >= a/12 && y <= z/12})
+		}
+		byYear = true
+	case a >= cur-11 && z <= cur:
+		start = cur - 11
+	case a/12 == z/12:
+		start = a / 12 * 12
+	}
+	for i := start; !byYear && i < start+12; i++ {
+		t := day(i/12, time.Month(i%12+1), 1)
+		name := monthTitle(pg, t)
+		_, size := utf8.DecodeRuneInString(name)
+		cols = append(cols, statCol{Name: name, Short: strings.ToUpper(name[:size]), Total: totals[i], On: i >= a && i <= z,
+			URL: link(url.Values{"periode": {"dates"}, "du": {t.Format("2006-01-02")}, "au": {t.AddDate(0, 1, -1).Format("2006-01-02")}})})
 	}
 	var top float64
-	for _, r := range rows {
-		top = max(top, r.Total)
+	for _, c := range cols {
+		top = max(top, c.Total)
 	}
-	for i := range rows {
-		if top > 0 && rows[i].Total > 0 {
-			rows[i].Pct = int(rows[i].Total/top*100 + 0.5)
+	for i := range cols {
+		if cols[i].Total >= cent {
+			cols[i].Pct = max(1, int(cols[i].Total/top*100+0.5))
 		}
 	}
-	return rows
+	return cols, byYear
 }
 
 // budgetStat : le plafond d'une catégorie et ce qui en est dépensé ce mois-ci.
@@ -508,7 +558,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	pid, zero, now := c.page.P.ID, int64(0), time.Unix(s.now(), 0)
 	q := r.URL.Query()
 	period := q.Get("periode")
-	from := now.AddDate(-1, 0, 0)
+	from := time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, time.Local) // douze mois civils, celui-ci compris : ceux du graphique
 	to := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local).Add(-time.Second)
 	year := 0 // la période est une année civile : le bilan la compare à la même période un an plus tôt (#28)
 	switch period {
@@ -543,7 +593,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	if err != nil {
 		return err
 	}
-	labels := map[string]map[int64]string{}
+	labels, icons := map[string]map[int64]string{}, map[string]string{}
 	for _, table := range []string{"categories", "payment_modes"} {
 		labels[table] = map[int64]string{}
 		ls, err := s.st.Labels(pid, table, "a")
@@ -553,6 +603,9 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		for _, l := range ls {
 			if l.Name != nil {
 				labels[table][l.ID] = *l.Name
+				if l.Icon != nil {
+					icons[table+*l.Name] = *l.Icon
+				}
 			}
 		}
 	}
@@ -562,8 +615,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	none := c.page.T("Sans catégorie")
 	paid, owed := map[int64]float64{}, map[int64]float64{}
-	byCat, byPM, byMonth := map[string]float64{}, map[string]float64{}, map[string]float64{}
-	var months []string
+	byCat, byPM, thisMonth := map[string]float64{}, map[string]float64{}, map[int64]float64{} // thisMonth : par catégorie, pour les plafonds
 	var total, prevTotal float64
 	prevCat, years := map[string]float64{}, map[int]bool{year: year != 0 && year < now.Year()} // l'année demandée reste dans la liste, même vide
 	var top []Bill
@@ -576,6 +628,9 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 		if t.Year() < now.Year() {
 			years[t.Year()] = true
+		}
+		if t.Year() == now.Year() && t.Month() == now.Month() {
+			thisMonth[b.CategoryID] += b.Amount
 		}
 		if year != 0 && !t.Before(prevFrom) && !t.After(prevTo) {
 			cat := labels["categories"][b.CategoryID]
@@ -613,15 +668,25 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			pm = c.page.T("Non précisé")
 		}
 		byPM[pm] += b.Amount
-		month := t.Format("01/2006")
-		if _, seen := byMonth[month]; !seen {
-			months = append(months, month)
-		}
-		byMonth[month] += b.Amount
 	}
 	type memberStat struct {
-		Name        string
-		Paid, Share float64
+		Name              string
+		Paid, Share       float64
+		PaidPct, SharePct int // barres à la même échelle, celle du plus gros montant
+	}
+	type statLink struct {
+		Label, URL string
+		Cur        bool
+	}
+	view := q.Get("vue")
+	if view != "personnes" && view != "depenses" {
+		view = "categories"
+	}
+	link := func(v url.Values, view string) string {
+		if view != "categories" {
+			v.Set("vue", view)
+		}
+		return c.page.Base + "/stats?" + v.Encode()
 	}
 	type topBill struct {
 		Date, What string
@@ -630,20 +695,31 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	sort.SliceStable(top, func(a, b int) bool { return top[a].Amount > top[b].Amount })
 	data := struct {
 		page
-		Period, From, To     string
-		Periods              []option
+		View, Period         string // View : ce que montre le bas de la page
+		PeriodName, From, To string
+		Periods              []option // les périodes sans bouton à elles : deux dates, les années passées
+		Quick, Views         []statLink
+		Cols                 []statCol
+		ByYear, Partial      bool // Partial : la période ne couvre pas tout le graphique
 		Count                int
 		Total                float64
 		Members              []memberStat
-		ByCat, ByPM, ByMonth []statRow
-		Evolution            []monthRow
+		ByCat, MoreCat, ByPM []statRow // MoreCat : les petites catégories, repliées
 		Budgets              []budgetStat
 		Top                  []topBill
 		PrevYear             int // 0 hors bilan d'une année
 		PrevTotal            float64
 		PrevNote             string // l'écart avec l'année précédente, en toutes lettres
-	}{page: c.page, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
-		ByPM: statRows(byPM, byAmount(byPM)), ByMonth: statRows(byMonth, months)}
+	}{page: c.page, View: view, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
+		ByPM: statRows(byPM, byAmount(byPM))}
+	for table, rows := range map[string][]statRow{"categories": data.ByCat, "payment_modes": data.ByPM} {
+		for i := range rows {
+			if rows[i].Icon = icons[table+rows[i].Label]; rows[i].Icon == "" {
+				_, size := utf8.DecodeRuneInString(rows[i].Label)
+				rows[i].Icon = strings.ToUpper(rows[i].Label[:size])
+			}
+		}
+	}
 	for _, b := range top[:min(len(top), 5)] {
 		data.Top = append(data.Top, topBill{time.Unix(b.Timestamp, 0).Format("02/01/2006"), b.What, b.Amount})
 	}
@@ -661,30 +737,12 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 	}
 	data.Title, data.Tab = c.page.T("Statistiques"), "stats"
-	// Les 12 derniers mois ne dépendent pas de la période choisie plus haut. Le tableau reste caché tant qu'il n'y a rien.
-	evol := evolution(bills, now)
-	for i := range evol {
-		if evol[i].Total != 0 {
-			data.Evolution = evol
-		}
-		var names []string
-		byName := map[string]float64{}
-		for id, v := range evol[i].byCat {
-			n := labels["categories"][id]
-			if n == "" {
-				n = none
-			}
-			byName[n] += v
-		}
-		for n := range byName {
-			names = append(names, n)
-		}
-		sort.Slice(names, func(a, b int) bool {
-			return byName[names[a]] > byName[names[b]] || (byName[names[a]] == byName[names[b]] && names[a] < names[b])
-		})
-		for _, n := range names {
-			evol[i].Cats = append(evol[i].Cats, statRow{Label: n, Amount: byName[n]})
-		}
+	data.Cols, data.ByYear = statCols(c.page, bills, from, to, now, func(v url.Values) string { return link(v, view) })
+	for _, col := range data.Cols {
+		data.Partial = data.Partial || !col.On
+	}
+	if len(data.ByCat) > 8 {
+		data.ByCat, data.MoreCat = data.ByCat[:6], data.ByCat[6:]
 	}
 	caps, err := s.st.Budgets(pid)
 	if err != nil {
@@ -699,7 +757,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		if !ok || l.Name == nil {
 			continue
 		}
-		spent := evol[11].byCat[l.ID]
+		spent := thisMonth[l.ID]
 		bs := budgetStat{Label: *l.Name, Spent: spent, Cap: limit}
 		bs.Pct = budgetPct(spent, limit)
 		if bs.Over = spent-limit >= cent; bs.Over {
@@ -709,12 +767,30 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 		data.Budgets = append(data.Budgets, bs)
 	}
+	here := url.Values{"periode": {period}}
 	if period == "dates" {
 		data.From, data.To = q.Get("du"), q.Get("au")
+		here.Set("du", data.From)
+		here.Set("au", data.To)
+		data.PeriodName = c.page.Tf("Du %s au %s", from.Format("02/01/2006"), to.Format("02/01/2006"))
+		if from.Day() == 1 && to.Equal(from.AddDate(0, 1, 0).Add(-time.Second)) {
+			name := monthTitle(c.page, from)
+			_, size := utf8.DecodeRuneInString(name)
+			data.PeriodName = strings.ToUpper(name[:size]) + name[size:]
+		}
+	} else if year != 0 && year < now.Year() {
+		data.PeriodName = c.page.Tf("Année %d", year)
 	}
-	for _, o := range []option{{"12m", "Les 12 derniers mois"}, {"mois", "Ce mois-ci"}, {"annee", "Cette année"}, {"tout", "Tout le projet"}, {"dates", "Entre deux dates"}} {
-		data.Periods = append(data.Periods, option{o.Value, c.page.T(o.Label)})
+	for _, o := range []struct{ value, short, name string }{{"mois", "Ce mois-ci", "Ce mois-ci"}, {"12m", "12 mois", "Les 12 derniers mois"}, {"annee", "Cette année", "Cette année"}, {"tout", "Tout", "Tout le projet"}} {
+		data.Quick = append(data.Quick, statLink{c.page.T(o.short), link(url.Values{"periode": {o.value}}, view), o.value == period})
+		if o.value == period {
+			data.PeriodName = c.page.T(o.name)
+		}
 	}
+	for _, o := range []option{{"categories", "Catégories"}, {"personnes", "Personnes"}, {"depenses", "Dépenses"}} {
+		data.Views = append(data.Views, statLink{c.page.T(o.Label), link(here, o.Value) + "#detail", o.Value == view})
+	}
+	data.Periods = []option{{"dates", c.page.T("Entre deux dates")}}
 	// Les années passées qui portent des dépenses, la plus récente d'abord.
 	for y := now.Year() - 1; y >= 1970 && len(years) > 0; y-- {
 		if years[y] {
@@ -722,9 +798,14 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			data.Periods = append(data.Periods, option{strconv.Itoa(y), c.page.Tf("Année %d", y)})
 		}
 	}
+	var most float64
+	for _, m := range c.members {
+		most = max(most, paid[m.ID], owed[m.ID])
+	}
 	for _, m := range c.members {
 		if paid[m.ID] >= cent || owed[m.ID] >= cent {
-			data.Members = append(data.Members, memberStat{m.Name, paid[m.ID], owed[m.ID]})
+			pct := func(v float64) int { return int(max(v, 0)/most*100 + 0.5) }
+			data.Members = append(data.Members, memberStat{m.Name, paid[m.ID], owed[m.ID], pct(paid[m.ID]), pct(owed[m.ID])})
 		}
 	}
 	return s.render(w, http.StatusOK, "stats.html", data)

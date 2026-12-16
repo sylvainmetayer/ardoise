@@ -209,21 +209,6 @@ func TestStatBarsShareTheNumberBase(t *testing.T) {
 	}
 }
 
-func TestStatsHeaders(t *testing.T) {
-	srv, _ := setup(t)
-	srv.userHeader = "Remote-User"
-	alice := browser{t, srv.routes(), "alice"}
-	alice.post("/projets", url.Values{"name": {"Maison"}})
-	ms, _ := srv.st.Members("maison", 0)
-	me := itoa(ms[0].ID)
-	alice.post("/p/maison/ajouter", url.Values{"amount": {"5"}, "what": {"Pain"}, "payer": {me}, "for": {me}, "date": {"2026-12-10"}})
-	body := alice.page("/p/maison/stats?periode=tout")
-	if n := strings.Count(body, `<th scope="col" class="num">Montant</th>`); n != 4 {
-		t.Errorf("%d en-têtes Montant sur 4 tableaux", n)
-	}
-	wants(t, body, `<th scope="col">Catégorie</th>`, `<th scope="col">Mois</th>`, `<th scope="col" class="num">Part</th>`)
-}
-
 // La lecture de ticket du site (#7) n'apparaît que si le serveur porte le moteur : champ, script et politique de
 // sécurité de la seule page de saisie ; ses fichiers sont servis par leur nom, et rien d'autre du dossier.
 func TestTicketOnTheSite(t *testing.T) {

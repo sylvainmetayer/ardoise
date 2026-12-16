@@ -1,90 +1,90 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.T "Statistiques"}}</h1></div>
-<form class="stack" method="get" action="{{.Base}}/stats">
-  <div class="inline">
-    <div class="field"><label for="periode">{{.T "Période"}}</label><select class="select" id="periode" name="periode">
-      {{range .Periods}}<option value="{{.Value}}"{{if eq .Value $.Period}} selected{{end}}>{{.Label}}</option>{{end}}
-    </select></div>
-    <button class="btn" type="submit">{{.T "Afficher"}}</button>
-  </div>
-  <details class="more"{{if eq .Period "dates"}} open{{end}}>
-    <summary>{{.T "Entre deux dates"}}</summary>
-    <div class="inline">
-      <div class="field"><label for="du">{{.T "Du"}}</label><input class="input" id="du" name="du" type="date" value="{{.From}}"></div>
-      <div class="field"><label for="au">{{.T "Au"}}</label><input class="input" id="au" name="au" type="date" value="{{.To}}"></div>
-    </div>
+{{if .Cols}}
+<div class="stats-period">
+  <nav class="pick-one" aria-label="{{.T "Période"}}">{{range .Quick}}<a href="{{.URL}}"{{if .Cur}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <details class="more">
+    <summary>{{.T "Autre période"}}</summary>
+    <form method="get" action="{{.Base}}/stats">
+      {{if ne .View "categories"}}<input type="hidden" name="vue" value="{{.View}}">{{end}}
+      <div class="field"><label for="periode">{{.T "Période"}}</label><select class="select" id="periode" name="periode">
+        {{range .Periods}}<option value="{{.Value}}"{{if eq .Value $.Period}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select></div>
+      <div class="inline">
+        <div class="field"><label for="du">{{.T "Du"}}</label><input class="input" id="du" name="du" type="date" value="{{.From}}"></div>
+        <div class="field"><label for="au">{{.T "Au"}}</label><input class="input" id="au" name="au" type="date" value="{{.To}}"></div>
+        <button class="btn" type="submit">{{.T "Afficher"}}</button>
+      </div>
+    </form>
   </details>
-</form>
-{{if .Count}}
-<div class="board">
-  <div class="board-line"><span>{{.T "Dépensé sur la période"}}</span><span class="board-fig">{{money .Total}}</span></div>
-  {{if .PrevYear}}<div class="board-line"><span>{{.Tf "Même période en %d" .PrevYear}}{{if .PrevNote}} ({{.PrevNote}}){{end}}</span><span class="board-fig">{{money .PrevTotal}}</span></div>{{end}}
 </div>
-<section class="stack">
-  <h2>{{.T "Par personne"}}</h2>
-  <table class="table">
-    <caption class="visually-hidden">{{.T "Par personne"}}</caption>
-    <thead><tr><th scope="col">{{.T "Personne"}}</th><th scope="col" class="num">{{.T "A payé"}}</th><th scope="col" class="num">{{.T "Sa part"}}</th></tr></thead>
-    <tbody>{{range .Members}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Paid}}</td><td class="num">{{money .Share}}</td></tr>{{end}}</tbody>
-  </table>
+<section class="board stats-board" aria-label="{{.T "Dépensé sur la période"}}">
+  <div class="board-row"><h2 class="board-name">{{.PeriodName}}<span class="board-word">{{.T "Dépensé sur la période"}}</span></h2><span class="board-fig">{{money .Total}}</span></div>
+  {{if .PrevYear}}<p class="stats-prev"><span>{{.Tf "Même période en %d" .PrevYear}}{{if .PrevNote}} ({{.PrevNote}}){{end}}</span><span class="num">{{money .PrevTotal}}</span></p>{{end}}
+  <ol class="cols{{if .Partial}} cols-part{{end}}">{{range .Cols}}
+    <li><a href="{{.URL}}"{{if .On}} class="on"{{end}} title="{{.Name}} : {{money .Total}}" aria-label="{{.Name}} : {{money .Total}}"><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g transform="matrix(1 0 0 -1 0 100)"><rect width="10" height="{{.Pct}}"/></g></svg><span aria-hidden="true">{{.Short}}</span></a></li>{{end}}
+  </ol>
 </section>
-{{template "bars" (dict "T" (.T "Par catégorie") "Col" (.T "Catégorie") "Amount" (.T "Montant") "Part" (.T "Part") "Rows" .ByCat "Prev" .PrevYear)}}
-{{template "bars" (dict "T" (.T "Par mois") "Col" (.T "Mois") "Amount" (.T "Montant") "Part" (.T "Part") "Rows" .ByMonth)}}
-{{template "bars" (dict "T" (.T "Par moyen de paiement") "Col" (.T "Moyen de paiement") "Amount" (.T "Montant") "Part" (.T "Part") "Rows" .ByPM)}}
-<section class="stack">
-  <h2>{{.T "Plus grosses dépenses"}}</h2>
+<details class="more">
+  <summary>{{if .ByYear}}{{.T "Les montants, année par année"}}{{else}}{{.T "Les montants, mois par mois"}}{{end}}</summary>
   <table class="table">
-    <caption class="visually-hidden">{{.T "Plus grosses dépenses"}}</caption>
-    <thead><tr><th scope="col">{{.T "Libellé"}}</th><th scope="col">{{.T "Date"}}</th><th scope="col" class="num">{{.T "Montant"}}</th></tr></thead>
-    <tbody>{{range .Top}}<tr><th scope="row">{{.What}}</th><td>{{.Date}}</td><td class="num">{{money .Amount}}</td></tr>{{end}}</tbody>
+    <thead><tr><th scope="col">{{.T "Période"}}</th><th scope="col" class="num">{{.T "Montant"}}</th></tr></thead>
+    <tbody>{{range .Cols}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Total}}</td></tr>{{end}}</tbody>
   </table>
-</section>
-<p class="small muted">{{.T "Les remboursements ne comptent pas comme des dépenses."}}</p>
-{{else}}
+</details>
+<nav class="pick-one" id="detail" aria-label="{{.T "Détail de la période"}}">{{range .Views}}<a href="{{.URL}}"{{if .Cur}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{if not .Count}}
 <div class="empty">
   <h2>{{.T "Aucune dépense sur cette période"}}</h2>
   <p>{{.T "Choisis une période plus large pour voir des chiffres."}}</p>
 </div>
+{{else if eq .View "personnes"}}
+<section class="stack">
+  <h2>{{.T "Par personne"}}</h2>
+  <ul class="rows">{{range .Members}}<li class="duo">
+    <h3>{{.Name}}</h3>
+    <span>{{$.T "A payé"}}</span>{{template "bar" .PaidPct}}<span class="num">{{money .Paid}}</span>
+    <span class="muted">{{$.T "Sa part"}}</span>{{template "bar" .SharePct}}<span class="num muted">{{money .Share}}</span>
+  </li>{{end}}</ul>
+</section>
+{{else if eq .View "depenses"}}
+<section class="stack">
+  <h2>{{.T "Plus grosses dépenses"}}</h2>
+  <ul class="rows">{{range .Top}}<li class="row"><span class="row-what">{{.What}}</span><span class="row-amount">{{money .Amount}}</span><span class="row-meta">{{.Date}}</span></li>{{end}}</ul>
+</section>
+<section class="stack">
+  <h2>{{.T "Par moyen de paiement"}}</h2>
+  {{template "stat-rows" dict "Rows" .ByPM "P" .}}
+</section>
+{{else}}
+<section class="stack">
+  <h2>{{.T "Par catégorie"}}</h2>
+  {{template "stat-rows" dict "Rows" .ByCat "P" .}}
+  {{if .MoreCat}}<details class="more">
+    <summary>{{.Tf "Les %d autres catégories" (len .MoreCat)}}</summary>
+    {{template "stat-rows" dict "Rows" .MoreCat "P" .}}
+  </details>{{end}}
+</section>
 {{end}}
-{{if .Budgets}}
+{{if and .Budgets (eq .View "categories")}}
 <section class="stack">
   <h2>{{.T "Plafonds du mois"}}</h2>
-  <table class="table">
-    <caption class="visually-hidden">{{.T "Plafonds du mois"}}</caption>
-    <thead><tr><th scope="col">{{.T "Catégorie"}}</th><th scope="col" class="num">{{.T "Dépensé"}}</th><th scope="col" class="num">{{.T "Plafond"}}</th><th scope="col">{{.T "État"}}</th></tr></thead>
-    <tbody>{{range .Budgets}}<tr>
-      <th scope="row">{{.Label}}<svg class="bar{{if .Over}} bar-over{{end}}" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
-      <td class="num">{{money .Spent}}</td><td class="num">{{money .Cap}}</td><td{{if .Over}} class="over"{{end}}>{{.Note}}</td>
-    </tr>{{end}}</tbody>
-  </table>
+  <ul class="rows">{{range .Budgets}}<li class="row stat">
+    <span class="row-what">{{.Label}}</span><span class="row-amount">{{$.Tf "%s sur %s" (money .Spent) (money .Cap)}}</span>
+    {{template "bar" .Pct}}<span class="row-meta num{{if .Over}} over{{end}}">{{.Note}}</span>
+  </li>{{end}}</ul>
 </section>
 {{end}}
-{{if .Evolution}}
-<section class="stack">
-  <h2>{{.T "Évolution sur 12 mois"}}</h2>
-  <table class="table">
-    <caption class="visually-hidden">{{.T "Évolution sur 12 mois"}}</caption>
-    <thead><tr><th scope="col">{{.T "Mois"}}</th><th scope="col" class="num">{{.T "Total"}}</th><th scope="col">{{.T "Par catégorie"}}</th></tr></thead>
-    <tbody>{{range .Evolution}}<tr>
-      <th scope="row">{{.Label}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
-      <td class="num">{{money .Total}}</td>
-      <td>{{range $i, $c := .Cats}}{{if $i}} ; {{end}}{{$c.Label}} : {{money $c.Amount}}{{else}}<span class="muted">{{$.T "Aucune dépense"}}</span>{{end}}</td>
-    </tr>{{end}}</tbody>
-  </table>
-  <p class="small muted">{{.T "Les 12 derniers mois civils, quelle que soit la période choisie plus haut."}}</p>
-</section>
+<p class="small muted">{{.T "Les remboursements ne comptent pas comme des dépenses."}}</p>
+{{else}}
+<div class="empty">
+  <h2>{{.T "Aucune dépense pour l’instant dans ce projet."}}</h2>
+  <p>{{.T "Les chiffres arrivent avec la première dépense."}}</p>
+</div>
 {{end}}
 {{template "foot" .}}
-{{define "bars"}}{{if .Rows}}
-<section class="stack">
-  <h2>{{.T}}</h2>
-  <table class="table">
-    <caption class="visually-hidden">{{.T}}</caption>
-    <thead><tr><th scope="col">{{.Col}}</th><th scope="col" class="num">{{.Amount}}</th><th scope="col" class="num">{{.Part}}</th>{{if .Prev}}<th scope="col" class="num">{{.Prev}}</th>{{end}}</tr></thead>
-    <tbody>{{range .Rows}}<tr>
-      <th scope="row">{{.Label}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.Pct}}" height="4"/></svg></th>
-      <td class="num">{{money .Amount}}</td><td class="num muted">{{printf "%.0f" .Part}} %</td>{{if $.Prev}}<td class="num muted">{{money .Prev}}</td>{{end}}
-    </tr>{{end}}</tbody>
-  </table>
-</section>
-{{end}}{{end}}
+{{define "bar"}}<svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{.}}" height="4"/></svg>{{end}}
+{{define "stat-rows"}}<ul class="rows">{{range .Rows}}<li class="row stat">
+    <span class="row-icon" aria-hidden="true">{{.Icon}}</span><span class="row-what">{{.Label}}</span><span class="row-amount">{{money .Amount}}</span>
+    {{template "bar" .Pct}}<span class="row-meta num">{{printf "%.0f" .Part}} %{{if $.P.PrevYear}}{{if eq $.P.View "categories"}}, {{$.P.Tf "%s en %d" (money .Prev) $.P.PrevYear}}{{end}}{{end}}</span>
+  </li>{{end}}</ul>{{end}}

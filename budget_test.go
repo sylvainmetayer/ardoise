@@ -14,9 +14,9 @@ func at(s string) int64 {
 	return d.Add(12 * time.Hour).Unix()
 }
 
-func TestEvolution(t *testing.T) {
+func TestStatCols(t *testing.T) {
 	now := time.Unix(at("2027-02-10"), 0)
-	rows := evolution([]Bill{
+	bills := []Bill{
 		{Timestamp: at("2026-03-05"), Amount: 10, CategoryID: 1}, // premier mois de la fenêtre
 		{Timestamp: at("2026-02-28"), Amount: 99, CategoryID: 1}, // hors fenêtre
 		{Timestamp: at("2026-12-31"), Amount: 20, CategoryID: 1}, // fin d'année
@@ -25,37 +25,68 @@ func TestEvolution(t *testing.T) {
 		{Timestamp: at("2027-01-16"), Amount: 50, CategoryID: categoryReimburse}, // jamais compté
 		{Timestamp: at("2027-02-10"), Amount: 1, CategoryID: 1},
 		{Timestamp: at("2027-03-01"), Amount: 99, CategoryID: 1}, // futur hors fenêtre
-	}, now)
-	if len(rows) != 12 || rows[0].Label != "03/2026" || rows[11].Label != "02/2027" || rows[9].Label != "12/2026" || rows[10].Label != "01/2027" {
-		t.Fatalf("mois : %v", rows)
+	}
+	day := func(s string) time.Time { return time.Unix(at(s), 0) }
+	run := func(from, to time.Time) ([]statCol, bool) {
+		return statCols(page{Lang: "fr"}, bills, from, to, now, url.Values.Encode)
+	}
+	cols, byYear := run(day("2027-01-01"), day("2027-01-31")) // un mois récent : les douze derniers, lui seul marqué
+	if byYear || len(cols) != 12 || cols[0].Name != "mars 2026" || cols[11].Name != "février 2027" || cols[10].Short != "J" {
+		t.Fatalf("mois : %v", cols)
 	}
 	for i, want := range map[int]float64{0: 10, 1: 0, 9: 20, 10: 12, 11: 1} {
-		if rows[i].Total != want {
-			t.Errorf("mois %s : %v, attendu %v", rows[i].Label, rows[i].Total, want)
+		if cols[i].Total != want || cols[i].On != (i == 10) {
+			t.Errorf("%s : %+v, attendu %v", cols[i].Name, cols[i], want)
 		}
 	}
-	if rows[10].byCat[1] != 7 || rows[10].byCat[2] != 5 || rows[0].Pct != 50 || rows[10].Pct != 60 || rows[9].Pct != 100 || rows[1].Pct != 0 {
-		t.Errorf("ventilation ou barres : %+v %+v", rows[10], rows[0])
+	if cols[0].Pct != 50 || cols[10].Pct != 60 || cols[9].Pct != 100 || cols[1].Pct != 0 || cols[11].URL != "au=2027-02-28&du=2027-02-01&periode=dates" {
+		t.Errorf("barres ou lien : %+v", cols)
+	}
+	if cols, _ = run(day("2025-06-01"), day("2025-06-30")); cols[0].Name != "janvier 2025" || cols[5].On != true || cols[6].On {
+		t.Errorf("un mois ancien montre son année : %v", cols)
+	}
+	if cols, _ = run(day("2024-11-01"), day("2025-02-10")); cols[0].Name != "novembre 2024" || !cols[3].On || cols[4].On {
+		t.Errorf("à cheval sur deux années : %v", cols)
+	}
+	// « Tout le projet » : treize mois de dépenses, donc une colonne par année ; douze au plus, une par mois.
+	if cols, byYear = run(time.Unix(0, 0), time.Unix(1<<40, 0)); !byYear || len(cols) != 2 || cols[0].Total != 129 || cols[0].URL != "periode=2026" || cols[1].URL != "periode=annee" {
+		t.Errorf("années : %v", cols)
+	}
+	bills = bills[2:]
+	if cols, byYear = run(time.Unix(0, 0), time.Unix(1<<40, 0)); byYear || cols[0].Name != "décembre 2026" || cols[3].Total != 99 {
+		t.Errorf("projet court : %v", cols)
+	}
+	bills = nil
+	if cols, _ = run(now, now); cols != nil {
+		t.Error("aucune dépense : pas de graphique")
 	}
 }
 
-func TestStatsEvolutionPage(t *testing.T) {
+func TestStatsPage(t *testing.T) {
 	srv, _ := setup(t)
 	srv.userHeader = "Remote-User"
 	srv.now = func() int64 { return at("2026-12-15") }
 	alice := browser{t, srv.routes(), "alice"}
 	alice.post("/projets", url.Values{"name": {"Maison"}})
 	base := "/p/maison"
-	if strings.Contains(alice.page(base+"/stats"), "Évolution sur 12 mois") {
-		t.Error("tableau affiché sans aucune dépense")
+	if strings.Contains(alice.page(base+"/stats"), `class="cols`) {
+		t.Error("graphique affiché sans aucune dépense")
 	}
 	ms, _ := srv.st.Members("maison", 0)
 	id := itoa(ms[0].ID)
 	alice.post(base+"/ajouter", url.Values{"amount": {"12.5"}, "what": {"Pain"}, "payer": {id}, "for": {id}, "date": {"2026-10-03"}})
-	body := alice.page(base + "/stats?periode=mois")
-	wants(t, body, "Évolution sur 12 mois", "<th scope=\"row\">10/2026", "12,50 €", "<th scope=\"row\">11/2026", "Aucune dépense", "<th scope=\"row\">01/2026")
-	en := alice.do("GET", base+"/stats", nil, "Accept-Language", "en").Body.String()
-	wants(t, en, "Last 12 months", "No expense")
+	// Un mois sans dépense garde le graphique, pour en choisir un autre.
+	wants(t, alice.page(base+"/stats?periode=mois"), "Aucune dépense sur cette période", "octobre 2026 : 12,50", "Les montants, mois par mois")
+	// Une seule chose à la fois : chaque vue ne montre que la sienne, et les liens gardent la période.
+	oct := base + "/stats?periode=dates&du=2026-10-01&au=2026-10-31"
+	body := alice.page(oct)
+	wants(t, body, "Octobre 2026", "Par catégorie", "au=2026-10-31&du=2026-10-01&periode=dates&vue=personnes#detail")
+	if strings.Contains(body, "Par personne") || strings.Contains(body, "Plus grosses dépenses") {
+		t.Error("la vue par catégorie montre aussi les autres")
+	}
+	wants(t, alice.page(oct+"&vue=personnes"), "Par personne", "A payé", "Sa part", `name="vue" value="personnes"`, "periode=tout&vue=personnes")
+	wants(t, alice.page(oct+"&vue=depenses"), "Plus grosses dépenses", "03/10/2026", "Par moyen de paiement")
+	wants(t, alice.do("GET", oct, nil, "Accept-Language", "en").Body.String(), "October 2026", "By category")
 }
 
 // ntfyBox reçoit les notifications du serveur de test.
@@ -153,7 +184,7 @@ func TestBudgetFormAndStats(t *testing.T) {
 	wants(t, body, "Plafonds du mois", "40,00 €", "100,50 €", "39 % du plafond")
 	add("70", "2026-12-03")
 	body = alice.page(base + "/stats")
-	wants(t, body, "Plafond dépassé de 9,50 €", `class="bar bar-over"`, `<rect width="100"`)
+	wants(t, body, "Plafond dépassé de 9,50 €", `num over"`, `<rect width="100"`)
 	wants(t, alice.do("GET", base+"/stats", nil, "Accept-Language", "en").Body.String(), "Over the limit by 9,50 €")
 	// Vider le champ retire le plafond.
 	alice.post(base+"/budgets", url.Values{"budget-" + c1: {""}})
