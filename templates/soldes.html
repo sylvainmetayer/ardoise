@@ -7,6 +7,8 @@
     <span class="board-fig {{.Class}}">{{signed .Balance}}</span>
   </div>{{end}}
 </div>
+<p data-needs-js hidden><button class="btn" type="button" data-share="{{.Share}}" data-copied="{{.T "Bilan copié : colle-le dans ta messagerie."}}" data-failed="{{.T "Le bilan n’a pas pu être partagé ni copié."}}" aria-describedby="share-status">{{.T "Partager le bilan"}}</button></p>
+<p class="help" id="share-status" role="status"></p>
 <div class="stack">
   <h2>{{.T "Pour solder"}}</h2>
   {{if .Plan}}
@@ -31,4 +33,5 @@
   <a class="btn btn-primary" href="{{.Base}}/reglages">{{.T "Ajouter des personnes"}}</a>
 </div>
 {{end}}
-{{template "foot" .}}
+{{if .HasMembers}}<script src="/static/partage.js" defer></script>
+{{end}}{{template "foot" .}}

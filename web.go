@@ -894,16 +894,20 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 		HasMembers bool
 		Rows       []boardRow
 		Plan       []planRow
+		Share      string
 	}{page: c.page, HasMembers: len(members) > 0}
 	data.Title, data.Tab = c.page.T("Soldes")+", "+c.page.P.Name, "soldes"
 	if data.State, err = s.st.State(c.page.P.ID); err != nil {
 		return err
 	}
+	var share strings.Builder // le texte du bouton « Partager le bilan », le même que dans l'appli
+	share.WriteString(c.page.P.Name + "\n")
 	for _, m := range members {
 		class := balanceClass(bal[m.ID])
 		if !m.Activated && class == "" {
 			continue
 		}
+		share.WriteString(c.page.Tf("%s : %s", m.Name, signed(bal[m.ID])) + "\n")
 		row := boardRow{ID: m.ID, Name: m.Name, Class: class, Balance: bal[m.ID]}
 		row.Word = c.page.T(map[string]string{"pos": "reçoit", "neg": "doit", "": "à jour"}[class])
 		if c.page.Me != nil && m.ID == c.page.Me.ID {
@@ -912,6 +916,13 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 		data.Rows = append(data.Rows, row)
 	}
 	data.Plan = settlePlan(bal, members)
+	if len(data.Plan) > 0 {
+		share.WriteString("\n" + c.page.T("Pour équilibrer") + "\n")
+	}
+	for _, t := range data.Plan {
+		share.WriteString(c.page.Tf("%s doit %s à %s", t.FromName, money(t.Amount), t.ToName) + "\n")
+	}
+	data.Share = strings.TrimSpace(share.String())
 	return s.render(w, http.StatusOK, "soldes.html", data)
 }
 
