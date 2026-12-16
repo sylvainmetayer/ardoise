@@ -1,6 +1,8 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.T "Statistiques"}}</h1></div>
 {{if .Cols}}
+<div class="stats">
+<div class="stack stats-sum">
 <div class="stats-period">
   <nav class="pick-one" aria-label="{{.T "Période"}}">{{range .Quick}}<a href="{{.URL}}"{{if .Cur}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
   <details class="more">
@@ -32,6 +34,8 @@
     <tbody>{{range .Cols}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Total}}</td></tr>{{end}}</tbody>
   </table>
 </details>
+</div>
+<div class="stack stats-detail">
 <nav class="pick-one" id="detail" aria-label="{{.T "Détail de la période"}}">{{range .Views}}<a href="{{.URL}}"{{if .Cur}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
 {{if not .Count}}
 <div class="empty">
@@ -66,8 +70,9 @@
   </details>{{end}}
 </section>
 {{end}}
-{{if and .Budgets (eq .View "categories")}}
-<section class="stack">
+</div>
+{{if .Budgets}}
+<section class="stack stats-caps{{if ne .View "categories"}} stats-wide{{end}}">
   <h2>{{.T "Plafonds du mois"}}</h2>
   <ul class="rows">{{range .Budgets}}<li class="row stat">
     <span class="row-what">{{.Label}}</span><span class="row-amount">{{$.Tf "%s sur %s" (money .Spent) (money .Cap)}}</span>
@@ -75,6 +80,7 @@
   </li>{{end}}</ul>
 </section>
 {{end}}
+</div>
 <p class="small muted">{{.T "Les remboursements ne comptent pas comme des dépenses."}}</p>
 {{else}}
 <div class="empty">

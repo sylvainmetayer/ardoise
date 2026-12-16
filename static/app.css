@@ -159,6 +159,16 @@ body { min-height: 100dvh; }
 .cols-part rect { fill: var(--color-board-muted); }
 .cols-part .on rect { fill: var(--color-accent); }
 .cols-part .on { color: var(--color-board-ink); font-weight: 700; }
+.stats { display: grid; gap: var(--space-md); }
+.stats > * { align-content: start; min-width: 0; }
+@media (max-width: 59.99rem) { .stats-wide { display: none; } }
+/* Sur bureau : l'ardoise et les plafonds à gauche, le détail à droite. */
+@media (min-width: 60rem) {
+  .page:has(> .stats) { max-width: 72rem; }
+  .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--space-lg) var(--space-xl); }
+  .stats-detail { grid-area: 1 / 2 / span 2 / auto; }
+  .stats .cols svg { height: 200px; }
+}
 /* Dernière colonne commune à toute la liste : les barres ont la même longueur de référence d'une ligne à l'autre. */
 .rows:has(> .stat), .rows:has(> .duo) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6.5rem, auto); column-gap: var(--space-md); }
 .rows:has(> .duo), .rows:has(> .stat > .row-icon) { grid-template-columns: auto minmax(0, 1fr) minmax(6.5rem, auto); }
