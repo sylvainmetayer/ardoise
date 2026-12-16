@@ -31,7 +31,7 @@
     <p class="help help-error" id="for-help">{{index .Errors "for"}}</p>
   </fieldset>
   <div class="field"><label for="date">{{.T "Date"}}</label><input class="input" id="date" name="date" type="date" value="{{.Date}}"{{if index .Errors "date"}} aria-invalid="true" aria-describedby="date-help"{{end}}{{if eq .Focus "date"}} autofocus{{end}}><p class="help help-error" id="date-help">{{index .Errors "date"}}</p>{{if not .Bill}}<div id="doublon" role="status"></div>{{end}}</div>
-  <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "comment") (index .Errors "file") .FileAgain}} open{{end}}>
+  <details class="more"{{if or .Bill (index .Errors "parts") (index .Errors "every") (index .Errors "comment") (index .Errors "file") .FileAgain}} open{{end}}>
     <summary>{{.T "Plus de détails"}}</summary>
     <div>
       <div class="field"><label for="cat">{{.T "Catégorie (facultatif)"}}</label><select class="select" id="cat" name="cat">
@@ -72,6 +72,7 @@
       <div class="field"><label for="repeat">{{.T "Répéter"}}</label><select class="select" id="repeat" name="repeat">
         {{range .Repeats}}<option value="{{.Value}}"{{if eq .Value $.Repeat}} selected{{end}}>{{.Label}}</option>{{end}}
       </select></div>
+      <div class="field"><label for="every">{{.T "Tous les combien"}}</label><input class="input num" id="every" name="every" type="number" min="1" max="1000" inputmode="numeric" value="{{or .Every "1"}}" aria-describedby="every-help"{{if index .Errors "every"}} aria-invalid="true"{{end}}{{if eq .Focus "every"}} autofocus{{end}}><p class="help{{if index .Errors "every"}} help-error{{end}}" id="every-help">{{or (index .Errors "every") (.T "3 avec « Chaque mois » : tous les 3 mois. Sans effet pour « Toutes les deux semaines » et « Le 1er et le 15 du mois ».")}}</p></div>
       <div class="field"><label for="until">{{.T "Répéter jusqu’au (facultatif)"}}</label><input class="input" id="until" name="until" type="date" value="{{.Until}}"></div>
       <div class="field"><label for="comment">{{.T "Commentaire (facultatif)"}}</label><input class="input" id="comment" name="comment" autocomplete="off" maxlength="1000" value="{{.Comment}}"{{if index .Errors "comment"}} aria-invalid="true" aria-describedby="comment-help"{{end}}{{if eq .Focus "comment"}} autofocus{{end}}><p class="help help-error" id="comment-help">{{index .Errors "comment"}}</p></div>
       {{if and (not .Bill) (not .Demo)}}<div class="field">
