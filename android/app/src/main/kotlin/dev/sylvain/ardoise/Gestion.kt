@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -205,7 +207,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
 /** Les personnes, les liens d'invité et les plafonds du projet, selon ce que le niveau d'accès permet. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean) {
+fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean, onRepeats: () -> Unit) {
     val context = LocalContext.current
     val maintainer = d.project.accessLevel >= 3 && !d.project.archived
     val admin = d.project.accessLevel >= 4 && !d.project.archived
@@ -322,6 +324,15 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
         if (maintainer) {
             item { TextButton(onClick = { person = Member(0, "", 1.0, true) }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.manage_add_person)) } }
         }
+        // Calculé sur la copie du téléphone : ouvert hors ligne, et pour un invité comme pour un membre.
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.repeats_title)) },
+                supportingContent = { Text(stringResource(R.string.repeats_entry_help)) },
+                modifier = Modifier.clickable(role = Role.Button, onClick = onRepeats),
+            )
+            HorizontalDivider()
+        }
         if (admin) {
             item { Heading(R.string.manage_links) }
             items(ui.links.orEmpty(), key = { "l" + it.id }) { l ->
@@ -371,6 +382,68 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
                 OutlinedButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vm.site))) }
                 }) { Text(stringResource(R.string.manage_site)) }
+            }
+        }
+    }
+}
+
+private val EVERY = mapOf("d" to R.plurals.repeat_every_d, "w" to R.plurals.repeat_every_w, "m" to R.plurals.repeat_every_m, "y" to R.plurals.repeat_every_y)
+
+/** Le rythme, avec le pas quand il dépasse 1 : « Tous les 3 mois ». */
+@Composable
+private fun repeatLabel(b: Bill): String =
+    EVERY[b.repeat]?.takeIf { b.repeatFreq > 1 }?.let { pluralStringResource(it, b.repeatFreq.toInt(), b.repeatFreq) } ?: stringResource(REPEATS[b.repeat] ?: R.string.repeat_n)
+
+/** Les dépenses répétées du projet, leur prochaine date et le total estimé par mois, sur la copie du téléphone. Toucher une ligne ouvre la dépense pour qui peut la modifier. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -> Unit, onOpen: (Long) -> Unit) {
+    val rows = remember(d.bills) { repeats(d.bills, ZoneId.systemDefault()) }
+    val names = d.members.associate { it.id to it.name }
+    val cur = d.project.currency
+    val stopped = d.project.archived // arrêtée, une répétition n'a plus de prochaine date ni de coût à venir
+    val date = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+    Scaffold(topBar = {
+        BoardBar(stringResource(R.string.repeats_title), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
+    }) { padding ->
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (busy) item { Loading() }
+            if (rows.isEmpty()) item {
+                Column(Modifier.padding(16.dp)) {
+                    Text(stringResource(R.string.repeats_none), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.repeats_none_help), Modifier.padding(top = 4.dp))
+                }
+            } else {
+                item {
+                    OnBoard {
+                        Surface(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), color = Board.background, contentColor = Board.Ink, shape = MaterialTheme.shapes.medium) {
+                            Column(Modifier.padding(16.dp)) {
+                                if (stopped) Text(stringResource(R.string.repeats_stopped))
+                                else {
+                                    Text(stringResource(R.string.repeats_total), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                                    Text(money(monthlyTotal(rows, d.reimbursementCategory), cur), Modifier.padding(vertical = 4.dp), fontFamily = Chalk, style = MaterialTheme.typography.headlineMedium)
+                                    Text(stringResource(R.string.repeats_help), color = Board.Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                items(rows, key = { it.bill.id }) { r ->
+                    val b = r.bill
+                    ListItem(
+                        headlineContent = { Text(b.what) },
+                        supportingContent = {
+                            Column {
+                                Text(stringResource(R.string.repeats_who, names[b.payerId] ?: "?", repeatLabel(b)))
+                                if (!stopped) Text(stringResource(R.string.detail_field, stringResource(R.string.repeats_next), r.next.format(date)))
+                                r.until?.let { Text(stringResource(R.string.form_until, it.format(date))) }
+                            }
+                        },
+                        trailingContent = { Text(money(b.amount, cur)) },
+                        modifier = if (canWrite) Modifier.clickable(onClickLabel = stringResource(R.string.detail_edit)) { onOpen(b.id) } else Modifier,
+                    )
+                    HorizontalDivider()
+                }
             }
         }
     }

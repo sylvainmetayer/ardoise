@@ -21,6 +21,7 @@ data class Bill(
     val hasAttachment: Boolean = false,
     val repeat: String? = null, // nul : inconnue (copie d'une ancienne version), jamais envoyée ; n jamais, d jour, w semaine, b deux semaines, s le 1er et le 15, m mois, y année
     val repeatUntil: String? = null, // AAAA-MM-JJ
+    val repeatFreq: Long = 1, // répétée tous les N jours, semaines, mois ou ans ; 1 si le serveur ne la donne pas
 )
 
 /** Le modèle d'une copie, comme sur le site : datée de maintenant, sans commentaire, répétition ni pièce ; les personnes désactivées en sortent. */
@@ -221,3 +222,48 @@ fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill>
         )
     }
 }
+
+/** La date de la prochaine occurrence d'une dépense répétée, nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */
+fun nextRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
+    val t = java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone)
+    val freq = maxOf(b.repeatFreq, 1)
+    // plusMonths garde le jour du mois, ou le dernier quand le mois est plus court (31 janvier + 1 mois = 28 février).
+    return when (b.repeat) {
+        "d" -> t.plusDays(freq)
+        "w" -> t.plusDays(7 * freq)
+        "b" -> t.plusDays(14)
+        "s" -> if (t.dayOfMonth < 15) t.plusDays(15L - t.dayOfMonth) else t.withDayOfMonth(1).plusMonths(1) // le 1er et le 15
+        "m" -> t.plusMonths(freq)
+        "y" -> t.plusMonths(12 * freq)
+        else -> null
+    }?.toLocalDate()
+}
+
+/** Une dépense répétée encore en cours, avec sa prochaine date. */
+data class Repeated(val bill: Bill, val next: java.time.LocalDate, val until: java.time.LocalDate?)
+
+/** Les dépenses répétées du projet, de la plus proche à la plus lointaine. Corbeille et répétitions finies exclues, comme sur le site. */
+fun repeats(bills: List<Bill>, zone: java.time.ZoneId): List<Repeated> = bills.filter { !it.deleted }.mapNotNull { b ->
+    val next = nextRepeat(b, zone) ?: return@mapNotNull null
+    val until = b.repeatUntil?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+    if (until != null && next > until) null else Repeated(b, next, until)
+}.sortedBy { it.next }
+
+/** Une dépense répétée ramenée à un montant moyen par mois, comme monthlyCost du serveur. « b » et « s » ignorent le pas. */
+fun monthlyCost(b: Bill): Double {
+    val month = 365.25 / 12 // jours
+    val freq = maxOf(b.repeatFreq, 1).toDouble()
+    return when (b.repeat) {
+        "d" -> b.amount * month / freq
+        "w" -> b.amount * month / (7 * freq)
+        "b" -> b.amount * month / 14
+        "s" -> b.amount * 2
+        "m" -> b.amount / freq
+        "y" -> b.amount / (12 * freq)
+        else -> 0.0
+    }
+}
+
+/** Le total estimé par mois : les remboursements répétés sont listés mais ne sont pas des dépenses. */
+fun monthlyTotal(rows: List<Repeated>, reimbursementCategory: Long): Double =
+    rows.filter { !(reimbursementCategory != 0L && it.bill.categoryId == reimbursementCategory) }.sumOf { monthlyCost(it.bill) }
