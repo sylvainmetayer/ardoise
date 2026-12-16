@@ -417,7 +417,7 @@ private fun Bills(
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     group(R.string.filter_period, listOf(1 to stringResource(R.string.stats_month), 2 to stringResource(R.string.filter_last_month), 3 to stringResource(R.string.stats_year)) +
                         (if (fPeriod == 4) listOf(4 to monthName(YearMonth.parse(fMonth)).replaceFirstChar { it.uppercase() }) else emptyList()), fPeriod.takeIf { it != 0 }) { fPeriod = it ?: 0; fFrom = ""; fTo = "" }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         // Une seule borne suffit ; les deux vides, c'est plus de filtre.
                         fun bounds(from: String, to: String) { fFrom = from; fTo = to; fPeriod = if (from.isEmpty() && to.isEmpty()) 0 else 5 }
                         DateBound(R.string.dates_from, fFrom) { bounds(it, fTo) }
