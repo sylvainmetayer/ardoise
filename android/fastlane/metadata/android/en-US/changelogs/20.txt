@@ -1,0 +1,6 @@
+• Repeating expenses: the list, the next date and the estimated monthly total (Project tab)
+• Statistics: tap a category to open its expenses
+• Balances: tap a person to see where their balance comes from
+• New expense: a notice when another one of the same amount already exists within a day
+
+The first sync reads all expenses again, so it may take a little longer.

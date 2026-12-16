@@ -1,0 +1,6 @@
+• Dépenses répétées : leur liste, leur prochaine date et le total estimé par mois (onglet Projet)
+• Statistiques : toucher une catégorie ouvre ses dépenses
+• Soldes : toucher une personne montre d'où vient son solde
+• Nouvelle dépense : un avis si une autre du même montant existe déjà à un jour près
+
+La première synchronisation relit toutes les dépenses, elle peut être un peu plus longue.
