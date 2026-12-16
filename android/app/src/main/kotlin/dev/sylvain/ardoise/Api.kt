@@ -106,8 +106,12 @@ class Api(private val server: String, private val token: String? = null) : Remot
     override fun sync(pid: String, since: Long?): SyncAnswer =
         parseSync(call("GET", project(pid) + "/sync" + (since?.let { "?since=$it" } ?: ""), null))
 
-    override fun createBill(pid: String, key: String, body: String): Bill =
-        parseBill(JSONObject(call("POST", project(pid) + "/bills", body, key = key)))
+    override fun createBill(pid: String, key: String, body: String): Bill {
+        // Le total du ticket part en en-tête : un serveur plus ancien refuse un champ inconnu du corps, et ignore un en-tête.
+        val json = JSONObject(body)
+        val total = json.remove("ticket_total")
+        return parseBill(JSONObject(call("POST", project(pid) + "/bills", json.toString(), key = key, ticket = total?.toString())))
+    }
 
     // PATCH : accepté par le HttpURLConnection d'Android, pas par celui d'un JDK de bureau.
     override fun patchBill(pid: String, id: Long, body: String): Bill =
@@ -182,7 +186,7 @@ class Api(private val server: String, private val token: String? = null) : Remot
         }
     }
 
-    private fun call(method: String, url: String, body: String?, withToken: Boolean = true, key: String? = null): String {
+    private fun call(method: String, url: String, body: String?, withToken: Boolean = true, key: String? = null, ticket: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
@@ -192,6 +196,7 @@ class Api(private val server: String, private val token: String? = null) : Remot
             c.setRequestProperty("Accept", "application/json")
             if (withToken && token != null) c.setRequestProperty("Authorization", "Bearer $token")
             if (key != null) c.setRequestProperty("Idempotency-Key", key)
+            if (ticket != null) c.setRequestProperty("Ticket-Total", ticket)
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")

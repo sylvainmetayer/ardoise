@@ -49,6 +49,8 @@ var addedColumns = []string{
 	`ALTER TABLE idempotency ADD COLUMN bill_id INTEGER NOT NULL DEFAULT 0`,
 	// Journal : la dépense concernée, pour l'historique de sa page. 0 : une autre action, ou une ligne écrite avant cette colonne.
 	`ALTER TABLE journal ADD COLUMN bill_id INTEGER NOT NULL DEFAULT 0`,
+	// Total du ticket d'une saisie découpée en plusieurs dépenses (« par articles », montants, pourcentages…) ; 0 : dépense seule.
+	`ALTER TABLE bills ADD COLUMN ticket_total REAL NOT NULL DEFAULT 0`,
 }
 
 func (s *Store) migrate() error {

@@ -199,3 +199,37 @@ func TestAPIv1Write(t *testing.T) {
 		t.Errorf("compte sans accès : %d", code)
 	}
 }
+
+// Ticket-Total : le total d'une saisie découpée, rendu en ticket_total ; un en-tête invalide est ignoré, jamais un refus.
+func TestAPIv1TicketTotal(t *testing.T) {
+	srv, _, ms := petiteSetup(t)
+	srv.now = func() int64 { return 1700000100 }
+	h := srv.routes()
+	pw, err := srv.st.NewAppPassword("alice", "appli", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := itoa(ms[0].ID)
+	body := `{"what":"Ticket (a)","amount":4,"timestamp":1700000000,"payer_id":` + a + `,"ower_ids":[` + a + `]}`
+	code, bill, _ := apiDo(t, h, pw, "POST", "/projects/maison/bills", body, "Ticket-Total", "12.5")
+	if code != http.StatusCreated || bill["ticket_total"] != 12.5 {
+		t.Fatalf("création : %d %v", code, bill)
+	}
+	if code, _, raw := apiDo(t, h, pw, "GET", "/projects/maison/sync", nil); code != 200 || !strings.Contains(string(raw), `"ticket_total":12.5`) {
+		t.Errorf("synchro : %d %s", code, raw)
+	}
+	for _, bad := range []string{"3", "abc", "NaN", "1e12"} {
+		if code, got, _ := apiDo(t, h, pw, "POST", "/projects/maison/bills", body, "Ticket-Total", bad); code != http.StatusCreated || got["ticket_total"] != nil {
+			t.Errorf("Ticket-Total %q : %d %v", bad, code, got)
+		}
+	}
+	// Sans l'en-tête, rien dans la réponse ; la modification renvoyant ticket_total est tolérée et ne le change pas.
+	_, plain, _ := apiDo(t, h, pw, "POST", "/projects/maison/bills", body)
+	if _, ok := plain["ticket_total"]; ok {
+		t.Errorf("dépense seule : %v", plain)
+	}
+	id := itoa(int64(bill["id"].(float64)))
+	if code, got, _ := apiDo(t, h, pw, "PATCH", "/projects/maison/bills/"+id, `{"ticket_total":99,"amount":5}`); code != 200 || got["ticket_total"] != 12.5 {
+		t.Errorf("modification : %d %v", code, got)
+	}
+}

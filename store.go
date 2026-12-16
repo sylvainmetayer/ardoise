@@ -117,6 +117,7 @@ type Bill struct {
 	RepeatAllActive, RepeatFreq, Deleted int64
 	RepeatUntil                          *string
 	LastChanged                          int64
+	TicketTotal                          float64 // le total de la saisie découpée dont elle vient, 0 sinon ; ne change qu'à la création
 	OwerIDs                              []int64
 }
 
@@ -301,21 +302,24 @@ func (f BillFilter) where(projectID string, withSince bool) (string, []any) {
 const billCols = `id, project_id, what, comment, amount, timestamp, payer_id, category_id, payment_mode_id,
 	payment_mode, repeat, repeat_all_active, repeat_frequency, deleted, repeat_until, last_changed`
 
+// billSel : billCols et le total du ticket, que l'import de Cospend n'écrit pas.
+const billSel = billCols + `, ticket_total`
+
 func scanBill(sc interface{ Scan(...any) error }) (Bill, error) {
 	var b Bill
 	err := sc.Scan(&b.ID, &b.ProjectID, &b.What, &b.Comment, &b.Amount, &b.Timestamp, &b.PayerID, &b.CategoryID,
-		&b.PaymentModeID, &b.PaymentMode, &b.Repeat, &b.RepeatAllActive, &b.RepeatFreq, &b.Deleted, &b.RepeatUntil, &b.LastChanged)
+		&b.PaymentModeID, &b.PaymentMode, &b.Repeat, &b.RepeatAllActive, &b.RepeatFreq, &b.Deleted, &b.RepeatUntil, &b.LastChanged, &b.TicketTotal)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
 	return b, err
 }
 
-// SimilarBills rend les dépenses du même montant (au demi-centime), datées de from à to (exclu), hors corbeille et hors remboursements ;
+// SimilarBills rend les dépenses du même montant, ou du même total de ticket, (au demi-centime), datées de from à to (exclu), hors corbeille et hors remboursements ;
 // la plus récente d'abord (#64).
 func (s *Store) SimilarBills(projectID string, amount float64, from, to int64) ([]Bill, error) {
-	rows, err := s.db.Query(`SELECT `+billCols+` FROM bills WHERE project_id=? AND deleted=0 AND category_id<>? AND ABS(amount-?)<0.005
-		AND timestamp>=? AND timestamp<? ORDER BY timestamp DESC, id DESC`, projectID, categoryReimburse, amount, from, to)
+	rows, err := s.db.Query(`SELECT `+billSel+` FROM bills WHERE project_id=? AND deleted=0 AND category_id<>? AND (ABS(amount-?)<0.005 OR ABS(ticket_total-?)<0.005)
+		AND timestamp>=? AND timestamp<? ORDER BY timestamp DESC, id DESC`, projectID, categoryReimburse, amount, amount, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +338,7 @@ func (s *Store) SimilarBills(projectID string, amount float64, from, to int64) (
 // Bills rend les dépenses avec leurs bénéficiaires, par date croissante (décroissante si Reverse).
 func (s *Store) Bills(projectID string, f BillFilter) ([]Bill, error) {
 	where, args := f.where(projectID, true)
-	q := `SELECT ` + billCols + ` FROM bills WHERE ` + where + ` ORDER BY timestamp`
+	q := `SELECT ` + billSel + ` FROM bills WHERE ` + where + ` ORDER BY timestamp`
 	if f.Reverse {
 		q += ` DESC, id DESC`
 	} else {
@@ -385,7 +389,7 @@ func (s *Store) Bills(projectID string, f BillFilter) ([]Bill, error) {
 }
 
 func (s *Store) Bill(projectID string, id int64) (Bill, error) {
-	b, err := scanBill(s.db.QueryRow(`SELECT `+billCols+` FROM bills WHERE project_id=? AND id=?`, projectID, id))
+	b, err := scanBill(s.db.QueryRow(`SELECT `+billSel+` FROM bills WHERE project_id=? AND id=?`, projectID, id))
 	if err != nil {
 		return b, err
 	}
@@ -476,10 +480,10 @@ func (s *Store) SaveBills(bills []*Bill, owers [][]int64) error {
 func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 	if b.ID == 0 {
 		res, err := tx.Exec(`INSERT INTO bills(project_id, what, comment, amount, timestamp, payer_id, category_id,
-			payment_mode_id, payment_mode, repeat, repeat_all_active, repeat_frequency, deleted, repeat_until, last_changed)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			payment_mode_id, payment_mode, repeat, repeat_all_active, repeat_frequency, deleted, repeat_until, last_changed, ticket_total)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			b.ProjectID, b.What, b.Comment, b.Amount, b.Timestamp, b.PayerID, b.CategoryID, b.PaymentModeID,
-			b.PaymentMode, b.Repeat, b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged)
+			b.PaymentMode, b.Repeat, b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged, b.TicketTotal)
 		if err != nil {
 			return err
 		}

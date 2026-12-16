@@ -48,6 +48,17 @@ class CalculTest {
         val bills = listOf(b(1, 12.5, day), b(2, 12.5, day.minusDays(1)), b(3, 12.5, day.plusDays(2)), b(4, 12.51, day), b(5, 12.5, day, deleted = true), b(6, 12.5, day, cat = -11), b(7, 12.504, day.plusDays(1)))
         assertEquals(listOf(7L, 1L, 2L), similar(bills, 12.5, day, zone, -11).map { it.id })
         assertTrue(similar(bills, 99.0, day, zone, -11).isEmpty())
+        // Le total d'un ticket découpé : ses parts préviennent aussi, sans avoir le montant du total (ni 0 pour tout le monde).
+        val parts = listOf(b(8, 4.0, day).copy(ticketTotal = 12.5), b(9, 8.5, day).copy(ticketTotal = 12.5), b(10, 3.0, day).copy(ticketTotal = 20.0), b(11, 12.5, day.minusDays(3)).copy(ticketTotal = 12.5))
+        assertEquals(listOf(8L, 9L), similar(parts, 12.5, day, zone, -11).map { it.id })
+        assertTrue(similar(parts, 0.0, day, zone, -11).isEmpty())
+    }
+
+    @Test fun totalDuTicketAller_retour() {
+        val b = Bill(1, "x", "", 4.0, 100, 1, listOf(1), 0, 0, ticketTotal = 12.5)
+        assertEquals(12.5, parseBill(billJson(b)).ticketTotal, 0.0)
+        assertEquals(0.0, parseBill(billJson(b.copy(ticketTotal = 0.0))).ticketTotal, 0.0)
+        assertFalse(billJson(b.copy(ticketTotal = 0.0)).has("ticket_total"))
     }
 
     @Test fun evolutionSur12Mois() {
@@ -239,13 +250,15 @@ class CalculTest {
         val got = itemBills(model, listOf(Item("Pain", 250, listOf(1)), Item(" Vin ", 1000, listOf(1, 2, 2)), Item("", 100, listOf(2))), members)
         assertEquals(
             listOf(
-                model.copy(what = "Courses (Alice)", comment = "ticket\nPain 2,50, Vin 5,00", amount = 7.5, owerIds = listOf(1)),
-                model.copy(what = "Courses (Bob)", comment = "ticket\nVin 5,00", amount = 6.0, owerIds = listOf(2)),
+                model.copy(what = "Courses (Alice)", comment = "ticket\nPain 2,50, Vin 5,00", amount = 7.5, owerIds = listOf(1), ticketTotal = 13.5),
+                model.copy(what = "Courses (Bob)", comment = "ticket\nVin 5,00", amount = 6.0, owerIds = listOf(2), ticketTotal = 13.5),
             ),
             got,
         )
         // Le total des dépenses est celui du ticket, au centime.
         assertEquals(1350, got.sumOf { Math.round(it.amount * 100) })
+        // Une seule personne : une seule dépense, sans total à retenir.
+        assertEquals(0.0, itemBills(model, listOf(Item("", 100, listOf(3))), members)[0].ticketTotal, 0.0)
         assertEquals(300, itemBills(model.copy(what = "x".repeat(300)), listOf(Item("", 100, listOf(3))), members)[0].what.length)
     }
 

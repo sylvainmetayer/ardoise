@@ -713,3 +713,48 @@ func TestSimilarBills(t *testing.T) {
 		t.Errorf("la phrase ne nomme pas le payeur et le montant : %q", got)
 	}
 }
+
+// #64 : une saisie découpée (articles, montants, pourcentages, parts perso) retient son total ; le retaper prévient, une seule fois.
+func TestSimilarTicketTotal(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	a, b, c := itoa(ms[0].ID), itoa(ms[1].ID), itoa(ms[2].ID)
+	add := func(what string, v url.Values) {
+		t.Helper()
+		v.Set("what", what)
+		v.Set("payer", a)
+		v.Set("date", "2026-12-10")
+		if rec := alice.do("POST", "/p/maison/ajouter", v); rec.Code >= 400 {
+			t.Fatalf("%s : code %d", what, rec.Code)
+		}
+	}
+	add("Articles", url.Values{"amount": {"12,50"}, "split": {"articles"}, "artp-1": {"10"}, "artm-1": {a, b}, "artp-2": {"2,50"}, "artm-2": {c}})
+	add("Montants", url.Values{"amount": {"20"}, "split": {"montants"}, "part-" + a: {"5"}, "part-" + b: {"15"}})
+	add("Pourcentages", url.Values{"amount": {"30"}, "split": {"pct"}, "part-" + a: {"50"}, "part-" + b: {"50"}})
+	add("Perso", url.Values{"amount": {"40"}, "split": {"perso"}, "part-" + a: {"3"}, "for": {b, c}})
+	add("Une seule part", url.Values{"amount": {"50"}, "split": {"montants"}, "part-" + a: {"50"}})
+	check := func(amount string) string {
+		t.Helper()
+		rec := alice.do("GET", "/p/maison/doublon?"+url.Values{"amount": {amount}, "date": {"2026-12-10"}}.Encode(), nil)
+		return rec.Body.String()
+	}
+	for what, amount := range map[string]string{"Articles": "12,50", "Montants": "20", "Pourcentages": "30", "Perso": "40"} {
+		got := check(amount)
+		if !strings.Contains(got, "Un ticket de "+money(map[string]float64{"12,50": 12.5, "20": 20, "30": 30, "40": 40}[amount])) || !strings.Contains(got, what) || strings.Count(got, "«") != 1 {
+			t.Errorf("%s : %q", what, got)
+		}
+	}
+	if got := check("50"); strings.Contains(got, "ticket") || !strings.Contains(got, "Une seule part") {
+		t.Errorf("une seule dépense : %q", got)
+	}
+	// Mise à la corbeille de toutes les parts : plus d'avis.
+	bills, _ := srv.st.Bills("maison", BillFilter{})
+	for _, bl := range bills {
+		if strings.HasPrefix(bl.What, "Montants") {
+			bl.Deleted = 1
+			srv.st.SaveBill(&bl, nil)
+		}
+	}
+	if got := check("20"); got != "" {
+		t.Errorf("parts à la corbeille : %q", got)
+	}
+}

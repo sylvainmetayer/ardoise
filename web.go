@@ -1559,6 +1559,12 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	} else if split == "perso" && rest >= cent {
 		add(rest, owers, "")
 	}
+	// Une saisie découpée garde son total sur chaque dépense : ressaisir le ticket entier prévient aussi (#64).
+	if old == nil && len(bills) > 1 {
+		for _, nb := range bills {
+			nb.TicketTotal = amount
+		}
+	}
 	// Une pièce refusée (type, place) ne crée rien et ne réserve pas la clé : la saisie revient avec l'erreur. Une copie par dépense.
 	if data != nil {
 		if status, msg, err := s.checkPiece(pid, 0, data, len(bills)); err != nil {
