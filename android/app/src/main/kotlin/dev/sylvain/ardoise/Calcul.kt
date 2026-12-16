@@ -158,6 +158,9 @@ fun compute(text: String): Double? {
     return terms.sum()
 }
 
+/** Ce que les statistiques demandent à la liste des dépenses : une catégorie (0 : sans), une période (celles de Filter dans la liste) et, pour le mois touché, « 2026-08 ». */
+data class Opening(val category: Long, val period: Int, val month: String) : java.io.Serializable
+
 /** Les filtres de la liste des dépenses. Nul (0 pour person) : tout ; category 0 : sans catégorie. person : payeur ou bénéficiaire. from compris, to exclu. */
 data class Filter(val category: Long? = null, val mode: Long? = null, val person: Long = 0, val from: Long = 0, val to: Long = Long.MAX_VALUE) {
     val active get() = this != Filter()

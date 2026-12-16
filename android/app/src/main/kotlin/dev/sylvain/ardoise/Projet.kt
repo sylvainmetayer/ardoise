@@ -95,6 +95,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -154,6 +155,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     var copying by rememberSaveable { mutableStateOf(0L) } // la dépense que la nouvelle copie, 0 : aucune
     fun closeForm() { editing = null; copying = 0 }
     var settling by remember { mutableStateOf<Transfer?>(null) }
+    var opening by rememberSaveable { mutableStateOf<Opening?>(null) } // la catégorie touchée dans les stats : la liste s'ouvre déjà filtrée
 
     // À l'ouverture, et à chaque retour dans l'appli.
     LifecycleResumeEffect(vm) {
@@ -281,10 +283,10 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             // Les onglets prolongent le bandeau d'ardoise.
             OnBoard {
                 PrimaryTabRow(selectedTabIndex = tab, containerColor = Board.background, contentColor = Board.Ink) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_bills)) })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_balances)) })
-                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.tab_stats)) })
-                    Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.tab_project)) })
+                    Tab(selected = tab == 0, onClick = { tab = 0; opening = null }, text = { Text(stringResource(R.string.tab_bills)) })
+                    Tab(selected = tab == 1, onClick = { tab = 1; opening = null }, text = { Text(stringResource(R.string.tab_balances)) })
+                    Tab(selected = tab == 2, onClick = { tab = 2; opening = null }, text = { Text(stringResource(R.string.tab_stats)) })
+                    Tab(selected = tab == 3, onClick = { tab = 3; opening = null }, text = { Text(stringResource(R.string.tab_project)) })
                 }
             }
             if (busy) Loading()
@@ -314,11 +316,11 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
                     Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
-                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }) { editing = it }
+                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
-                    StatsTab(d, ui.budgets)
+                    StatsTab(d, ui.budgets) { opening = it; tab = 0 }
                 } else {
                     ManageTab(vm, d, ui, guest = me == null)
                 }
@@ -330,7 +332,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 @Composable
 private fun Bills(
     d: ProjectData, canWrite: Boolean, shared: Boolean, busy: Boolean, status: Int,
-    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, onOpen: (Long) -> Unit,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
@@ -363,17 +365,19 @@ private fun Bills(
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
     var trash by rememberSaveable { mutableStateOf(false) }
     // Les filtres s'ajoutent à la recherche. 0 ou nul : tout.
-    var fCategory by rememberSaveable { mutableStateOf<Long?>(null) }
+    var fCategory by rememberSaveable { mutableStateOf(opening?.category) }
     var fMode by rememberSaveable { mutableStateOf<Long?>(null) }
     var fPerson by rememberSaveable { mutableStateOf(0L) }
-    var fPeriod by rememberSaveable { mutableIntStateOf(0) } // 1 ce mois-ci, 2 le mois dernier, 3 cette année
+    var fPeriod by rememberSaveable { mutableIntStateOf(opening?.period ?: 0) } // 1 ce mois-ci, 2 le mois dernier, 3 cette année, 4 fMonth
+    var fMonth by rememberSaveable { mutableStateOf(opening?.month.orEmpty()) } // « 2026-08 », venu des stats
     var filtering by rememberSaveable { mutableStateOf(false) }
-    val filter = remember(fCategory, fMode, fPerson, fPeriod) {
+    val filter = remember(fCategory, fMode, fPerson, fPeriod, fMonth) {
         val month = LocalDate.now().withDayOfMonth(1)
         val (from, to) = when (fPeriod) {
             1 -> month to month.plusMonths(1)
             2 -> month.minusMonths(1) to month
             3 -> month.withDayOfYear(1) to month.withDayOfYear(1).plusYears(1)
+            4 -> YearMonth.parse(fMonth).atDay(1) to YearMonth.parse(fMonth).plusMonths(1).atDay(1)
             else -> null to null
         }
         fun start(day: LocalDate?) = day?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
@@ -394,7 +398,8 @@ private fun Bills(
             title = { Text(stringResource(R.string.filter_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    group(R.string.filter_period, listOf(1 to stringResource(R.string.stats_month), 2 to stringResource(R.string.filter_last_month), 3 to stringResource(R.string.stats_year)), fPeriod.takeIf { it != 0 }) { fPeriod = it ?: 0 }
+                    group(R.string.filter_period, listOf(1 to stringResource(R.string.stats_month), 2 to stringResource(R.string.filter_last_month), 3 to stringResource(R.string.stats_year)) +
+                        (if (fPeriod == 4) listOf(4 to monthName(YearMonth.parse(fMonth)).replaceFirstChar { it.uppercase() }) else emptyList()), fPeriod.takeIf { it != 0 }) { fPeriod = it ?: 0 }
                     group(R.string.form_category, d.categories.filter { it.name.isNotBlank() }.map { it.id to it.name } + (0L to stringResource(R.string.bulk_no_category)), fCategory) { fCategory = it }
                     group(R.string.filter_person, d.members.map { it.id to it.name }, fPerson.takeIf { it != 0L }) { fPerson = it ?: 0 }
                     group(R.string.form_mode, d.paymentModes.filter { it.name.isNotBlank() }.map { it.id to it.name }, fMode) { fMode = it }

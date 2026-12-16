@@ -149,6 +149,17 @@ class CalculTest {
         }
     }
 
+    @Test fun lignesDesStatsEtListeFiltree() {
+        fun b(id: Long, amount: Double, t: Long, cat: Long) = Bill(id, "x", "", amount, t, 1, listOf(1), cat, 0)
+        val bills = listOf(b(1, 10.5, 100, 5), b(2, 4.25, 199, 5), b(3, 7.0, 150, 0), b(4, 99.0, 99, 5), b(5, 99.0, 200, 5), b(6, 99.0, 150, -11))
+        val s = stats(bills, 100, 200, -11)
+        for ((cat, amount) in s.byCategory) { // la liste ouverte depuis une ligne donne le même total que la ligne
+            val f = Filter(category = cat, from = 100, to = 200)
+            assertEquals(amount, bills.filter { f.keeps(it) }.sumOf { it.amount }, 1e-9)
+        }
+        assertEquals(setOf(5L, 0L), s.byCategory.keys)
+    }
+
     @Test fun exportCsv() {
         val d = ProjectData(
             Project("p", "Projet", false), listOf(Member(1, "Alice", 1.0, true), Member(2, "Bob, dit \"B\"", 1.0, true)),

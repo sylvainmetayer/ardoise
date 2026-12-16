@@ -74,7 +74,7 @@ import java.util.Locale
 private fun plain(v: Double): String = String.format(Locale.getDefault(), "%.2f", v).trimEnd('0').trimEnd(',', '.')
 
 /** Le mois en toutes lettres, dans la langue du téléphone : décembre 2026. */
-private fun monthName(m: YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", Locale.getDefault()))
+fun monthName(m: YearMonth): String = m.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", Locale.getDefault()))
 
 @Composable
 private fun Heading(text: Int) =
@@ -129,7 +129,7 @@ private fun StatsBoard(title: String, total: String, evol: List<Pair<YearMonth, 
 /** Le total et les mois, puis une seule vue à la fois : les catégories (avec les plafonds du mois quand le serveur les a donnés) ou les personnes. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
+fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> Unit) {
     var period by rememberSaveable { mutableIntStateOf(0) } // 0 ce mois-ci, 1 cette année, 2 tout, 3 le mois touché
     var touched by rememberSaveable { mutableStateOf("") } // « 2026-08 »
     var people by rememberSaveable { mutableStateOf(false) }
@@ -190,7 +190,9 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
         } else items(s.byCategory.entries.sortedByDescending { it.value }, key = { "c" + it.key }) { (id, spent) ->
             // Le plafond est mensuel : il ne se compare qu'au mois en cours.
             val cap = budgets?.get(id)?.takeIf { period == 0 && it > 0 }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            // Même catégorie, même période : la liste des dépenses qui font ce montant. 4 : le mois touché.
+            val open = Opening(id, when (period) { 0 -> 1; 1 -> 3; 2 -> 0; else -> 4 }, if (period == 3) touched else "")
+            Column(Modifier.clickable(onClickLabel = stringResource(R.string.stats_open_bills)) { onOpen(open) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row {
                     Text(categories[id]?.ifBlank { null } ?: stringResource(R.string.stats_no_category), Modifier.weight(1f))
                     Text(if (cap == null) money(spent, cur) else stringResource(R.string.stats_of_cap, money(spent, cur), money(cap, cur)))
