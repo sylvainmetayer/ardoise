@@ -816,7 +816,9 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		if err != nil {
 			return err
 		}
-		data.Fresh = len(fresh)
+		if pg == 0 && q == "" && len(picked) == 0 && !sel { // une liste filtrée ne montre pas forcément ces dépenses
+			data.Fresh = len(fresh)
+		}
 		for _, d := range data.Days {
 			for i, row := range d.Rows {
 				if born, ok := fresh[row.ID]; ok {
