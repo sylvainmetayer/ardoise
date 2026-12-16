@@ -600,13 +600,6 @@ private fun Bills(
         if (d.bills.isEmpty()) {
             item { Text(stringResource(if (d.synced) R.string.bills_empty else R.string.never_synced), Modifier.padding(16.dp)) }
         } else {
-            if (d.fresh.isNotEmpty()) item(key = "fresh") {
-                Text(
-                    pluralStringResource(R.plurals.fresh, d.fresh.size, d.fresh.size),
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
             item(key = "search") {
                 OutlinedTextField(
                     query, { query = it },
@@ -620,6 +613,14 @@ private fun Bills(
                     TextButton(onClick = { filtering = true }) { Text(stringResource(if (filter.active) R.string.filter_on else R.string.filter_title)) }
                     if (bills.isNotEmpty()) TextButton(onClick = { export() }) { Text(stringResource(R.string.csv_export)) }
                 }
+            }
+            // Après la recherche et non en premier : arrivée pendant la synchronisation, la ligne resterait cachée au-dessus de la liste.
+            if (d.fresh.isNotEmpty()) item(key = "fresh") {
+                Text(
+                    pluralStringResource(R.plurals.fresh, d.fresh.size, d.fresh.size),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             // Le total de ce qui est montré : « combien en courses ce mois-ci ». Hors remboursements, comme les stats.
             val spent = bills.filterNot { d.isReimbursement(it) }
