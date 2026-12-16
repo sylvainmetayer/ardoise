@@ -16,6 +16,25 @@ class SyncTest {
         assertEquals("", billJson(known.copy(repeatUntil = null)).getString("repeat_until"))
     }
 
+    @Test fun pasDeRepetitionEnvoyeSiRienNaChange() {
+        val stored = Bill(7, "x", "", 10.0, 1, 1, listOf(1), 0, 0, repeat = "m", repeatUntil = "2027-01-31", repeatFreq = 3)
+        fun sent(b: Bill, queued: List<String> = emptyList()) = sentBody(b, stored, queued.map { org.json.JSONObject(it) }, false)
+        // Autre champ modifié : ni le rythme ni le pas ne partent, le serveur garde les siens (jamais remis à 1).
+        val same = sent(stored.copy(what = "y"))
+        assertEquals(listOf(false, false, false), listOf("repeat", "repeat_until", "repeat_freq").map { same.has(it) })
+        assertEquals("y", same.getString("what"))
+        // Pas changé : il part, seul.
+        val changed = sent(stored.copy(repeatFreq = 6))
+        assertEquals(6, changed.getInt("repeat_freq"))
+        assertFalse(changed.has("repeat"))
+        // Déjà en file, et remis comme la copie : il part encore, sinon la file perdrait le changement.
+        assertEquals(3, sent(stored, listOf("""{"repeat_freq":6}""")).getInt("repeat_freq"))
+        // Nouvelle dépense : tout part.
+        val created = sentBody(stored.copy(id = -1), null, emptyList(), false)
+        assertEquals(listOf(3, "m"), listOf(created.getInt("repeat_freq"), created.getString("repeat")))
+        assertFalse(created.has("id"))
+    }
+
     private fun bill(id: Long, what: String = "x") = Bill(id, what, "", 10.0, 1_800_000_000, 1, listOf(1), 0, 0)
     private val project = Project("p", "P", false)
 

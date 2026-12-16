@@ -105,6 +105,8 @@
     <string name="repeat_y">Every year</string>
     <string name="form_until">Until %1$s</string>
     <string name="form_until_none">No end date</string>
+    <string name="form_every">Every (1 to 1000)</string>
+    <string name="form_error_every">Enter a step between 1 and 1000.</string>
     <string name="form_until_clear">Clear</string>
     <string name="repeats_title">Repeated expenses</string>
     <string name="repeats_entry_help">Next dates and estimated total per month.</string>

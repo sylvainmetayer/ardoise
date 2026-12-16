@@ -134,6 +134,7 @@ fun parseAmount(text: String): Double? =
 
 /** Les répétitions du serveur, dans l'ordre du site. */
 private val NO_REPEAT = setOf("n", "")
+private val STEPPED = setOf("d", "w", "m", "y") // les rythmes où le serveur compte « tous les N » ; b et s ignorent le pas (recur.go)
 internal val REPEATS = linkedMapOf(
     "n" to R.string.repeat_n, "d" to R.string.repeat_d, "w" to R.string.repeat_w, "b" to R.string.repeat_b,
     "s" to R.string.repeat_s, "m" to R.string.repeat_m, "y" to R.string.repeat_y,
@@ -826,6 +827,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     var repeat by rememberSaveable { mutableStateOf(if (bill == null) "n" else bill.repeat.orEmpty()) }
     // Le jour de fin de la répétition, 0 : sans fin.
     var until by rememberSaveable { mutableStateOf(bill?.repeatUntil?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() } ?: 0L) }
+    // L'intervalle (« tous les 3 mois »), pour les rythmes où le serveur en tient compte ; il garde celui d'une dépense existante.
+    var every by rememberSaveable { mutableStateOf((bill?.repeatFreq ?: 1).toString()) }
     var picking by remember { mutableStateOf(0) } // 1 : la date de la dépense, 2 : la fin de la répétition
     var error by remember { mutableIntStateOf(0) }
     // La saisie article par article, à la création seulement : chaque article a son prix et ses preneurs.
@@ -935,6 +938,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             value == null -> R.string.form_error_amount
             payer == 0L -> R.string.form_error_payer
             items == null && owers.isEmpty() -> R.string.form_error_owers
+            repeat in STEPPED && every.toLongOrNull() !in 1L..1000L -> R.string.form_error_every
             else -> 0
         }
         if (error != 0 || value == null) return
@@ -948,7 +952,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         val saved = Bill(
             bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
             hasAttachment = bill?.hasAttachment ?: false,
-            repeatFreq = bill?.repeatFreq ?: 1, // le formulaire ne la change pas, le serveur la garde
+            repeatFreq = if (repeat in STEPPED) every.toLong() else bill?.repeatFreq ?: 1, // un autre rythme ignore le pas : celui du serveur reste
             repeat = repeat.ifEmpty { null },
             repeatUntil = if (repeat !in NO_REPEAT && until != 0L) LocalDate.ofEpochDay(until).toString() else null,
         )
@@ -1132,6 +1136,15 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             Text(stringResource(R.string.form_repeat), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 REPEATS.forEach { (code, label) -> FilterChip(selected = repeat == code, onClick = { repeat = code }, label = { Text(stringResource(label)) }) }
+            }
+            if (repeat in STEPPED) {
+                val n = every.toLongOrNull()?.takeIf { it in 1L..1000L }
+                OutlinedTextField(
+                    value = every, onValueChange = { every = it.filter(Char::isDigit).take(4) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.form_every)) },
+                    supportingText = { if (n != null) Text(pluralStringResource(EVERY.getValue(repeat), n.toInt(), n.toInt())) },
+                    isError = n == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
             }
             if (repeat !in NO_REPEAT) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

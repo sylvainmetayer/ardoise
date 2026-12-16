@@ -102,6 +102,8 @@
     <string name="repeat_y">Chaque année</string>
     <string name="form_until">Jusqu’au %1$s</string>
     <string name="form_until_none">Sans date de fin</string>
+    <string name="form_every">Tous les… (de 1 à 1000)</string>
+    <string name="form_error_every">Indiquez un intervalle de 1 à 1000.</string>
     <string name="form_until_clear">Effacer</string>
     <string name="repeats_title">Dépenses répétées</string>
     <string name="repeats_entry_help">Prochaines dates et total estimé par mois.</string>

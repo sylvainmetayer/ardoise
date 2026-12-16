@@ -418,7 +418,7 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
     }
 }
 
-private val EVERY = mapOf("d" to R.plurals.repeat_every_d, "w" to R.plurals.repeat_every_w, "m" to R.plurals.repeat_every_m, "y" to R.plurals.repeat_every_y)
+internal val EVERY = mapOf("d" to R.plurals.repeat_every_d, "w" to R.plurals.repeat_every_w, "m" to R.plurals.repeat_every_m, "y" to R.plurals.repeat_every_y)
 
 /** Le rythme, avec le pas quand il dépasse 1 : « Tous les 3 mois ». */
 @Composable
