@@ -373,3 +373,21 @@ func TestLoginFlowNamesTheApp(t *testing.T) {
 	wants(t, alice.do("GET", "/index.php/login/flow", nil, "User-Agent", ua).Body.String(), "<h1>Connecter Cowspent</h1>", "Connecter Cowspent au compte alice ?")
 	wants(t, alice.do("POST", "/index.php/login/flow", url.Values{}, "User-Agent", ua).Body.String(), "Ouvrir Cowspent", "« Cowspent, ")
 }
+
+// Le chargement automatique (static/suite.js) tient à ces repères, et « Plus anciennes » reste un lien sans script.
+func TestListAutoLoad(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	ms, _ := srv.st.Members("maison", 0)
+	me := itoa(ms[0].ID)
+	for range pageSize + 1 {
+		alice.post("/p/maison/ajouter", url.Values{"amount": {"5"}, "what": {"Pain"}, "payer": {me}, "for": {me}, "date": {"2026-12-10"}})
+	}
+	wants(t, alice.page("/p/maison"), `id="liste"`, `href="/p/maison?page=1" data-suite="auto"`, `src="/static/suite.js"`)
+	wants(t, alice.page("/p/maison?sel=1"), `data-suite="clic"`) // le formulaire est sous la liste : elle ne s'allonge pas toute seule
+	if strings.Contains(alice.page("/p/maison?page=1"), "suite.js") {
+		t.Error("dernière page : plus rien à charger")
+	}
+}

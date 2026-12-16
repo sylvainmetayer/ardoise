@@ -40,7 +40,7 @@
 {{if .Select}}<form class="stack" method="post" action="{{.Base}}/lot">
 <input type="hidden" name="q" value="{{.Query}}"><input type="hidden" name="page" value="{{.PageNo}}">{{range $k, $v := .Picked}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
 <p data-needs-js hidden><button class="btn" type="button" data-check-all>{{.T "Tout cocher sur cette page"}}</button></p>{{end}}
-<div>
+<div id="liste">
   {{range .Days}}<h2 class="day">{{.Label}}</h2>
   <ul class="rows">
     {{range .Rows}}<li>{{if $.Select}}<label class="row pick"><input type="checkbox" name="id" value="{{.ID}}">{{template "row-body" dict "R" . "P" $}}</label>{{else}}<a class="row" href="{{$.Base}}/d/{{.ID}}">{{template "row-body" dict "R" . "P" $}}</a>{{end}}</li>{{end}}
@@ -76,8 +76,10 @@
 {{end}}
 {{if or .Prev .Next}}<nav class="pager" aria-label="{{.T "Pages"}}">
   {{if .Prev}}<a class="btn" href="{{.Prev}}">{{.T "Plus récentes"}}</a>{{else}}<span></span>{{end}}
-  {{if .Next}}<a class="btn" href="{{.Next}}">{{.T "Plus anciennes"}}</a>{{end}}
+  {{if .Next}}<a class="btn" href="{{.Next}}" data-suite="{{if .Select}}clic{{else}}auto{{end}}">{{.T "Plus anciennes"}}</a>{{end}}
 </nav>{{end}}
+{{if .Next}}<p class="small muted" role="status" id="suite-etat" data-loading="{{.T "Chargement des dépenses plus anciennes…"}}" data-failed="{{.T "Les dépenses plus anciennes n’ont pas pu être chargées. Réessaie avec le bouton."}}"></p>
+<script src="/static/suite.js" defer></script>{{end}}
 {{if and (.Can 2) (not .Select)}}<div class="addbar"><a class="btn btn-primary btn-wide" href="{{.Base}}/ajouter">{{.T "Ajouter une dépense"}}</a></div>{{end}}
 {{end}}
 {{template "foot" .}}
