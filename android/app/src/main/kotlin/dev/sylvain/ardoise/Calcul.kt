@@ -114,8 +114,8 @@ fun fold(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.For
 fun found(query: String, text: String) = fold(query).split(' ').all { it in text }
 
 data class Stats(val total: Double, val byCategory: Map<Long, Double>, val byPayer: Map<Long, Double>, val bills: List<Bill>) {
-    /** La part de chacun : ce qu'il a payé, moins ce que la période lui doit. */
-    fun shares(members: List<Member>): Map<Long, Double> = balances(members, bills).mapValues { (id, due) -> (byPayer[id] ?: 0.0) - due }
+    /** La part de chacun dans ces dépenses. Un solde vaut « payé moins part » : la part est donc « payé moins solde ». */
+    fun shares(members: List<Member>): Map<Long, Double> = balances(members, bills).mapValues { (id, balance) -> (byPayer[id] ?: 0.0) - balance }
 }
 
 /** Les dépenses datées de from (compris) à to (exclu), hors remboursements, qui ne sont pas des dépenses. */

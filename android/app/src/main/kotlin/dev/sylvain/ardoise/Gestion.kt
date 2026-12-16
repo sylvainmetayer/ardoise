@@ -142,7 +142,8 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
         2 -> 0L
         else -> month.atDay(1).atStartOfDay(zone).toEpochSecond()
     }
-    val to = if (period == 3) month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond() else Long.MAX_VALUE
+    // Un mois s'arrête à sa fin, comme sa colonne : une dépense datée du mois prochain n'y compte pas.
+    val to = if (period == 0 || period == 3) month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond() else Long.MAX_VALUE
     val s = remember(d.bills, from, to, d.reimbursementCategory) { stats(d.bills, from, to, d.reimbursementCategory) }
     val evol = remember(d.bills, d.reimbursementCategory, today) { evolution(d.bills, today, zone, d.reimbursementCategory) }
     val shares = remember(s, d.members) { s.shares(d.members) }
@@ -191,7 +192,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?) {
                     Text(if (cap == null) money(spent, cur) else stringResource(R.string.stats_of_cap, money(spent, cur), money(cap, cur)))
                 }
                 if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                else Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.primary)
+                else Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.outline) // plus pâle : une part du total, pas un plafond
             }
         }
     }
