@@ -184,6 +184,7 @@ file.addEventListener('change', async () => {
       const head = ticketHeader(lines, new Date().toLocaleDateString('sv'))
       if (what && head.shop && !what.value.trim()) { what.value = head.shop; what.dispatchEvent(new Event('input', { bubbles: true })) }
       if (date && head.date && !(picked || date.value !== date.defaultValue && date.value !== auto)) date.value = auto = head.date
+      document.getElementById('amount').dispatchEvent(new Event('input', { bubbles: true })) // montant et date posés : doublon.js peut comparer
       status.textContent = el.dataset.done.replace('%d', kept.length) +
         (r.items.length > rows.length ? ' ' + el.dataset.more.replace('%d', r.items.length - rows.length) : '') +
         (r.total && Math.round(r.total * 100) !== Math.round(sum * 100) ? ' ' + el.dataset.mismatch.replace('%s', r.total).replace('%s', sum.toFixed(2)) : '')
