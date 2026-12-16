@@ -8,6 +8,7 @@ import (
 	"html"
 	"html/template"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -433,13 +434,9 @@ func statCols(pg page, bills []Bill, from, to, now time.Time, link func(url.Valu
 	start := a
 	switch {
 	case z-a >= 12:
-		var years []int
-		for y := range perYear {
-			years = append(years, y)
-		}
-		sort.Ints(years)
 		// shortcut: les douze dernières années seulement, en montrer plus si un projet dépasse douze ans
-		for _, y := range years[max(0, len(years)-12):] {
+		years := min(last/12-first/12+1, 12)
+		for y := last/12 - years + 1; y <= last/12; y++ {
 			v := url.Values{"periode": {strconv.Itoa(y)}}
 			if y == now.Year() {
 				v.Set("periode", "annee")
@@ -447,7 +444,11 @@ func statCols(pg page, bills []Bill, from, to, now time.Time, link func(url.Valu
 				v = url.Values{"periode": {"dates"}, "du": {day(y, 1, 1).Format("2006-01-02")}, "au": {day(y, 12, 31).Format("2006-01-02")}}
 			}
 			name := strconv.Itoa(y)
-			cols = append(cols, statCol{Name: name, Short: name, URL: link(v), Total: perYear[y], On: y >= a/12 && y <= z/12})
+			short := name
+			if years > 7 {
+				short = "’" + name[2:] // quatre chiffres débordent sur un téléphone
+			}
+			cols = append(cols, statCol{Name: name, Short: short, URL: link(v), Total: perYear[y], On: y >= a/12 && y <= z/12})
 		}
 		byYear = true
 	case a >= cur-11 && z <= cur:
@@ -683,6 +684,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		view = "categories"
 	}
 	link := func(v url.Values, view string) string {
+		v = maps.Clone(v) // la même période sert à plusieurs liens
 		if view != "categories" {
 			v.Set("vue", view)
 		}
@@ -768,8 +770,12 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		data.Budgets = append(data.Budgets, bs)
 	}
 	here := url.Values{"periode": {period}}
+	// Le formulaire part des dates affichées : « Afficher » sans rien changer garde la période.
+	data.From, data.To = from.Format("2006-01-02"), to.Format("2006-01-02")
+	if period == "tout" && len(bills) > 0 {
+		data.From, data.To = time.Unix(bills[0].Timestamp, 0).Format("2006-01-02"), time.Unix(bills[len(bills)-1].Timestamp, 0).Format("2006-01-02")
+	}
 	if period == "dates" {
-		data.From, data.To = q.Get("du"), q.Get("au")
 		here.Set("du", data.From)
 		here.Set("au", data.To)
 		data.PeriodName = c.page.Tf("Du %s au %s", from.Format("02/01/2006"), to.Format("02/01/2006"))

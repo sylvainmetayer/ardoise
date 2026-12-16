@@ -128,7 +128,7 @@ var en = map[string]string{
 	"Les soldes apparaissent dès qu’il y a des personnes dans le projet.": "Balances show up as soon as the project has people.",
 	"Statistiques": "Statistics", "Période": "Period", "Afficher": "Show", "Entre deux dates": "Between two dates",
 	"Du": "From", "Au": "To", "Dépensé sur la période": "Spent over the period", "Par personne": "By person",
-	"Personne": "Person", "A payé": "Paid", "Sa part": "Their share", "Par catégorie": "By category", "Par mois": "By month",
+	"Personne": "Person", "A payé": "Paid", "Sa part": "Their share", "Par catégorie": "By category",
 	"Par moyen de paiement":                                  "By payment method",
 	"Les remboursements ne comptent pas comme des dépenses.": "Reimbursements do not count as expenses.",
 	"Aucune dépense sur cette période":                       "No expense over this period",

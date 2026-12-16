@@ -52,6 +52,10 @@ func TestStatCols(t *testing.T) {
 	if cols, byYear = run(time.Unix(0, 0), time.Unix(1<<40, 0)); !byYear || len(cols) != 2 || cols[0].Total != 129 || cols[0].URL != "periode=2026" || cols[1].URL != "periode=annee" {
 		t.Errorf("années : %v", cols)
 	}
+	old := append([]Bill{{Timestamp: at("2019-05-01"), Amount: 1, CategoryID: 1}}, bills...)
+	if cols, _ = statCols(page{Lang: "fr"}, old, time.Unix(0, 0), time.Unix(1<<40, 0), now, url.Values.Encode); len(cols) != 9 || cols[1].Total != 0 || cols[1].Short != "’20" {
+		t.Errorf("une année vide garde sa place : %v", cols)
+	}
 	bills = bills[2:]
 	if cols, byYear = run(time.Unix(0, 0), time.Unix(1<<40, 0)); byYear || cols[0].Name != "décembre 2026" || cols[3].Total != 99 {
 		t.Errorf("projet court : %v", cols)
@@ -80,6 +84,7 @@ func TestStatsPage(t *testing.T) {
 	// Une seule chose à la fois : chaque vue ne montre que la sienne, et les liens gardent la période.
 	oct := base + "/stats?periode=dates&du=2026-10-01&au=2026-10-31"
 	body := alice.page(oct)
+	wants(t, alice.page(base+"/stats"), `name="du" type="date" value="2026-01-01"`, `value="2026-12-15"`)
 	wants(t, body, "Octobre 2026", "Par catégorie", "au=2026-10-31&du=2026-10-01&periode=dates&vue=personnes#detail")
 	if strings.Contains(body, "Par personne") || strings.Contains(body, "Plus grosses dépenses") {
 		t.Error("la vue par catégorie montre aussi les autres")
