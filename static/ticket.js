@@ -1,4 +1,4 @@
-// Lecture d'un ticket dans le navigateur (#7) : la photo ne quitte pas l'appareil. Le moteur (onnxruntime-web)
+// Lecture d'un ticket dans le navigateur (#7) : aucun service extérieur ; la photo part ensuite avec la dépense, comme pièce jointe (#65). Le moteur (onnxruntime-web)
 // et les modèles de l'appli Android sont servis par le serveur lancé avec -ocr-dir, et chargés à la première photo.
 // shortcut: les règles (lignes, articles, total) sont celles de android/.../Ticket.kt, recopiées ; les garder ensemble, ou les servir d'une seule source si elles divergent.
 // Pas repris de l'appli : ticket couché, PDF.
