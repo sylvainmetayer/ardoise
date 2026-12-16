@@ -182,6 +182,14 @@ class CalculTest {
             assertEquals(d.balance, d.lines.sumOf { Math.round(it.second * 100) } / 100.0, 1e-9) // la somme des lignes écrites est le solde écrit
             assertEquals(d.balance, d.paid - d.share + d.given - d.received, 1e-9)
         }
+        // Des demi-centimes : le détail écrit le même solde que l'onglet Soldes, qui met en forme balances() par « %.2f ».
+        val two = ms.take(2).map { it.copy(weight = 1.0) }
+        val odd = (0L..24).map { Bill(it + 1, "x", "", (1001 + it * 346) / 100.0, it, 1 + it % 2, listOf(1, 2), 0, 0) }
+        for (n in 1..odd.size) for (m in two) {
+            val d = balanceDetail(two, odd.take(n), m.id, -11)
+            assertEquals("%.2f".format(balances(two, odd.take(n)).getValue(m.id)), "%.2f".format(d.balance))
+            assertEquals(d.balance, d.lines.sumOf { Math.round(it.second * 100) } / 100.0, 1e-9)
+        }
         val a = balanceDetail(ms, bills, 1, -11)
         assertEquals((8L downTo 1L).toList(), a.lines.map { it.first.id }) // du plus récent au plus ancien
         assertEquals(70.0, a.paid, 1e-9)

@@ -966,6 +966,16 @@ func (s *server) webBalanceOf(w http.ResponseWriter, r *http.Request, c wctx) er
 			data.Paid += paid
 		}
 	}
+	// Le dernier arrondi est celui du solde de /soldes : sommés dans un autre ordre, les flottants s'écartent sur un demi-centime.
+	bal, _, err := s.balances(c.page.P.ID)
+	if err != nil {
+		return err
+	}
+	if n := len(mine); n > 0 {
+		cents := int64(math.Round(bal[who.ID] * 100))
+		effect[mine[n-1].ID] += float64(cents-shown) / 100
+		shown = cents
+	}
 	slices.Reverse(mine)
 	// La part se déduit du solde : les quatre montants affichés retombent juste sur lui.
 	data.Balance = float64(shown) / 100

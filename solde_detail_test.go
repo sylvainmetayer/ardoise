@@ -63,6 +63,27 @@ func TestBalanceDetailAddsUp(t *testing.T) {
 	wants(t, guest.page("/i/"+links[0].Token+"/soldes/"+a), "Les dépenses qui comptent")
 }
 
+// Un solde qui tombe pile sur un demi-centime : la page des soldes et celle de la personne écrivent le même, et les lignes aussi.
+func TestBalanceDetailHalfCent(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	for i := range 25 {
+		amount := strconv.FormatFloat(float64(1001+i*346)/100, 'f', 2, 64) // un centime sur deux impair
+		alice.post("/p/maison/ajouter", url.Values{"amount": {amount}, "what": {"x"}, "payer": {itoa(ms[i%2].ID)}, "for": {itoa(ms[0].ID), itoa(ms[1].ID)}, "date": {"2026-12-01"}})
+		bal, _, _ := srv.balances("maison")
+		for _, m := range ms[:2] {
+			page := alice.page("/p/maison/soldes/" + itoa(m.ID))
+			wants(t, page, `">`+html.EscapeString(signed(bal[m.ID]))+"</span>")
+			sign := 1
+			if bal[m.ID] < 0 {
+				sign = -1
+			}
+			if want := sign * int(math.Round(math.Abs(bal[m.ID])*100)); shownCents(page) != want {
+				t.Errorf("après %d dépenses, %s : lignes %d, solde %d", i+1, m.Name, shownCents(page), want)
+			}
+		}
+	}
+}
+
 // shownCents additionne les effets écrits sur la page, ligne à ligne.
 func shownCents(page string) int {
 	total := 0
