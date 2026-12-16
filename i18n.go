@@ -317,5 +317,8 @@ var en = map[string]string{
 	"Le nom est vide ou trop long, ou l’icône est trop longue.":                      "The name is empty or too long, or the icon is too long.",
 	"Supprimer %s": "Delete %s", "Oui, supprimer %s": "Yes, delete %s", "C’est sans retour.": "This cannot be undone.",
 	"Cette liste est pleine.": "This list is full.", "Cette ligne n’existe plus.": "This line no longer exists.",
+	"Nouvelle": "New", "Modifiée": "Changed",
+	"1 dépense ajoutée ou modifiée depuis ta dernière visite":     "1 expense added or changed since your last visit",
+	"%d dépenses ajoutées ou modifiées depuis ta dernière visite": "%d expenses added or changed since your last visit",
 	"saisie le %s": "entered on %s", "Dépense de %s, saisie le %s": "Expense by %s, entered on %s",
 }

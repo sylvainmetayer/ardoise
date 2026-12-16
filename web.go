@@ -622,7 +622,8 @@ type billRow struct {
 	What, Meta, Share string
 	Icon              string
 	Amount            float64
-	Piece             bool // la dépense a une pièce jointe
+	Piece             bool   // la dépense a une pièce jointe
+	Flag              string // « Nouvelle » ou « Modifiée » : ajoutée ou changée par d'autres depuis le passage précédent
 }
 
 type billDay struct {
@@ -770,6 +771,7 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Select                   bool    // mode sélection
 		SelectURL                string
 		PageNo                   int64
+		Fresh                    int // dépenses du projet ajoutées ou modifiées par d'autres depuis le passage précédent
 	}{page: c.page, Select: sel, PageNo: pg, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
 	data.Title, data.Tab = c.page.P.Name, "depenses"
 	if data.State, err = s.st.State(pid); err != nil {
@@ -803,6 +805,25 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	if data.Days, err = s.billDays(c, bills, cats, pms, nil); err != nil {
 		return err
+	}
+	// Un compte seulement : un lien d'invité n'a pas d'identité pour se souvenir de son passage.
+	if c.uid != "" {
+		prev, err := s.st.Visit(pid, c.uid, s.now())
+		if err != nil {
+			return err
+		}
+		fresh, err := s.st.Fresh(pid, c.uid, prev)
+		if err != nil {
+			return err
+		}
+		data.Fresh = len(fresh)
+		for _, d := range data.Days {
+			for i, row := range d.Rows {
+				if born, ok := fresh[row.ID]; ok {
+					d.Rows[i].Flag = c.page.T(map[bool]string{true: "Nouvelle", false: "Modifiée"}[born])
+				}
+			}
+		}
 	}
 	if c.page.Me != nil {
 		bal, _, err := s.balances(pid)

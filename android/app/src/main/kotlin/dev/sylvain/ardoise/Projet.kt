@@ -163,8 +163,9 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 
     // À l'ouverture, et à chaque retour dans l'appli.
     LifecycleResumeEffect(vm) {
+        vm.visible()
         vm.refresh()
-        onPauseOrDispose {}
+        onPauseOrDispose { vm.hidden() }
     }
     LaunchedEffect(ui.sessionLost, ui.gone) {
         if (ui.sessionLost) onSessionLost()
@@ -599,6 +600,13 @@ private fun Bills(
         if (d.bills.isEmpty()) {
             item { Text(stringResource(if (d.synced) R.string.bills_empty else R.string.never_synced), Modifier.padding(16.dp)) }
         } else {
+            if (d.fresh.isNotEmpty()) item(key = "fresh") {
+                Text(
+                    pluralStringResource(R.plurals.fresh, d.fresh.size, d.fresh.size),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             item(key = "search") {
                 OutlinedTextField(
                     query, { query = it },
@@ -634,6 +642,8 @@ private fun Bills(
             val on = b.id in picked
             val start = stringResource(R.string.bulk_start)
             ListItem(
+                // Dit en mots, lu avec la ligne par le lecteur d'écran : la couleur n'y est pour rien.
+                overlineContent = d.fresh[b.id]?.let { kind -> { Text(stringResource(if (kind == MARK_NEW) R.string.bill_new else R.string.bill_changed)) } },
                 headlineContent = { Text(b.what) },
                 supportingContent = { Text(line) },
                 // Sans action propre : la case suit la ligne, qui porte l'appui et son état pour le lecteur d'écran.

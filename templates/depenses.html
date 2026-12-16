@@ -10,6 +10,7 @@
 {{if .Me}}<div class="board">
   <a class="board-line" href="{{.Base}}/soldes"><span>{{.MineWord}}</span><span class="board-fig {{.MineClass}}">{{signed .Mine}}</span></a>
 </div>{{end}}
+{{if .Fresh}}<p>{{if eq .Fresh 1}}{{.T "1 dépense ajoutée ou modifiée depuis ta dernière visite"}}{{else}}{{.Tf "%d dépenses ajoutées ou modifiées depuis ta dernière visite" .Fresh}}{{end}}</p>{{end}}
 <form class="stack" method="get" action="{{.Base}}" role="search">
   {{if .Select}}<input type="hidden" name="sel" value="1">{{end}}
   <div class="field">
@@ -88,5 +89,5 @@
 {{end}}
 {{template "foot" .}}
 {{define "row-body"}}<span class="row-icon" aria-hidden="true">{{.R.Icon}}</span>
-      <span class="row-what">{{.R.What}}</span><span class="row-amount">{{money .R.Amount}}</span>
+      <span class="row-what">{{.R.What}}{{if .R.Flag}} <span class="row-flag">{{.R.Flag}}</span>{{end}}</span><span class="row-amount">{{money .R.Amount}}</span>
       <span class="row-meta">{{.R.Meta}}{{if .R.Piece}} · {{.P.T "Pièce jointe"}}{{end}}</span><span class="row-meta num">{{.R.Share}}</span>{{end}}
