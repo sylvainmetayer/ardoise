@@ -515,8 +515,8 @@ private fun Bills(
                     if (d.isReimbursement(b)) Text(reimbursement)
                     categories[b.categoryId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_category), it)) }
                     modes[b.paymentModeId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_mode), it)) }
-                    REPEATS[b.repeat ?: "n"]?.takeIf { b.repeat != "n" && b.repeat != null }?.let { r ->
-                        Text(stringResource(R.string.detail_field, stringResource(R.string.form_repeat), stringResource(r)))
+                    if (b.repeat != "n" && b.repeat in REPEATS) {
+                        Text(stringResource(R.string.detail_field, stringResource(R.string.form_repeat), repeatLabel(b)))
                         b.repeatUntil?.let { u -> runCatching { LocalDate.parse(u) }.getOrNull()?.let { Text(stringResource(R.string.form_until, showDate(it))) } }
                     }
                     if (b.comment.isNotEmpty()) Text(b.comment, Modifier.padding(top = 12.dp))

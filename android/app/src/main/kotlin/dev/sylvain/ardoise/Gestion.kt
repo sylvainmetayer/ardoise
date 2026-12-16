@@ -422,7 +422,7 @@ internal val EVERY = mapOf("d" to R.plurals.repeat_every_d, "w" to R.plurals.rep
 
 /** Le rythme, avec le pas quand il dépasse 1 : « Tous les 3 mois ». */
 @Composable
-private fun repeatLabel(b: Bill): String =
+internal fun repeatLabel(b: Bill): String =
     EVERY[b.repeat]?.takeIf { b.repeatFreq > 1 }?.let { pluralStringResource(it, b.repeatFreq.toInt(), b.repeatFreq) } ?: stringResource(REPEATS[b.repeat] ?: R.string.repeat_n)
 
 /** Les dépenses répétées du projet, leur prochaine date et le total estimé par mois, sur la copie du téléphone. Toucher une ligne ouvre la dépense pour qui peut la modifier. */
