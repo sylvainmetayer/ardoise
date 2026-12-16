@@ -29,6 +29,13 @@ class SyncTest {
         assertFalse(changed.has("repeat"))
         // Déjà en file, et remis comme la copie : il part encore, sinon la file perdrait le changement.
         assertEquals(3, sent(stored, listOf("""{"repeat_freq":6}""")).getInt("repeat_freq"))
+        // Date sautée : elle part seule quand elle change, vide pour la remettre, et jamais sinon (un ancien serveur la refuserait).
+        assertFalse(same.has("repeat_skip"))
+        val skipped = sent(stored.copy(repeatSkip = "2026-12-31"))
+        assertEquals("2026-12-31", skipped.getString("repeat_skip"))
+        assertFalse(skipped.has("repeat"))
+        assertEquals("", sent(stored, listOf("""{"repeat_skip":"2026-12-31"}""")).getString("repeat_skip"))
+        assertEquals("2026-12-31", parseBill(billJson(stored.copy(repeatSkip = "2026-12-31"))).repeatSkip)
         // Nouvelle dépense : tout part.
         val created = sentBody(stored.copy(id = -1), null, emptyList(), false)
         assertEquals(listOf(3, "m"), listOf(created.getInt("repeat_freq"), created.getString("repeat")))

@@ -307,6 +307,13 @@ class CalculTest {
     }
 
     @Test
+    fun dateSautee() {
+        val b = rep("w", "2026-12-10")
+        for ((skip, want) in mapOf("" to "2026-12-17", "2026-12-17" to "2026-12-24", "2026-12-25" to "2026-12-31", "2026-12-01" to "2026-12-17"))
+            assertEquals(want, nextRepeat(b.copy(repeatSkip = skip), paris).toString())
+    }
+
+    @Test
     fun aVenirCeMois() {
         val today = java.time.LocalDate.parse("2026-12-15")
         val bills = listOf(

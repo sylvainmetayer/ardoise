@@ -486,6 +486,7 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 		ID                int64
 		What, Payer, Freq string
 		Next, Until       string
+		Day, Skip         string // prochaine date et date sautée, AAAA-MM-JJ et jour affiché
 		Amount            float64
 		next              time.Time
 	}
@@ -519,7 +520,10 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 			}
 		}
 		if !data.Stopped { // arrêtée, une répétition n'a plus de prochaine date ni de coût à venir
-			rw.Next = next.Format("02/01/2006")
+			rw.Next, rw.Day = next.Format("02/01/2006"), next.Format("2006-01-02")
+			if t, err := time.Parse("2006-01-02", b.RepeatSkip); err == nil {
+				rw.Skip = t.Format("02/01/2006")
+			}
 			if b.CategoryID != categoryReimburse { // il se répète aussi, donc il est listé, mais ce n'est pas une dépense
 				data.Monthly += monthlyCost(b)
 			}
@@ -528,6 +532,38 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 	}
 	sort.SliceStable(data.Rows, func(i, j int) bool { return data.Rows[i].next.Before(data.Rows[j].next) })
 	return s.render(w, http.StatusOK, "repetees.html", data)
+}
+
+// webRepeatAct arrête une répétition, saute sa prochaine date ou remet la date sautée. La page envoie la date qu'elle
+// affichait : un double clic ou une page ancienne ne saute pas la suivante.
+func (s *server) webRepeatAct(w http.ResponseWriter, r *http.Request, c wctx) error {
+	b, err := s.loadBill(w, r, c)
+	if errors.Is(err, errNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	back, code := c.page.Base+"/repetees", ""
+	next, ok := nextRepeat(*b)
+	switch act := r.PostFormValue("act"); {
+	case !ok: // déjà arrêtée, ou passée à l'échéance suivante
+	case act == "arreter":
+		b.Repeat, b.RepeatUntil, code = "n", nil, "repeat-stopped"
+	case act == "sauter" && r.PostFormValue("day") == next.Format("2006-01-02"):
+		b.RepeatSkip, code = r.PostFormValue("day"), "repeat-skipped"
+	case act == "remettre" && b.RepeatSkip != "":
+		b.RepeatSkip, code = "", "repeat-unskipped"
+	}
+	if code == "" {
+		return seeOther(w, r, back)
+	}
+	b.LastChanged = s.now()
+	if err := s.st.SaveBill(b, nil); err != nil {
+		return err
+	}
+	s.record(c.page.P, c.actor, "edit", billLine(*b), b.ID, true)
+	return done(w, r, back, code)
 }
 
 // webSimilar (#64) : appelée par static/doublon.js pendant la saisie d'une nouvelle dépense. Répond en texte la phrase d'avertissement

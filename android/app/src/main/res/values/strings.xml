@@ -122,6 +122,12 @@
     <string name="repeats_stopped">Repeats are stopped on this archived project: no date is planned.</string>
     <string name="repeats_who">%1$s · %2$s</string>
     <string name="repeats_next">Next date</string>
+    <string name="repeats_skip">Skip the next one</string>
+    <string name="repeats_unskip">Put the skipped date back</string>
+    <string name="repeats_skipped">Skipped date</string>
+    <string name="repeats_stop">Stop</string>
+    <string name="repeats_stop_title">Stop repeating?</string>
+    <string name="repeats_stop_text">“%1$s” will no longer be added automatically. The expenses already created stay.</string>
     <string name="repeats_none">No repeated expense</string>
     <string name="repeats_none_help">A repeated expense (rent, subscription) is created by choosing “Repeat” in the expense form.</string>
     <plurals name="repeat_every_d">

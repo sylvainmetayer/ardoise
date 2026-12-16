@@ -49,7 +49,7 @@ internal fun visitAt(old: Pair<Long, Long>?, now: Long): Pair<Long, Long> = when
 }
 
 private fun same(old: Bill?, b: Bill) =
-    old?.copy(repeat = b.repeat, repeatUntil = b.repeatUntil, repeatFreq = b.repeatFreq, hasAttachment = b.hasAttachment) == b
+    old?.copy(repeat = b.repeat, repeatUntil = b.repeatUntil, repeatFreq = b.repeatFreq, repeatSkip = b.repeatSkip, hasAttachment = b.hasAttachment) == b
 
 /**
  * Les repères d'une lecture du serveur : les dépenses qu'elle apporte ou change sans que ce téléphone les ait envoyées
@@ -63,7 +63,7 @@ internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<
     else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 5
+internal const val SCHEMA = 6
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
@@ -90,8 +90,8 @@ internal fun schema(from: Int): List<String> = buildList {
         add("ALTER TABLE member ADD COLUMN user_id TEXT")
         add(modes)
     }
-    // Répétition et pièce jointe (3), puis pas de la répétition (4) : tout est relu au prochain passage, sans rien repérer (marksOf).
-    if (from < 4) add("UPDATE project SET since=NULL")
+    // Répétition et pièce jointe (3), pas de la répétition (4), puis date sautée (6) : tout est relu au prochain passage, sans rien repérer (marksOf).
+    if (from < 6) add("UPDATE project SET since=NULL")
     if (from < 5) {
         add(marks)
         add(visits)

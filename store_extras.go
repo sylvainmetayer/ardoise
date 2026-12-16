@@ -56,6 +56,8 @@ var addedColumns = []string{
 	`ALTER TABLE journal ADD COLUMN bill_id INTEGER NOT NULL DEFAULT 0`,
 	// Total du ticket d'une saisie découpée en plusieurs dépenses (« par articles », montants, pourcentages…) ; 0 : dépense seule.
 	`ALTER TABLE bills ADD COLUMN ticket_total REAL NOT NULL DEFAULT 0`,
+	// Répétition : les échéances jusqu'à ce jour (AAAA-MM-JJ) sont sautées ; '' : aucune.
+	`ALTER TABLE bills ADD COLUMN repeat_skip TEXT NOT NULL DEFAULT ''`,
 }
 
 func (s *Store) migrate() error {

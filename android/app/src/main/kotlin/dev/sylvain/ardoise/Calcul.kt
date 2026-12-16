@@ -22,6 +22,7 @@ data class Bill(
     val repeat: String? = null, // nul : inconnue (copie d'une ancienne version), jamais envoyée ; n jamais, d jour, w semaine, b deux semaines, s le 1er et le 15, m mois, y année
     val repeatUntil: String? = null, // AAAA-MM-JJ
     val repeatFreq: Long = 1, // répétée tous les N jours, semaines, mois ou ans ; 1 si le serveur ne la donne pas
+    val repeatSkip: String = "", // AAAA-MM-JJ : les échéances jusqu'à ce jour sont sautées ; vide : aucune
     val ticketTotal: Double = 0.0, // le total du ticket dont c'est une part (saisie par articles), 0 sinon ; fixé à la création
 )
 
@@ -274,8 +275,18 @@ fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill>
     return if (bills.size > 1) bills.map { it.copy(ticketTotal = total) } else bills
 }
 
-/** La date de la prochaine occurrence d'une dépense répétée, nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */
+/** La date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter exclues ; nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */
 fun nextRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
+    val skip = runCatching { java.time.LocalDate.parse(b.repeatSkip) }.getOrNull()
+    var at = b
+    while (true) {
+        val next = stepRepeat(at, zone) ?: return null
+        if (skip == null || next > skip) return next
+        at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond())
+    }
+}
+
+private fun stepRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
     val t = java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone)
     val freq = maxOf(b.repeatFreq, 1)
     // plusMonths garde le jour du mois, ou le dernier quand le mois est plus court (31 janvier + 1 mois = 28 février).

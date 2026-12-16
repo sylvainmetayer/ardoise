@@ -117,6 +117,7 @@ type Bill struct {
 	RepeatAllActive, RepeatFreq, Deleted int64
 	RepeatUntil                          *string
 	LastChanged                          int64
+	RepeatSkip                           string  // AAAA-MM-JJ : les échéances jusqu'à ce jour sont sautées ; saveBill l'efface quand le rythme ou la date change
 	TicketTotal                          float64 // le total de la saisie découpée dont elle vient, 0 sinon ; ne change qu'à la création
 	OwerIDs                              []int64
 }
@@ -303,12 +304,12 @@ const billCols = `id, project_id, what, comment, amount, timestamp, payer_id, ca
 	payment_mode, repeat, repeat_all_active, repeat_frequency, deleted, repeat_until, last_changed`
 
 // billSel : billCols et le total du ticket, que l'import de Cospend n'écrit pas.
-const billSel = billCols + `, ticket_total`
+const billSel = billCols + `, ticket_total, repeat_skip`
 
 func scanBill(sc interface{ Scan(...any) error }) (Bill, error) {
 	var b Bill
 	err := sc.Scan(&b.ID, &b.ProjectID, &b.What, &b.Comment, &b.Amount, &b.Timestamp, &b.PayerID, &b.CategoryID,
-		&b.PaymentModeID, &b.PaymentMode, &b.Repeat, &b.RepeatAllActive, &b.RepeatFreq, &b.Deleted, &b.RepeatUntil, &b.LastChanged, &b.TicketTotal)
+		&b.PaymentModeID, &b.PaymentMode, &b.Repeat, &b.RepeatAllActive, &b.RepeatFreq, &b.Deleted, &b.RepeatUntil, &b.LastChanged, &b.TicketTotal, &b.RepeatSkip)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -480,10 +481,10 @@ func (s *Store) SaveBills(bills []*Bill, owers [][]int64) error {
 func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 	if b.ID == 0 {
 		res, err := tx.Exec(`INSERT INTO bills(project_id, what, comment, amount, timestamp, payer_id, category_id,
-			payment_mode_id, payment_mode, repeat, repeat_all_active, repeat_frequency, deleted, repeat_until, last_changed, ticket_total)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			payment_mode_id, payment_mode, repeat, repeat_all_active, repeat_frequency, deleted, repeat_until, last_changed, ticket_total, repeat_skip)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			b.ProjectID, b.What, b.Comment, b.Amount, b.Timestamp, b.PayerID, b.CategoryID, b.PaymentModeID,
-			b.PaymentMode, b.Repeat, b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged, b.TicketTotal)
+			b.PaymentMode, b.Repeat, b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged, b.TicketTotal, b.RepeatSkip)
 		if err != nil {
 			return err
 		}
@@ -492,9 +493,10 @@ func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 		}
 	} else if _, err := tx.Exec(`UPDATE bills SET what=?, comment=?, amount=?, timestamp=?, payer_id=?, category_id=?,
 			payment_mode_id=?, payment_mode=?, repeat=?, repeat_all_active=?, repeat_frequency=?, deleted=?, repeat_until=?,
-			last_changed=? WHERE id=? AND project_id=?`,
+			last_changed=?, repeat_skip=CASE WHEN repeat=? AND repeat_frequency=? AND timestamp=? THEN ? ELSE '' END WHERE id=? AND project_id=?`,
 		b.What, b.Comment, b.Amount, b.Timestamp, b.PayerID, b.CategoryID, b.PaymentModeID, b.PaymentMode, b.Repeat,
-		b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged, b.ID, b.ProjectID); err != nil {
+		b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged,
+		b.Repeat, b.RepeatFreq, b.Timestamp, b.RepeatSkip, b.ID, b.ProjectID); err != nil {
 		return err
 	}
 	if owers != nil {

@@ -1,0 +1,115 @@
+package main
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestNextRepeatSkips(t *testing.T) {
+	b := Bill{Timestamp: at("2026-12-10"), Repeat: "w", RepeatFreq: 1}
+	for skip, want := range map[string]string{"": "2026-12-17", "2026-12-17": "2026-12-24", "2026-12-25": "2026-12-31", "2026-12-01": "2026-12-17"} {
+		b.RepeatSkip = skip
+		if next, ok := nextRepeat(b); !ok || next.Format("2006-01-02") != want {
+			t.Errorf("sauté %q : %v, attendu %s", skip, next, want)
+		}
+	}
+	for day, ok := range map[string]bool{"": true, "2026-12-17": true, "2100-12-31": true, "2101-01-01": false, "9999-12-31": false, "demain": false} {
+		if validSkip(day) != ok {
+			t.Errorf("validSkip(%q) : %v", day, !ok)
+		}
+	}
+}
+
+func TestRepeatSkipAndStop(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	today := at("2026-12-15")
+	srv.now = func() int64 { return today }
+	a := itoa(ms[0].ID)
+	form := url.Values{"amount": {"10"}, "what": {"Abonnement"}, "payer": {a}, "for": {a}, "date": {"2026-12-10"}, "repeat": {"w"}}
+	alice.post("/p/maison/ajouter", form)
+	id := itoa(allBills(t, srv, "maison")[0].ID)
+	act := func(act, day string) string {
+		return alice.post("/p/maison/d/"+id+"/repetition", url.Values{"act": {act}, "day": {day}})
+	}
+	wants(t, alice.page("/p/maison/repetees"), "17/12/2026", "Sauter la prochaine", "Arrêter")
+	if loc := act("sauter", "2026-12-17"); !strings.HasSuffix(loc, "repeat-skipped") {
+		t.Fatalf("saut : %q", loc)
+	}
+	act("sauter", "2026-12-17") // double clic : la suivante reste
+	wants(t, alice.page("/p/maison/repetees"), "24/12/2026", "Date sautée : 17/12/2026", "Remettre la date sautée")
+
+	// La date sautée ne crée rien, la suivante si, et la nouvelle porte une répétition sans saut.
+	today = at("2026-12-25")
+	if err := srv.runRepeats(); err != nil {
+		t.Fatal(err)
+	}
+	var days []string
+	for _, b := range allBills(t, srv, "maison") {
+		days = append(days, time.Unix(b.Timestamp, 0).Format("2006-01-02"))
+		if b.Repeat != "n" {
+			id = itoa(b.ID)
+			if b.RepeatSkip != "" {
+				t.Errorf("le saut a suivi la nouvelle dépense : %q", b.RepeatSkip)
+			}
+		}
+	}
+	if len(days) != 2 || !strings.Contains(strings.Join(days, " "), "2026-12-24") {
+		t.Fatalf("dépenses : %v", days)
+	}
+	// Remettre, puis changer le rythme : le saut s'efface.
+	act("sauter", "2026-12-31")
+	if loc := act("remettre", ""); !strings.HasSuffix(loc, "repeat-unskipped") {
+		t.Errorf("remise : %q", loc)
+	}
+	act("sauter", "2026-12-31")
+	form.Set("date", "2026-12-24")
+	form.Set("what", "Autre nom")
+	alice.post("/p/maison/d/"+id, form)
+	if b, _ := srv.st.Bill("maison", mustInt(t, id)); b.RepeatSkip != "2026-12-31" {
+		t.Errorf("un autre champ modifié a effacé le saut : %q", b.RepeatSkip)
+	}
+	form.Set("repeat", "m")
+	alice.post("/p/maison/d/"+id, form)
+	if b, _ := srv.st.Bill("maison", mustInt(t, id)); b.RepeatSkip != "" || b.Repeat != "m" {
+		t.Errorf("rythme changé : %q %q", b.RepeatSkip, b.Repeat)
+	}
+	if loc := act("arreter", ""); !strings.HasSuffix(loc, "repeat-stopped") {
+		t.Errorf("arrêt : %q", loc)
+	}
+	wants(t, alice.page("/p/maison/repetees"), "Aucune dépense répétée")
+	if loc := act("sauter", "2027-01-24"); strings.Contains(loc, "ok=") {
+		t.Errorf("une répétition arrêtée se saute : %q", loc)
+	}
+}
+
+func TestAPIRepeatSkip(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	h, a := srv.routes(), itoa(ms[0].ID)
+	pw, err := srv.st.NewAppPassword("alice", "appli", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"10"}, "what": {"x"}, "payer": {a}, "for": {a}, "date": {"2026-12-10"}, "repeat": {"w"}})
+	path := "/projects/maison/bills/" + itoa(allBills(t, srv, "maison")[0].ID)
+	if code, b, _ := apiDo(t, h, pw, "PATCH", path, `{"repeat_skip":"2026-12-17"}`); code != 200 || b["repeat_skip"] != "2026-12-17" {
+		t.Errorf("saut : %d %v", code, b)
+	}
+	if code, _, _ := apiDo(t, h, pw, "PATCH", path, `{"repeat_skip":"9999-12-31"}`); code != 422 {
+		t.Errorf("date démesurée : %d", code)
+	}
+	if code, b, _ := apiDo(t, h, pw, "PATCH", path, `{"repeat_skip":""}`); code != 200 || b["repeat_skip"] != nil {
+		t.Errorf("remise : %d %v", code, b)
+	}
+}
+
+func mustInt(t *testing.T, s string) int64 {
+	t.Helper()
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}

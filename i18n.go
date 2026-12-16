@@ -173,6 +173,8 @@ var en = map[string]string{
 	"Autre montant": "Another amount", "Ce que %s a donné à %s": "What %s gave %s",
 	"Remboursement refusé": "Reimbursement refused",
 	"Ce remboursement n’est pas valide. Reviens aux soldes et réessaie.": "This reimbursement is not valid. Go back to the balances and try again.",
+	"Répétition arrêtée.": "Repetition stopped.", "Prochaine date sautée.": "Next date skipped.", "La date sautée est remise.": "The skipped date is back.",
+	"Date sautée": "Skipped date", "Sauter la prochaine": "Skip the next one", "Remettre la date sautée": "Put the skipped date back", "Arrêter": "Stop",
 	"Dépense introuvable": "Expense not found", "Personne introuvable": "Person not found", "Cette personne n’existe pas ou plus.": "This person does not exist, or no longer does.",
 	"Remboursements donnés": "Reimbursements given", "Remboursements reçus": "Reimbursements received", "Solde": "Balance",
 	"Solde = payé − part + remboursements donnés − remboursements reçus.": "Balance = paid − share + reimbursements given − reimbursements received.",

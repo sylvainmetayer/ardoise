@@ -41,6 +41,7 @@ type apiBillInput struct {
 	RepeatFreq      *int64   `json:"repeat_freq"`
 	RepeatAllActive *bool    `json:"repeat_all_active"`
 	RepeatUntil     *string  `json:"repeat_until"`
+	RepeatSkip      *string  `json:"repeat_skip"`
 	Deleted         *bool    `json:"deleted"`
 	// Champs de lecture : l'appli peut renvoyer une dépense reçue de la synchro, ils sont ignorés.
 	ID            any `json:"id"`
@@ -59,6 +60,9 @@ func apiBill(b Bill, attached bool) map[string]any {
 		"payment_mode_id": b.PaymentModeID, "repeat": b.Repeat, "repeat_freq": b.RepeatFreq,
 		"repeat_all_active": b.RepeatAllActive != 0, "repeat_until": b.RepeatUntil,
 		"deleted": b.Deleted != 0, "has_attachment": attached, "last_changed": b.LastChanged}
+	if b.RepeatSkip != "" {
+		m["repeat_skip"] = b.RepeatSkip
+	}
 	if b.TicketTotal > 0 {
 		m["ticket_total"] = b.TicketTotal // absent d'une dépense seule : l'ancienne appli ne le lit pas
 	}
@@ -177,6 +181,12 @@ func (s *server) apiApplyBill(b *Bill, in apiBillInput, create bool) ([]int64, s
 		if *in.RepeatAllActive {
 			b.RepeatAllActive = 1
 		}
+	}
+	if in.RepeatSkip != nil {
+		if !validSkip(*in.RepeatSkip) {
+			return nil, "repeat_skip must be a date (YYYY-MM-DD, 2100 at most) or empty", nil
+		}
+		b.RepeatSkip = *in.RepeatSkip
 	}
 	if in.RepeatUntil != nil {
 		b.RepeatUntil = in.RepeatUntil
