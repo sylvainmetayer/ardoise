@@ -373,7 +373,7 @@ func (s *server) apiRecord(c apiCtx, p *Project, action string, b Bill) error {
 	if who == "" {
 		who = pc.actor
 	}
-	s.record(p, who, action, billLine(b), actions[action][1] != "" && !(action == "edit" && s.quietEdit(p.ID, who)))
+	s.record(p, who, action, billLine(b), b.ID, actions[action][1] != "" && !(action == "edit" && s.quietEdit(p.ID, who)))
 	if (action == "add" || action == "edit") && b.Deleted == 0 {
 		s.checkBudget(p, b)
 	}

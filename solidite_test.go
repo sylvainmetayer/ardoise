@@ -133,7 +133,7 @@ func TestProjectExportImportRoundTrip(t *testing.T) {
 		t.Fatalf("%d dépenses", len(bills))
 	}
 	alice.post("/p/maison/d/"+itoa(bills[1].ID)+"/supprimer", nil) // corbeille
-	srv.st.AddJournal("maison", 1, "alice", "linkadd", "x")
+	srv.st.AddJournal("maison", 1, "alice", "linkadd", "x", 0)
 	srv.st.NewLink("maison", "Zoé", levelParticipant, &ms[1].ID)
 	links, _ := srv.st.Links("maison")
 

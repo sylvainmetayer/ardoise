@@ -141,7 +141,7 @@ func (s *server) apiSaveMember(w http.ResponseWriter, r *http.Request, c apiCtx)
 	if err != nil {
 		return err
 	}
-	s.record(&p, who, "member", m.Name, false)
+	s.record(&p, who, "member", m.Name, 0, false)
 	status := http.StatusOK
 	if create {
 		status = http.StatusCreated
@@ -211,7 +211,7 @@ func (s *server) apiNewLink(w http.ResponseWriter, r *http.Request, c apiCtx) er
 	if err != nil {
 		return err
 	}
-	s.record(&p, who, "linkadd", label, false)
+	s.record(&p, who, "linkadd", label, 0, false)
 	writeJSON(w, http.StatusCreated, s.apiLink(links[len(links)-1])) // triés par identifiant : le dernier créé
 	return nil
 }
@@ -247,7 +247,7 @@ func (s *server) apiDeleteLink(w http.ResponseWriter, r *http.Request, c apiCtx)
 		if err != nil {
 			return err
 		}
-		s.record(&p, who, "linkdel", what, false)
+		s.record(&p, who, "linkdel", what, 0, false)
 	}
 	w.WriteHeader(http.StatusNoContent) // retiré, ou il n'existait déjà plus
 	return nil

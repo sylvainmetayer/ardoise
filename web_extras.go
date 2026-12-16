@@ -47,8 +47,8 @@ var actions = map[string][2]string{
 
 // record écrit le journal et, si le projet le demande, prévient par ntfy. Une panne ici ne doit
 // pas faire échouer l'action déjà enregistrée.
-func (s *server) record(p *Project, actor, action, what string, notify bool) {
-	if err := s.st.AddJournal(p.ID, s.now(), actor, action, what); err != nil {
+func (s *server) record(p *Project, actor, action, what string, bill int64, notify bool) {
+	if err := s.st.AddJournal(p.ID, s.now(), actor, action, what, bill); err != nil {
 		log.Printf("journal : %v", err)
 	}
 	if notify {
@@ -184,7 +184,7 @@ func (s *server) recordAPI(c pctx, action string, b Bill) {
 	if actor == "" {
 		actor = c.actor
 	}
-	s.record(&p, actor, action, billLine(b), true)
+	s.record(&p, actor, action, billLine(b), b.ID, true)
 	if action == "add" || action == "edit" {
 		s.checkBudget(&p, b)
 	}
@@ -214,15 +214,36 @@ func (s *server) webJournal(w http.ResponseWriter, r *http.Request, c wctx) erro
 	}{page: c.page}
 	data.Title, data.Tab, data.Sub = c.page.T("Journal"), "reglages", true
 	for _, e := range entries {
-		actor := e.Actor // « invité » est écrit en français dans le journal, traduit ici
-		if e.Actor == "invité" {
-			actor = c.page.T("invité")
-		} else if name, ok := strings.CutSuffix(e.Actor, " (invité)"); ok {
-			actor = name + " (" + c.page.T("invité") + ")"
-		}
-		data.Rows = append(data.Rows, row{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), actor, c.page.T(actions[e.Action][0]), e.What})
+		data.Rows = append(data.Rows, row{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor), c.page.T(actions[e.Action][0]), e.What})
 	}
 	return s.render(w, http.StatusOK, "journal.html", data)
+}
+
+// journalActor : « invité » est écrit en français dans le journal, traduit ici.
+func (p page) journalActor(actor string) string {
+	if actor == "invité" {
+		return p.T("invité")
+	}
+	if name, ok := strings.CutSuffix(actor, " (invité)"); ok {
+		return name + " (" + p.T("invité") + ")"
+	}
+	return actor
+}
+
+// historyRow : une ligne de l'historique d'une dépense, sur sa page.
+type historyRow struct{ When, Actor, Did, What string }
+
+// billHistory rend les lignes de la dépense et dit si la première est sa naissance (ajout, répétition, remboursement, arrivée d'un autre projet).
+// Même droit de lecture que la page Journal, dont elle reprend les lignes.
+func (s *server) billHistory(c wctx, billID int64) (rows []historyRow, born bool, err error) {
+	entries, err := s.st.BillJournal(c.page.P.ID, billID)
+	for i, e := range entries {
+		if i == 0 {
+			born = e.Action == "add" || e.Action == "repeat" || e.Action == "settle" || e.Action == "movein"
+		}
+		rows = append(rows, historyRow{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor), c.page.T(actions[e.Action][0]), e.What})
+	}
+	return rows, born, err
 }
 
 // --- Corbeille
@@ -272,7 +293,7 @@ func (s *server) webRestoreBill(w http.ResponseWriter, r *http.Request, c wctx) 
 	if err := s.st.SaveBill(b, nil); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "restore", billLine(*b), true)
+	s.record(c.page.P, c.actor, "restore", billLine(*b), b.ID, true)
 	s.checkBudget(c.page.P, *b) // une dépense restaurée recompte dans le mois
 	return done(w, r, c.page.Base+"/corbeille", "restored")
 }
@@ -292,7 +313,7 @@ func (s *server) webPurgeBill(w http.ResponseWriter, r *http.Request, c wctx) er
 	if err := s.st.DeleteBill(c.page.P.ID, b.ID, s.now()); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "delete", billLine(*b), true)
+	s.record(c.page.P, c.actor, "delete", billLine(*b), b.ID, true)
 	return done(w, r, c.page.Base+"/corbeille", "purged")
 }
 
@@ -304,7 +325,7 @@ func (s *server) webEmptyTrash(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.st.EmptyTrash(c.page.P.ID, s.now()); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "empty", "", false)
+	s.record(c.page.P, c.actor, "empty", "", 0, false)
 	return done(w, r, c.page.Base+"/corbeille", "emptied")
 }
 
@@ -861,7 +882,7 @@ func (s *server) webSetShare(w http.ResponseWriter, r *http.Request, c wctx) err
 	if err := s.st.SetUserShare(c.page.P.ID, user, level); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "share", user, false)
+	s.record(c.page.P, c.actor, "share", user, 0, false)
 	return done(w, r, c.page.Base+"/reglages", "shared")
 }
 
@@ -879,7 +900,7 @@ func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) erro
 	if err := s.st.NewLink(c.page.P.ID, label, level, &m.ID); err != nil {
 		return err
 	}
-	s.record(c.page.P, c.actor, "linkadd", label, false)
+	s.record(c.page.P, c.actor, "linkadd", label, 0, false)
 	return done(w, r, c.page.Base+"/reglages", "link-added")
 }
 
@@ -908,7 +929,7 @@ func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) e
 		return err
 	}
 	if what != "" {
-		s.record(c.page.P, c.actor, "linkdel", what, false)
+		s.record(c.page.P, c.actor, "linkdel", what, 0, false)
 	}
 	return done(w, r, c.page.Base+"/reglages", "link-removed")
 }
