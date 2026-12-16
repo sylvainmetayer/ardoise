@@ -3,7 +3,7 @@
 {{if .HasMembers}}
 <div class="board" role="list">
   {{range .Rows}}<div class="board-row" role="listitem">
-    <span class="board-name">{{.Name}}<span class="board-word">{{.Word}}</span></span>
+    <span class="board-name"><a href="{{$.Base}}/soldes/{{.ID}}">{{.Name}}</a><span class="board-word">{{.Word}}</span></span>
     <span class="board-fig {{.Class}}">{{signed .Balance}}</span>
   </div>{{end}}
 </div>

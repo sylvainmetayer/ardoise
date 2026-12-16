@@ -1,0 +1,29 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.Name}}</h1><a class="btn btn-quiet" href="{{.Base}}/soldes">{{.T "Soldes"}}</a></div>
+<div class="board" role="list">
+  <div class="board-row" role="listitem"><span class="board-name">{{.T "A payé"}}</span><span class="board-fig">{{money .Paid}}</span></div>
+  <div class="board-row" role="listitem"><span class="board-name">{{.T "Sa part"}}</span><span class="board-fig">{{money .Share}}</span></div>
+  <div class="board-row" role="listitem"><span class="board-name">{{.T "Remboursements donnés"}}</span><span class="board-fig">{{money .Given}}</span></div>
+  <div class="board-row" role="listitem"><span class="board-name">{{.T "Remboursements reçus"}}</span><span class="board-fig">{{money .Received}}</span></div>
+  <div class="board-row" role="listitem"><span class="board-name">{{.T "Solde"}}</span><span class="board-fig {{.Class}}">{{signed .Balance}}</span></div>
+</div>
+<p class="small muted">{{.T "Solde = payé − part + remboursements donnés − remboursements reçus."}}</p>
+{{if .Days}}
+<h2>{{.T "Les dépenses qui comptent"}}</h2>
+<p class="small muted">{{.T "Chaque ligne montre ce qu’elle ajoute ou retire au solde."}}</p>
+<div id="liste">
+  {{range .Days}}<h2 class="day">{{.Label}}</h2>
+  <ul class="rows">
+    {{range .Rows}}<li><a class="row" href="{{$.Base}}/d/{{.ID}}">{{template "row-body" dict "R" . "P" $}}</a></li>{{end}}
+  </ul>{{end}}
+</div>
+{{if or .Prev .Next}}<nav class="pager" aria-label="{{.T "Pages"}}">
+  {{if .Prev}}<a class="btn" href="{{.Prev}}">{{.T "Plus récentes"}}</a>{{else}}<span></span>{{end}}
+  {{if .Next}}<a class="btn" href="{{.Next}}" data-suite="auto">{{.T "Plus anciennes"}}</a>{{end}}
+</nav>{{end}}
+{{if .Next}}<p class="small muted" role="status" id="suite-etat" data-loading="{{.T "Chargement des dépenses plus anciennes…"}}" data-failed="{{.T "Les dépenses plus anciennes n’ont pas pu être chargées. Réessaie avec le bouton."}}"></p>
+<script src="/static/suite.js" defer></script>{{end}}
+{{else}}
+<p>{{.T "Aucune dépense ne concerne cette personne."}}</p>
+{{end}}
+{{template "foot" .}}

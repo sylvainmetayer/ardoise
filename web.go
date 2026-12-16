@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -394,6 +395,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	}
 	both(get, "", levelViewer, s.webBills)
 	both(get, "/soldes", levelViewer, s.webBalances)
+	both(get, "/soldes/{mid}", levelViewer, s.webBalanceOf)
 	both(get, "/etat", levelViewer, s.webState)
 	both(post, "/rembourser", levelParticipant, s.webReimburse)
 	both(get, "/ajouter", levelParticipant, s.webBillForm)
@@ -798,48 +800,8 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	if v := listQuery(q, picked, !sel); len(v) > 0 {
 		data.SelectURL += "?" + v.Encode()
 	}
-	idx, active := map[int64]Member{}, 0
-	for _, m := range c.members {
-		idx[m.ID] = m
-		if m.Activated {
-			active++
-		}
-	}
-	icons := map[[2]int64]string{{0, categoryReimburse}: "💰"}
-	for kind, labels := range [][]Label{cats, pms} {
-		for _, l := range labels {
-			if l.Icon != nil {
-				icons[[2]int64{int64(kind), l.ID}] = *l.Icon
-			}
-		}
-	}
-	pieces, err := s.st.AttachedBills(pid) // une requête pour toute la liste
-	if err != nil {
+	if data.Days, err = s.billDays(c, bills, cats, pms, nil); err != nil {
 		return err
-	}
-	now := time.Unix(s.now(), 0)
-	for _, b := range bills {
-		label := dayLabel(c.page, time.Unix(b.Timestamp, 0), now)
-		if n := len(data.Days); n == 0 || data.Days[n-1].Label != label {
-			data.Days = append(data.Days, billDay{Label: label})
-		}
-		row := billRow{ID: b.ID, What: b.What, Amount: b.Amount, Piece: pieces[b.ID]}
-		if row.What == "" {
-			row.What = c.page.T("(sans libellé)")
-		}
-		row.Meta, row.Share = describe(c.page, b, idx, active, c.page.Me)
-		row.Icon = icons[[2]int64{0, b.CategoryID}]
-		if row.Icon == "" {
-			row.Icon = icons[[2]int64{1, b.PaymentModeID}]
-		}
-		if row.Icon == "" {
-			for _, r := range row.What {
-				row.Icon = strings.ToUpper(string(r))
-				break
-			}
-		}
-		d := &data.Days[len(data.Days)-1]
-		d.Rows = append(d.Rows, row)
 	}
 	if c.page.Me != nil {
 		bal, _, err := s.balances(pid)
@@ -856,7 +818,60 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	return s.render(w, http.StatusOK, "depenses.html", data)
 }
 
+// billDays range les dépenses par jour, comme la liste ; share, s'il est donné, remplace le texte à droite (la part de la personne connectée).
+func (s *server) billDays(c wctx, bills []Bill, cats, pms []Label, share func(Bill) string) ([]billDay, error) {
+	var days []billDay
+	idx, active := map[int64]Member{}, 0
+	for _, m := range c.members {
+		idx[m.ID] = m
+		if m.Activated {
+			active++
+		}
+	}
+	icons := map[[2]int64]string{{0, categoryReimburse}: "💰"}
+	for kind, labels := range [][]Label{cats, pms} {
+		for _, l := range labels {
+			if l.Icon != nil {
+				icons[[2]int64{int64(kind), l.ID}] = *l.Icon
+			}
+		}
+	}
+	pieces, err := s.st.AttachedBills(c.page.P.ID) // une requête pour toute la liste
+	if err != nil {
+		return nil, err
+	}
+	now := time.Unix(s.now(), 0)
+	for _, b := range bills {
+		label := dayLabel(c.page, time.Unix(b.Timestamp, 0), now)
+		if n := len(days); n == 0 || days[n-1].Label != label {
+			days = append(days, billDay{Label: label})
+		}
+		row := billRow{ID: b.ID, What: b.What, Amount: b.Amount, Piece: pieces[b.ID]}
+		if row.What == "" {
+			row.What = c.page.T("(sans libellé)")
+		}
+		row.Meta, row.Share = describe(c.page, b, idx, active, c.page.Me)
+		if share != nil {
+			row.Share = share(b)
+		}
+		row.Icon = icons[[2]int64{0, b.CategoryID}]
+		if row.Icon == "" {
+			row.Icon = icons[[2]int64{1, b.PaymentModeID}]
+		}
+		if row.Icon == "" {
+			for _, r := range row.What {
+				row.Icon = strings.ToUpper(string(r))
+				break
+			}
+		}
+		d := &days[len(days)-1]
+		d.Rows = append(d.Rows, row)
+	}
+	return days, nil
+}
+
 type boardRow struct {
+	ID                int64
 	Name, Word, Class string
 	Balance           float64
 }
@@ -888,7 +903,7 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 		if !m.Activated && class == "" {
 			continue
 		}
-		row := boardRow{Name: m.Name, Class: class, Balance: bal[m.ID]}
+		row := boardRow{ID: m.ID, Name: m.Name, Class: class, Balance: bal[m.ID]}
 		row.Word = c.page.T(map[string]string{"pos": "reçoit", "neg": "doit", "": "à jour"}[class])
 		if c.page.Me != nil && m.ID == c.page.Me.ID {
 			row.Name += " (" + c.page.T("toi") + ")"
@@ -898,6 +913,97 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 	data.Plan = settlePlan(bal, members)
 	return s.render(w, http.StatusOK, "soldes.html", data)
 }
+
+// webBalanceOf montre d'où vient le solde d'une personne : ce qu'elle a payé, sa part, ses remboursements,
+// puis les dépenses qui comptent pour elle et leur effet. L'effet d'une dépense est celui que Balances lui donne
+// quand elle est seule : la somme des effets est le solde, au calcul flottant près. Les dépenses sont paginées comme la liste.
+func (s *server) webBalanceOf(w http.ResponseWriter, r *http.Request, c wctx) error {
+	id, _ := strconv.ParseInt(r.PathValue("mid"), 10, 64)
+	who, ok := memberByID(c.members, id)
+	if !ok {
+		s.errorPage(w, c.page, http.StatusNotFound, "Personne introuvable", "Cette personne n’existe pas ou plus.")
+		return nil
+	}
+	zero := int64(0)
+	all, err := s.st.Bills(c.page.P.ID, BillFilter{Deleted: &zero, Reverse: true})
+	if err != nil {
+		return err
+	}
+	data := struct {
+		page
+		Name                         string
+		Paid, Share, Given, Received float64
+		Balance                      float64
+		Class                        string
+		Days                         []billDay
+		Count                        int
+		Prev, Next                   string
+	}{page: c.page, Name: who.Name}
+	// Les lignes sont arrondies au centime en cumulé, de la plus ancienne à la plus récente : leur somme affichée
+	// est exactement le solde affiché, et une dépense nouvelle ne change pas les lignes plus anciennes.
+	var mine []Bill
+	effect := map[int64]float64{}
+	var cum float64
+	var shown int64
+	for i := len(all) - 1; i >= 0; i-- {
+		b := all[i]
+		if b.PayerID != who.ID && !slices.Contains(b.OwerIDs, who.ID) {
+			continue
+		}
+		eff := Balances(c.members, []Bill{b})[who.ID]
+		cum += eff
+		cents := int64(math.Round(cum * 100))
+		effect[b.ID], shown = float64(cents-shown)/100, cents
+		mine = append(mine, b)
+		paid := 0.0
+		if b.PayerID == who.ID {
+			paid = b.Amount
+		}
+		if b.CategoryID == categoryReimburse {
+			data.Given, data.Received = data.Given+paid, data.Received+paid-eff
+		} else {
+			data.Paid += paid
+		}
+	}
+	slices.Reverse(mine)
+	// La part se déduit du solde : les quatre montants affichés retombent juste sur lui.
+	data.Balance = float64(shown) / 100
+	data.Paid, data.Given, data.Received = round2(data.Paid), round2(data.Given), round2(data.Received)
+	data.Share = round2(data.Paid + data.Given - data.Received - data.Balance)
+	data.Count = len(mine)
+	pg, _ := strconv.ParseInt(r.URL.Query().Get("page"), 10, 64)
+	pg = max(pg, 0)
+	from := min(pg*pageSize, int64(len(mine)))
+	to := min(from+pageSize, int64(len(mine)))
+	link := func(n int64) string {
+		return c.page.Base + "/soldes/" + strconv.FormatInt(who.ID, 10) + "?page=" + strconv.FormatInt(n, 10)
+	}
+	if to < int64(len(mine)) {
+		data.Next = link(pg + 1)
+	}
+	if pg > 0 {
+		data.Prev = link(pg - 1)
+	}
+	cats, err := s.st.Labels(c.page.P.ID, "categories", "a")
+	if err != nil {
+		return err
+	}
+	pms, err := s.st.Labels(c.page.P.ID, "payment_modes", "a")
+	if err != nil {
+		return err
+	}
+	if data.Days, err = s.billDays(c, mine[from:to], cats, pms, func(b Bill) string { return signed(effect[b.ID]) }); err != nil {
+		return err
+	}
+	data.Class = balanceClass(data.Balance)
+	data.Title, data.Tab = who.Name+", "+c.page.P.Name, "soldes"
+	if data.State, err = s.st.State(c.page.P.ID); err != nil {
+		return err
+	}
+	return s.render(w, http.StatusOK, "solde.html", data)
+}
+
+func round2(f float64) float64 { return math.Round(f*100) / 100 }
 
 // settlePlan : les remboursements proposés, arrondis au centime.
 func settlePlan(bal map[int64]float64, members []Member) []planRow {
