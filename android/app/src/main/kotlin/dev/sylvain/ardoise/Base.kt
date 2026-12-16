@@ -254,12 +254,14 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             }
             // Le serveur a pu créer une version plus ancienne que la file (saisie pendant l'envoi, ou rejeu d'une
             // clé dont la réponse s'était perdue) : la saisie du téléphone repart alors en modification.
-            val wanted = parseBill(JSONObject(now).put("id", bill.id))
+            // Le total du ticket n'en fait pas partie : un serveur plus ancien ne le rend pas, et le refuserait dans une modification.
+            val body = JSONObject(now).apply { remove("ticket_total") }.toString()
+            val wanted = parseBill(JSONObject(body).put("id", bill.id)).copy(ticketTotal = bill.ticketTotal)
             if (wanted == bill.copy(deleted = false)) {
                 db.putBill(pid, bill)
             } else {
                 db.putBill(pid, wanted)
-                db.queue(pid, bill.id, Op.PATCH, now)
+                db.queue(pid, bill.id, Op.PATCH, body)
             }
         }
     }

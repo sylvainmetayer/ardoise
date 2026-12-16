@@ -105,6 +105,7 @@ func (s *server) repeatBill(b Bill) error {
 		}
 		nb := b
 		nb.ID, nb.Timestamp, nb.LastChanged = 0, next.Unix(), now
+		nb.TicketTotal = 0 // l'occurrence ne vient pas du ticket
 		if err := s.st.RepeatBill(&b, &nb, owers); err != nil {
 			return err
 		}
