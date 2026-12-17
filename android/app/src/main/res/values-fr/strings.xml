@@ -221,7 +221,7 @@
     <string name="manage_budgets_help">Un montant par catégorie, vide pour aucun plafond.</string>
     <string name="manage_budgets_save">Enregistrer les plafonds</string>
     <string name="manage_more">Le reste</string>
-    <string name="manage_site_help">Partage avec un autre compte, icônes des catégories, archivage, import et export se font sur le site.</string>
+    <string name="manage_site_help">Partage avec un autre compte, archivage, import et export se font sur le site.</string>
     <string name="manage_site">Ouvrir sur le site</string>
     <string name="project_new">Nouveau projet</string>
     <string name="project_name">Nom du projet</string>

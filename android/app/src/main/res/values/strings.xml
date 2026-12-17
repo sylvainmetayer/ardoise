@@ -218,7 +218,7 @@
     <string name="manage_budgets_help">An amount per category, empty for no cap.</string>
     <string name="manage_budgets_save">Save the caps</string>
     <string name="manage_more">Everything else</string>
-    <string name="manage_site_help">Sharing with another account, category icons, archiving, import and export happen on the website.</string>
+    <string name="manage_site_help">Sharing with another account, archiving, import and export happen on the website.</string>
     <string name="manage_site">Open on the website</string>
     <string name="project_new">New project</string>
     <string name="project_name">Project name</string>
