@@ -143,8 +143,15 @@ func (s *Store) BillJournal(projectID string, billID int64) ([]JournalEntry, err
 const visitWindow = 30 * 60
 
 // Visit note l'accès de ce compte à la liste du projet et rend le passage précédent, d'où partent les repères.
-// Première visite : maintenant, donc aucun repère.
-func (s *Store) Visit(projectID, uid string, now int64) (prev int64, err error) {
+// Première visite : maintenant, donc aucun repère. auto : la page s'est rechargée seule (static/live.js), personne n'a
+// forcément regardé ; le passage n'est pas noté, pour que les repères soient encore là au retour.
+func (s *Store) Visit(projectID, uid string, now int64, auto bool) (prev int64, err error) {
+	if auto {
+		err = s.db.QueryRow(`SELECT prev FROM visits WHERE project_id=? AND user_id=?`, projectID, uid).Scan(&prev)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return prev, err
+		}
+	}
 	err = s.db.QueryRow(`INSERT INTO visits(project_id, user_id, prev, last) VALUES(?,?,?,?)
 		ON CONFLICT(project_id, user_id) DO UPDATE SET prev=CASE WHEN ?-last >= ? THEN last ELSE prev END, last=?
 		RETURNING prev`, projectID, uid, now, now, now, visitWindow, now).Scan(&prev)

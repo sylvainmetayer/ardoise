@@ -810,7 +810,8 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	// Un compte seulement : un lien d'invité n'a pas d'identité pour se souvenir de son passage.
 	if c.uid != "" {
-		prev, err := s.st.Visit(pid, c.uid, s.now())
+		_, cerr := r.Cookie("auto") // posé pour quelques secondes par live.js avant son rechargement
+		prev, err := s.st.Visit(pid, c.uid, s.now(), cerr == nil)
 		if err != nil {
 			return err
 		}

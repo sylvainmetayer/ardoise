@@ -51,3 +51,18 @@ func TestSetRepeatAfterTheHourlyRun(t *testing.T) {
 		t.Errorf("%d dépenses se répètent, attendu 1", repeating)
 	}
 }
+
+// L'export JSON garde le total du ticket dont une dépense vient.
+func TestExportKeepsTicketTotal(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	b := Bill{ProjectID: "maison", What: "Part du ticket", Amount: 5, TicketTotal: 42.5, Timestamp: 1_800_000_000, PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: 1}
+	if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := alice.upload(alice.do("GET", "/p/maison/export.json", nil).Body.Bytes()); rec.Code != http.StatusSeeOther {
+		t.Fatalf("import : %d %s", rec.Code, rec.Body)
+	}
+	if got := allBills(t, srv, "maison-2"); len(got) != 1 || got[0].TicketTotal != 42.5 {
+		t.Errorf("total du ticket après import : %+v", got)
+	}
+}
