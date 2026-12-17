@@ -68,7 +68,7 @@ type exportBill struct {
 	RepeatUntil     *string `json:"repeat_until"`
 	RepeatSkip      string  `json:"repeat_skip,omitempty"`
 	TicketTotal     float64 `json:"ticket_total,omitempty"` // le total du ticket découpé dont elle vient ; absent des fichiers plus anciens
-	Deleted         bool    `json:"deleted"` // dans la corbeille
+	Deleted         bool    `json:"deleted"`                // dans la corbeille
 }
 
 type exportBudget struct {
