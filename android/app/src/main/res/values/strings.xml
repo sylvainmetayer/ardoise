@@ -186,9 +186,11 @@
     <string name="manage_missing">Not found: already removed, or the server is not up to date.</string>
     <string name="labels_title">Categories and payment methods</string>
     <string name="labels_bar">Categories, methods</string> <!-- le titre entier ne tient pas dans le bandeau -->
-    <string name="labels_entry_help">Add, rename or remove.</string>
+    <string name="labels_entry_help">Add, rename, change the icon or remove.</string>
     <string name="labels_modes">Payment methods</string>
     <string name="labels_edit">Edit</string>
+    <string name="labels_icon">Icon</string>
+    <string name="labels_icon_help">An emoji, optional. It shows on the website.</string>
     <string name="labels_new_category">Add a category</string>
     <string name="labels_new_mode">Add a payment method</string>
     <string name="labels_remove">Remove</string>
@@ -216,7 +218,7 @@
     <string name="manage_budgets_help">An amount per category, empty for no cap.</string>
     <string name="manage_budgets_save">Save the caps</string>
     <string name="manage_more">Everything else</string>
-    <string name="manage_site_help">Sharing with another account, category icons, archiving, import and export happen on the website.</string>
+    <string name="manage_site_help">Sharing with another account, archiving, import and export happen on the website.</string>
     <string name="manage_site">Open on the website</string>
     <string name="project_new">New project</string>
     <string name="project_name">Project name</string>

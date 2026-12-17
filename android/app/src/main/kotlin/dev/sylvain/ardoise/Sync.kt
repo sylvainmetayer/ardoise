@@ -3,7 +3,7 @@ package dev.sylvain.ardoise
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Label(val id: Long, val name: String)
+data class Label(val id: Long, val name: String, val icon: String = "") // icon : un emoji, souvent vide
 
 /** Les deux listes d'un projet, telles que l'API les nomme. */
 enum class LabelKind(val path: String) { CATEGORY("categories"), MODE("payment-modes") }
@@ -83,7 +83,7 @@ fun sentBody(b: Bill, stored: Bill?, queued: List<JSONObject>, restoring: Boolea
     }
 }
 
-private fun parseLabel(o: JSONObject) = Label(o.getLong("id"), if (o.isNull("name")) "" else o.getString("name"))
+private fun parseLabel(o: JSONObject) = Label(o.getLong("id"), if (o.isNull("name")) "" else o.getString("name"), if (o.isNull("icon")) "" else o.optString("icon"))
 
 fun parseSync(json: String): SyncAnswer {
     val o = JSONObject(json)
