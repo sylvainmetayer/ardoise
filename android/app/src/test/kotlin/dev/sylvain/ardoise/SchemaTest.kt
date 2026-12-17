@@ -22,11 +22,13 @@ class SchemaTest {
         "CREATE TABLE mark(pid TEXT NOT NULL, id INTEGER NOT NULL, kind INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(pid, id))",
         "CREATE TABLE visit(pid TEXT PRIMARY KEY, prev INTEGER NOT NULL, last INTEGER NOT NULL)",
     )
+    private val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
     private val published = mapOf(
         3 to tables3, // 0.1.0
         4 to tables3, // mêmes tables, tout est relu pour le pas des répétitions
         5 to tables5, // repères de nouveautés : mark et visit
         6 to tables5, // mêmes tables, tout est relu pour les dates sautées
+        7 to tables5 + icons, // icône des catégories et des moyens de paiement
     )
 
     /** Les colonnes de chaque table, dans l'ordre, une fois les ordres passés sur une base vide. */
@@ -56,8 +58,9 @@ class SchemaTest {
 
     @Test fun lePasDesRepetitionsFaitToutRelire() {
         assertEquals("UPDATE project SET since=NULL", schema(3).first())
-        assertEquals(3, schema(4).size) // tout relire, et les deux tables des nouveautés
-        assertEquals(listOf("UPDATE project SET since=NULL"), schema(5))
-        assertEquals(emptyList<String>(), schema(6))
+        assertEquals(5, schema(4).size) // tout relire, les deux tables des nouveautés, les deux colonnes d'icône
+        assertEquals(listOf("UPDATE project SET since=NULL") + icons, schema(5))
+        assertEquals(icons, schema(6))
+        assertEquals(emptyList<String>(), schema(7))
     }
 }

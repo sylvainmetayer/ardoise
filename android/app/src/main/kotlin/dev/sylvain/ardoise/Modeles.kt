@@ -411,7 +411,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
 
     fun addMember(name: String, weight: Double) = manage { depot.addMember(pid, name, weight) }
     fun patchMember(id: Long, name: String?, weight: Double?, activated: Boolean?) = manage { depot.patchMember(pid, id, name, weight, activated) }
-    fun saveLabel(kind: LabelKind, id: Long, name: String) = manage { depot.saveLabel(pid, kind, id, name) }
+    fun saveLabel(kind: LabelKind, id: Long, name: String, icon: String? = null) = manage { depot.saveLabel(pid, kind, id, name, icon) }
     fun deleteLabel(kind: LabelKind, id: Long) = manage { depot.deleteLabel(pid, kind, id) }
     /** Nul sans réseau, ou si le serveur est d'avant l'historique. */
     suspend fun history(id: Long): History? = runCatching { depot.history(pid, id) }.getOrNull()
