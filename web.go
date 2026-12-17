@@ -1086,12 +1086,13 @@ func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) er
 	from, ok1 := memberByID(c.members, fromID)
 	to, ok2 := memberByID(c.members, toID)
 	amount, ok3 := parseAmount(r.PostFormValue("amount"))
+	amount = math.Round(amount*100) / 100 // avant le contrôle : 0,004 ne doit pas donner un remboursement de zéro
 	if !ok1 || !ok2 || !ok3 || amount <= 0 || fromID == toID {
 		s.errorPage(w, c.page, http.StatusBadRequest, "Remboursement refusé", "Ce remboursement n’est pas valide. Reviens aux soldes et réessaie.")
 		return nil
 	}
 	now := s.now()
-	b := Bill{ProjectID: c.page.P.ID, What: from.Name + " → " + to.Name, Amount: math.Round(amount*100) / 100, Timestamp: now,
+	b := Bill{ProjectID: c.page.P.ID, What: from.Name + " → " + to.Name, Amount: amount, Timestamp: now,
 		PayerID: from.ID, CategoryID: categoryReimburse, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now}
 	if err := s.st.SaveBill(&b, []int64{to.ID}); err != nil {
 		return err

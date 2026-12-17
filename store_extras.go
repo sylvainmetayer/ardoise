@@ -505,6 +505,20 @@ func (s *Store) RepeatBill(old, next *Bill, owers []int64) error {
 	return tx.Commit()
 }
 
+// SetRepeat n'écrit que la répétition de la dépense, et seulement si elle est encore celle que l'appelant a lue (was) :
+// sinon le passage horaire l'a déjà donnée à la dépense suivante, et la remettre ici la doublerait. Faux dans ce cas.
+func (s *Store) SetRepeat(b *Bill, was string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE bills SET repeat=?, repeat_until=?, repeat_skip=?, last_changed=? WHERE id=? AND project_id=? AND repeat=? AND deleted=0`,
+		b.Repeat, b.RepeatUntil, b.RepeatSkip, b.LastChanged, b.ID, b.ProjectID, was)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	return true, s.touchProject(b.ProjectID, b.LastChanged)
+}
+
 // Hints : pour les 300 libellés les plus récents du projet qui ont une catégorie, celle de leur dernière dépense,
 // en JSON [["libellé en minuscules", catégorie], …] du plus récent au plus ancien. Vide s'il n'y a rien. Les remboursements et les libellés longs n'y sont pas.
 func (s *Store) Hints(projectID string) (string, error) {
