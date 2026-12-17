@@ -97,6 +97,12 @@ func TestAPIRepeatSkip(t *testing.T) {
 	if code, b, _ := apiDo(t, h, pw, "PATCH", path, `{"repeat_skip":"2026-12-17"}`); code != 200 || b["repeat_skip"] != "2026-12-17" {
 		t.Errorf("saut : %d %v", code, b)
 	}
+	// Une date déjà derrière, ou une dépense qui ne se répète plus : refusé, pas gardé en silence.
+	for _, body := range []string{`{"repeat_skip":"2026-12-10"}`, `{"repeat":"n","repeat_skip":"2026-12-17"}`} {
+		if code, _, _ := apiDo(t, h, pw, "PATCH", path, body); code != 422 {
+			t.Errorf("saut sans effet %s : %d", body, code)
+		}
+	}
 	if code, _, _ := apiDo(t, h, pw, "PATCH", path, `{"repeat_skip":"9999-12-31"}`); code != 422 {
 		t.Errorf("date démesurée : %d", code)
 	}

@@ -133,7 +133,7 @@ components:
         repeat_freq: { type: integer, minimum: 1 }
         repeat_all_active: { type: boolean }
         repeat_until: { type: [string, "null"], description: "YYYY-MM-DD, empty to clear" }
-        repeat_skip: { type: string, description: "YYYY-MM-DD, skips the dates up to this day; empty to clear. Cleared when repeat, repeat_freq or timestamp changes." }
+        repeat_skip: { type: string, description: "YYYY-MM-DD, skips the dates up to this day; empty to clear. Cleared when repeat, repeat_freq or timestamp changes. 422 when it is before the next date, or when the expense does not repeat (any more)." }
         deleted: { type: boolean, description: "modification only: true sends to the trash, false restores" }
   parameters:
     pid: { name: pid, in: path, required: true, schema: { type: string } }

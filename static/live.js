@@ -10,7 +10,10 @@
       return r.ok ? r.text() : state;
     }).then(function (v) {
       // Une session expirée rend une page de connexion : seule une valeur d'état déclenche le rechargement.
-      if (/^[0-9-]+$/.test(v) && v !== state && !typed) location.reload();
+      if (/^[0-9-]+$/.test(v) && v !== state && !typed) {
+        document.cookie = "auto=1; max-age=10; path=/; samesite=lax"; // ce rechargement n'est pas une visite : les repères « Nouvelle » restent
+        location.reload();
+      }
     }).catch(function () {});
   }
   var timer = setInterval(check, 25000);

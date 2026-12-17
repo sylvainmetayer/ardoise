@@ -67,7 +67,8 @@ type exportBill struct {
 	RepeatAllActive bool    `json:"repeat_all_active"`
 	RepeatUntil     *string `json:"repeat_until"`
 	RepeatSkip      string  `json:"repeat_skip,omitempty"`
-	Deleted         bool    `json:"deleted"` // dans la corbeille
+	TicketTotal     float64 `json:"ticket_total,omitempty"` // le total du ticket découpé dont elle vient ; absent des fichiers plus anciens
+	Deleted         bool    `json:"deleted"`                // dans la corbeille
 }
 
 type exportBudget struct {
@@ -117,7 +118,7 @@ func (s *server) webExportJSON(w http.ResponseWriter, r *http.Request, c wctx) e
 	}
 	for _, b := range bills {
 		f.Bills = append(f.Bills, exportBill{b.ID, b.What, b.Amount, b.Timestamp, b.PayerID, b.OwerIDs, b.CategoryID,
-			b.PaymentModeID, b.PaymentMode, b.Comment, b.Repeat, b.RepeatFreq, b.RepeatAllActive != 0, b.RepeatUntil, b.RepeatSkip, b.Deleted != 0})
+			b.PaymentModeID, b.PaymentMode, b.Comment, b.Repeat, b.RepeatFreq, b.RepeatAllActive != 0, b.RepeatUntil, b.RepeatSkip, b.TicketTotal, b.Deleted != 0})
 	}
 	caps, err := s.st.Budgets(pid)
 	if err != nil {
@@ -235,6 +236,7 @@ func validateProject(f *projectFile) *importErr {
 		}
 		if !okText(b.What, maxText) || !okText(b.Comment, maxComment) || math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) ||
 			math.Abs(b.Amount) >= 1e9 || b.Timestamp < 0 || b.Timestamp > 4102444800 || !okRepeat || !okPM || !okUntil || !validSkip(b.RepeatSkip) ||
+			!(b.TicketTotal >= 0 && b.TicketTotal < 1e9) || // écrit ainsi, NaN est refusé aussi
 			b.RepeatFreq < 0 || b.RepeatFreq > 1000 || len(b.OwerIDs) > maxImportMembers {
 			return bad(inv, where)
 		}
@@ -334,7 +336,7 @@ func (s *Store) ImportProject(f *projectFile, uid string, now int64) (string, er
 	for _, e := range f.Bills {
 		b := Bill{ProjectID: pid, What: e.What, Comment: e.Comment, Amount: e.Amount, Timestamp: e.Timestamp, PayerID: members[e.PayerID],
 			CategoryID: labels["categories"][e.CategoryID], PaymentModeID: labels["payment_modes"][e.PaymentModeID],
-			PaymentMode: e.PaymentMode, Repeat: e.Repeat, RepeatFreq: max(e.RepeatFreq, 1), RepeatUntil: e.RepeatUntil, RepeatSkip: e.RepeatSkip, LastChanged: now}
+			PaymentMode: e.PaymentMode, Repeat: e.Repeat, RepeatFreq: max(e.RepeatFreq, 1), RepeatUntil: e.RepeatUntil, RepeatSkip: e.RepeatSkip, TicketTotal: e.TicketTotal, LastChanged: now}
 		if b.PaymentMode == "" {
 			b.PaymentMode = "n"
 		}
