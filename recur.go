@@ -12,8 +12,14 @@ func nextRepeat(b Bill) (time.Time, bool) {
 		if !ok || next.Format("2006-01-02") > b.RepeatSkip {
 			return next, ok
 		}
-		b.Timestamp = next.Unix()
+		b.RepeatDay, b.Timestamp = wantedDay(b), next.Unix()
 	}
+}
+
+// wantedDay : le jour du mois qu'une répétition au mois ou à l'an vise. Une dépense du 31 passe par le 28 février
+// puis revient au 31 : sans lui, elle resterait au 28.
+func wantedDay(b Bill) int64 {
+	return max(b.RepeatDay, int64(time.Unix(b.Timestamp, 0).Day()))
 }
 
 // validSkip borne la date : nextRepeat avance pas à pas jusqu'à elle.
@@ -29,12 +35,11 @@ func stepRepeat(b Bill) (time.Time, bool) {
 	if freq < 1 {
 		freq = 1
 	}
-	// Même jour du mois, ou le dernier quand le mois est plus court.
-	// shortcut: une dépense du 31 glisse au 28 après février et y reste ; Cospend fait de même.
+	// Le jour voulu, ou le dernier quand le mois est plus court. Cospend, lui, laisse une dépense du 31 au 28 après février.
 	addMonths := func(n int) time.Time {
 		first := time.Date(t.Year(), t.Month()+time.Month(n), 1, t.Hour(), t.Minute(), t.Second(), 0, t.Location())
 		last := first.AddDate(0, 1, -1).Day()
-		return first.AddDate(0, 0, min(t.Day(), last)-1)
+		return first.AddDate(0, 0, min(int(wantedDay(b)), last)-1)
 	}
 	switch b.Repeat {
 	case "d":
@@ -92,7 +97,7 @@ func upcoming(bills []Bill, now time.Time) map[int64]float64 {
 			if !next.Before(start) {
 				out[b.CategoryID] += b.Amount
 			}
-			b.Timestamp = next.Unix()
+			b.RepeatDay, b.Timestamp = wantedDay(b), next.Unix()
 		}
 	}
 	return out
@@ -143,6 +148,9 @@ func (s *server) repeatBill(b Bill) error {
 		nb := b
 		nb.ID, nb.Timestamp, nb.LastChanged = 0, next.Unix(), now
 		nb.RepeatSkip = ""
+		if nb.RepeatDay = wantedDay(b); int64(next.Day()) >= nb.RepeatDay { // gardé seulement quand la date a reculé
+			nb.RepeatDay = 0
+		}
 		nb.TicketTotal = 0 // l'occurrence ne vient pas du ticket
 		if err := s.st.RepeatBill(&b, &nb, owers); err != nil {
 			return err

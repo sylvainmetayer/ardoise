@@ -321,6 +321,15 @@ class CalculTest {
     }
 
     @Test
+    fun le31RevientApresFevrier() {
+        assertEquals("2027-02-28", nextRepeat(rep("m", "2027-01-31"), paris).toString())
+        assertEquals("2027-03-31", nextRepeat(rep("m", "2027-02-28").copy(repeatDay = 31), paris).toString())
+        assertEquals("2027-03-28", nextRepeat(rep("m", "2027-02-28"), paris).toString()) // un vrai 28 reste un 28
+        assertEquals("2027-03-31", nextRepeat(rep("m", "2027-01-31").copy(repeatSkip = "2027-02-28"), paris).toString())
+        assertEquals("2028-02-29", nextRepeat(rep("y", "2027-02-28").copy(repeatDay = 29), paris).toString())
+    }
+
+    @Test
     fun aVenirCeMois() {
         val today = java.time.LocalDate.parse("2026-12-15")
         val bills = listOf(

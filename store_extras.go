@@ -58,6 +58,8 @@ var addedColumns = []string{
 	`ALTER TABLE bills ADD COLUMN ticket_total REAL NOT NULL DEFAULT 0`,
 	// Répétition : les échéances jusqu'à ce jour (AAAA-MM-JJ) sont sautées ; '' : aucune.
 	`ALTER TABLE bills ADD COLUMN repeat_skip TEXT NOT NULL DEFAULT ''`,
+	// Répétition au mois ou à l'an : le jour voulu (29 à 31) quand un mois plus court l'a ramené à son dernier jour ; 0 : le jour de la date.
+	`ALTER TABLE bills ADD COLUMN repeat_day INTEGER NOT NULL DEFAULT 0`,
 }
 
 func (s *Store) migrate() error {
