@@ -70,3 +70,24 @@ func TestNouveautes(t *testing.T) {
 		t.Error("repère pour un invité")
 	}
 }
+
+// La page rechargée par live.js ne compte pas comme une visite : au retour, les repères sont encore là.
+func TestNouveautesAutoReload(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	clock := int64(1_000_000)
+	srv.now = func() int64 { return clock }
+	alice.page("/p/maison")
+	add := func(what string) {
+		clock += 3600
+		b := Bill{ProjectID: "maison", What: what, Amount: 5, Timestamp: clock, PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: clock}
+		if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+			t.Fatal(err)
+		}
+		srv.st.AddJournal("maison", clock, "bob", "add", what, b.ID)
+		wants(t, alice.do("GET", "/p/maison", nil, "Cookie", "auto=1").Body.String(), what+` <span class="row-flag">Nouvelle</span>`)
+	}
+	add("Pain")
+	add("Lait")
+	clock += 3600
+	wants(t, alice.page("/p/maison"), `Pain <span class="row-flag">Nouvelle</span>`, `Lait <span class="row-flag">Nouvelle</span>`)
+}

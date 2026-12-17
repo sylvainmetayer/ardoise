@@ -196,6 +196,13 @@ func (s *server) apiApplyBill(b *Bill, in apiBillInput, create bool) ([]int64, s
 			return nil, "repeat_until must be a date (YYYY-MM-DD)", nil
 		}
 	}
+	// Un saut qui ne sautera rien n'est pas gardé en silence : la répétition est passée à une dépense plus récente
+	// pendant que l'appli était hors ligne, ou la date est déjà derrière.
+	if in.RepeatSkip != nil && *in.RepeatSkip != "" {
+		if next, ok := stepRepeat(*b); !ok || *in.RepeatSkip < next.Format("2006-01-02") {
+			return nil, "repeat_skip must be an upcoming date of an expense that still repeats", nil
+		}
+	}
 	if in.Deleted != nil && !create {
 		b.Deleted = 0
 		if *in.Deleted {
