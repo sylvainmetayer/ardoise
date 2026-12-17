@@ -12,7 +12,7 @@
     list.querySelectorAll("li").forEach(function (li) { seen[key(li)] = true; });
     next.querySelectorAll("h2").forEach(function (day) {
       // Une dépense ajoutée entre-temps décale les pages : celles qui sont déjà là ne reviennent pas.
-      // shortcut: une suppression les décale dans l'autre sens et peut en cacher une, jusqu'au rechargement par live.js (25 s) ; paginer par date si cela gêne
+      // Une suppression les décale dans l'autre sens : le serveur reprend donc les dix dernières de la page d'avant (X-Suite).
       var rows = Array.prototype.filter.call(day.nextElementSibling.children, function (li) { return !seen[key(li)]; });
       if (!rows.length) return;
       first = first || rows[0];
@@ -36,7 +36,7 @@
     if (busy || !more) return Promise.resolve();
     busy = true;
     say.textContent = say.dataset.loading;
-    return fetch(more.href, { credentials: "same-origin" }).then(function (r) {
+    return fetch(more.href, { credentials: "same-origin", headers: { "X-Suite": "1" } }).then(function (r) {
       if (!r.ok) throw new Error(r.status);
       return r.text();
     }).then(function (html) {

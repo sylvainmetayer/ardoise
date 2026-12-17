@@ -37,6 +37,16 @@ const (
 	cent              = 0.005
 )
 
+// suiteOverlap : la suite d'une liste demandée par static/suite.js (en-tête X-Suite) reprend les dernières lignes de la
+// page d'avant. Une dépense supprimée entre deux chargements fait remonter les suivantes d'une page ; sans cela, la
+// première de la suite passerait à la trappe. Le script écarte celles qu'il montre déjà.
+func suiteOverlap(r *http.Request, pg int64) int64 {
+	if pg > 0 && r.Header.Get("X-Suite") != "" {
+		return 10
+	}
+	return 0
+}
+
 // dict passe plusieurs valeurs à un gabarit partiel.
 func dict(kv ...any) map[string]any {
 	m := map[string]any{}
@@ -745,7 +755,8 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		pg = 0
 	}
 	filter, picked := billFilterOf(r.URL.Query())
-	filter.Limit, filter.Offset = pageSize+1, pg*pageSize
+	over := suiteOverlap(r, pg)
+	filter.Limit, filter.Offset = pageSize+over+1, pg*pageSize-over
 	// Mode sélection : des cases à cocher à la place des liens, pour modifier plusieurs dépenses d'un coup.
 	sel := r.URL.Query().Get("sel") == "1" && c.page.Level >= levelParticipant
 	bills, err := s.st.Bills(pid, filter)
@@ -796,8 +807,8 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		}
 		return c.page.Base + "?" + v.Encode()
 	}
-	if len(bills) > pageSize {
-		bills, data.Next = bills[:pageSize], link(pg+1)
+	if len(bills) > int(pageSize+over) {
+		bills, data.Next = bills[:pageSize+over], link(pg+1)
 	}
 	if pg > 0 {
 		data.Prev = link(pg - 1)
@@ -1023,8 +1034,9 @@ func (s *server) webBalanceOf(w http.ResponseWriter, r *http.Request, c wctx) er
 	data.Count = len(mine)
 	pg, _ := strconv.ParseInt(r.URL.Query().Get("page"), 10, 64)
 	pg = max(pg, 0)
-	from := min(pg*pageSize, int64(len(mine)))
-	to := min(from+pageSize, int64(len(mine)))
+	over := suiteOverlap(r, pg)
+	from := min(pg*pageSize-over, int64(len(mine)))
+	to := min(from+pageSize+over, int64(len(mine)))
 	link := func(n int64) string {
 		return c.page.Base + "/soldes/" + strconv.FormatInt(who.ID, 10) + "?page=" + strconv.FormatInt(n, 10)
 	}

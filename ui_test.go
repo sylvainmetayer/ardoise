@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"encoding/json"
 	"net/url"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNoticesAreTranslated(t *testing.T) {
@@ -389,5 +391,39 @@ func TestListAutoLoad(t *testing.T) {
 	wants(t, alice.page("/p/maison?sel=1"), `data-suite="clic"`) // le formulaire est sous la liste : elle ne s'allonge pas toute seule
 	if strings.Contains(alice.page("/p/maison?page=1"), "suite.js") {
 		t.Error("dernière page : plus rien à charger")
+	}
+}
+
+// Une dépense supprimée entre deux chargements : la suite demandée par suite.js reprend la fin de la page d'avant,
+// et celle qui est remontée d'une page n'est pas perdue. Sans l'en-tête, la page reste la même qu'avant.
+func TestListAutoLoadAfterDelete(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	ms, _ := srv.st.Members("maison", 0)
+	me := itoa(ms[0].ID)
+	day := time.Date(2026, 9, 1, 0, 0, 0, 0, time.Local)
+	for i := 1; i <= pageSize+10; i++ { // D60 est la plus récente, D10 la première de la suite
+		alice.post("/p/maison/ajouter", url.Values{"amount": {"5"}, "what": {fmt.Sprintf("D%02d", i)}, "payer": {me}, "for": {me}, "date": {day.AddDate(0, 0, i).Format("2006-01-02")}})
+	}
+	newest := allBills(t, srv, "maison")[0]
+	for _, b := range allBills(t, srv, "maison") {
+		if b.Timestamp > newest.Timestamp {
+			newest = b
+		}
+	}
+	alice.post("/p/maison/d/"+itoa(newest.ID)+"/supprimer", nil)
+	if strings.Contains(alice.page("/p/maison?page=1"), "D10") {
+		t.Fatal("sans suppression visible : le test ne prouve rien")
+	}
+	next := alice.do("GET", "/p/maison?page=1", nil, "X-Suite", "1").Body.String()
+	wants(t, next, "D10", "D19", "D01")
+	if strings.Contains(next, "D20") {
+		t.Error("plus de dix lignes reprises")
+	}
+	who := "/p/maison/soldes/" + me
+	if page := alice.do("GET", who+"?page=1", nil, "X-Suite", "1").Body.String(); !strings.Contains(page, "D10") || strings.Contains(alice.page(who+"?page=1"), "D10") {
+		t.Error("détail d'un solde : la suite ne reprend pas la fin de la page d'avant")
 	}
 }
