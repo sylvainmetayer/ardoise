@@ -40,5 +40,5 @@
   <a class="btn btn-primary" href="{{.Base}}/reglages">{{.T "Ajouter des personnes"}}</a>
 </div>
 {{end}}
-{{if .HasMembers}}<script src="/static/partage.js" defer></script>
+{{if .HasMembers}}<script src="{{asset "partage.js"}}" defer></script>
 {{end}}{{template "foot" .}}

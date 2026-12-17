@@ -144,7 +144,7 @@
   <p class="help" id="move-note">{{.T "Le payeur et les personnes concernées sont retrouvés par leur nom dans l’autre projet, la catégorie et le moyen de paiement aussi (sinon ils restent vides). La répétition n’est pas gardée. La dépense quitte ce projet pour de bon."}}</p>
 </form>
 {{end}}
-{{if not .Bill}}<script src="/static/doublon.js" defer data-url="{{.Base}}/doublon"></script>
-{{end}}{{if .Ocr}}<script src="/static/ticket.js" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
-{{end}}{{if .Hints}}<script src="/static/suggere.js" defer></script>
+{{if not .Bill}}<script src="{{asset "doublon.js"}}" defer data-url="{{.Base}}/doublon"></script>
+{{end}}{{if .Ocr}}<script src="{{asset "ticket.js"}}" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
+{{end}}{{if .Hints}}<script src="{{asset "suggere.js"}}" defer></script>
 {{end}}{{template "foot" .}}

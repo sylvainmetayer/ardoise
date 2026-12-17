@@ -74,7 +74,7 @@
   <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Continuer"}}</button></div>
 </fieldset>
 </form>
-<script src="/static/lot.js" defer></script>{{end}}
+<script src="{{asset "lot.js"}}" defer></script>{{end}}
 {{else if or .Query .Picked}}
 <p>{{.T "Aucune dépense ne correspond à cette recherche."}}</p>
 {{else}}
@@ -88,7 +88,7 @@
   {{if .Next}}<a class="btn" href="{{.Next}}" data-suite="{{if .Select}}clic{{else}}auto{{end}}">{{.T "Plus anciennes"}}</a>{{end}}
 </nav>{{end}}
 {{if .Next}}<p class="small muted" role="status" id="suite-etat" data-loading="{{.T "Chargement des dépenses plus anciennes…"}}" data-failed="{{.T "Les dépenses plus anciennes n’ont pas pu être chargées. Réessaie avec le bouton."}}"></p>
-<script src="/static/suite.js" defer></script>{{end}}
+<script src="{{asset "suite.js"}}" defer></script>{{end}}
 {{if and (.Can 2) (not .Select)}}<div class="addbar"><a class="btn btn-primary btn-wide" href="{{.Base}}/ajouter">{{.T "Ajouter une dépense"}}</a></div>{{end}}
 {{end}}
 {{template "foot" .}}

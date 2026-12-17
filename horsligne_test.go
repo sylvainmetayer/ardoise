@@ -22,7 +22,7 @@ func TestServiceWorkerServed(t *testing.T) {
 		}
 	}
 	body := rec.Body.String()
-	wants(t, body, "const VERSION = \"", `"/static/app.css"`, `"/static/horsligne.js"`, `"/static/fonts/rethinksans.woff2"`, "ardoise-static-")
+	wants(t, body, "const VERSION = \"", `"/static/app.css?v=`, `"/static/horsligne.js?v=`, `"/static/fonts/rethinksans.woff2"`, "ardoise-static-")
 	// Même contenu, même version ; un autre contenu de static/ ou de sw.js changerait l'empreinte.
 	if again := (browser{t, h, ""}).do("GET", "/sw.js", nil).Body.String(); again != body {
 		t.Error("la version change d'une requête à l'autre")
@@ -30,9 +30,15 @@ func TestServiceWorkerServed(t *testing.T) {
 	old := swSource
 	defer func() { swSource = old }()
 	swSource += "\n// autre version\n"
-	other, err := buildSW()
-	if err != nil || strings.SplitN(string(other), "\n", 2)[0] == strings.SplitN(body, "\n", 2)[0] {
-		t.Errorf("la version ne suit pas le contenu : %v", err)
+	if _, other := staticHash(); strings.Contains(body, other) {
+		t.Error("la version ne suit pas le contenu")
+	}
+	// Styles et scripts portent l'empreinte, et se gardent alors un an ; sans elle ou avec une autre, une heure.
+	_, ver := staticIndex()
+	for q, want := range map[string]string{"?v=" + ver: "public, max-age=31536000, immutable", "?v=ancienne": "public, max-age=3600", "": "public, max-age=3600"} {
+		if got := (browser{t, h, ""}).do("GET", "/static/app.css"+q, nil).Header().Get("Cache-Control"); got != want {
+			t.Errorf("cache de app.css%s : %q", q, got)
+		}
 	}
 	// Les routes de l'API ne sont pas touchées : /sw.js n'existe qu'en GET.
 	if code, _ := raw(h, "POST", "/sw.js", url.Values{}, "", ""); code != 405 {
@@ -51,7 +57,7 @@ func TestOfflinePagesAndGuests(t *testing.T) {
 	id := itoa(ms[0].ID)
 	// Un compte : l'identité, le script, les textes traduits et le champ d'idempotence.
 	form := alice.page(base + "/ajouter")
-	wants(t, form, `<meta name="ardoise-user" content="alice">`, `src="/static/horsligne.js"`, `id="hl-texts"`, `id="hl-login"`,
+	wants(t, form, `<meta name="ardoise-user" content="alice">`, `src="/static/horsligne.js?v=`, `id="hl-texts"`, `id="hl-login"`,
 		`name="idem"`, ` data-queue`, "Dépense enregistrée sur cet appareil")
 	if m := regexpIdem.FindStringSubmatch(form); m == nil || !validIdem(m[1]) {
 		t.Errorf("champ idem absent ou illisible : %v", m)

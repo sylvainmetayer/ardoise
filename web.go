@@ -29,7 +29,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-var tpl = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "signed": signed, "dict": dict}).ParseFS(tplFS, "templates/*.html"))
+var tpl = template.Must(template.New("").Funcs(template.FuncMap{"money": money, "signed": signed, "dict": dict, "asset": asset}).ParseFS(tplFS, "templates/*.html"))
 
 const (
 	pageSize          = 50
@@ -354,13 +354,15 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	}
 	files := http.StripPrefix("/static/", http.FileServerFS(static))
 	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
-		// shortcut: une heure de cache sans empreinte dans le nom ; à revoir si un style périmé gêne après une mise à jour.
 		if strings.HasSuffix(r.URL.Path, "/") { // pas de liste des fichiers d'un dossier
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
+		if _, ver := staticIndex(); r.URL.Query().Get("v") == ver { // adresse à empreinte (asset) : son contenu ne changera pas
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
 		// Le moteur et les modèles de lecture de ticket, hors du binaire : sous /static/, déjà ouvert aux invités.
 		if name, ok := strings.CutPrefix(r.URL.Path, "/static/ocr/"); ok {
 			if s.ocrDir == "" || !ocrFiles[name] {

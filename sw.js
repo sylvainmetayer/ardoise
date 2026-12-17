@@ -81,7 +81,15 @@ async function staticFirst(req) {
   const cache = await caches.open(STATIC);
   const hit = await cache.match(req);
   if (hit) return hit;
-  const res = await fetch(req);
+  let res;
+  try {
+    res = await fetch(req);
+  } catch (err) {
+    // Hors ligne, une page gardée avant la mise à jour appelle les fichiers sous leur ancienne empreinte : le fichier actuel vaut mieux que rien.
+    const other = await cache.match(req, { ignoreSearch: true });
+    if (other) return other;
+    throw err;
+  }
   if (res.status === 200 && res.type === "basic") await cache.put(req, res.clone());
   return res;
 }
