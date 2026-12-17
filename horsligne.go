@@ -60,8 +60,10 @@ func idemKey(pid, uid string, form url.Values) string {
 // liste des fichiers statiques à garder. Un changement de l'un ou l'autre change le nom du cache : l'ancien est jeté.
 var swScript = sync.OnceValues(buildSW) // static/ est embarqué : le résultat ne change pas
 
-func buildSW() ([]byte, error) {
-	var files []string
+// staticIndex : les fichiers de static/ et l'empreinte de leur contenu (et de sw.js). static/ est embarqué : calculé une fois.
+var staticIndex = sync.OnceValues(staticHash)
+
+func staticHash() (files []string, ver string) {
 	err := fs.WalkDir(staticFS, "static", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			files = append(files, "/"+p)
@@ -69,22 +71,42 @@ func buildSW() ([]byte, error) {
 		return err
 	})
 	if err != nil {
-		return nil, err
+		panic(err) // static/ est dans le binaire : il se lit toujours
 	}
 	sort.Strings(files)
 	h := sha256.New()
 	for _, f := range files {
 		b, err := staticFS.ReadFile(f[1:])
 		if err != nil {
-			return nil, err
+			panic(err)
 		}
 		h.Write([]byte(f + "\x00"))
 		h.Write(b)
 		h.Write([]byte{0})
 	}
 	h.Write([]byte(swSource))
-	list, _ := json.Marshal(files)
-	ver, _ := json.Marshal(hex.EncodeToString(h.Sum(nil))[:16])
+	return files, hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// asset rend l'adresse d'un fichier de static/. Les styles et les scripts portent l'empreinte : après une mise à jour
+// l'adresse change, et ni le cache du navigateur ni un service worker plus ancien ne peuvent servir l'ancien fichier.
+// Les autres (icônes, polices, manifeste) sont appelés par leur nom depuis le CSS ou le manifeste, et ne bougent guère.
+func asset(name string) string {
+	if strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js") {
+		_, ver := staticIndex()
+		return "/static/" + name + "?v=" + ver
+	}
+	return "/static/" + name
+}
+
+func buildSW() ([]byte, error) {
+	files, v := staticIndex()
+	kept := make([]string, len(files))
+	for i, f := range files {
+		kept[i] = asset(strings.TrimPrefix(f, "/static/")) // les adresses que les pages appellent
+	}
+	list, _ := json.Marshal(kept)
+	ver, _ := json.Marshal(v)
 	return []byte("const VERSION = " + string(ver) + ";\nconst FILES = " + string(list) + ";\n" + swSource), nil
 }
 

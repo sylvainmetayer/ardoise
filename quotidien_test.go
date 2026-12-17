@@ -22,7 +22,7 @@ func TestLiveStateAndDuplicate(t *testing.T) {
 	// État : lu par la liste et les soldes, change après une écriture, et suit le niveau d'accès.
 	state := func(b browser, path string) string { return b.do("GET", path, nil).Body.String() }
 	s1 := state(alice, base+"/etat")
-	wants(t, alice.page(base), `src="/static/live.js"`, `data-state="`+s1+`"`, `data-url="`+base+`/etat"`)
+	wants(t, alice.page(base), `src="/static/live.js?v=`, `data-state="`+s1+`"`, `data-url="`+base+`/etat"`)
 	wants(t, alice.page(base+"/soldes"), `data-state="`+s1+`"`)
 	if strings.Contains(alice.page(base+"/ajouter"), "live.js") {
 		t.Error("le script de rafraîchissement est sur un formulaire")

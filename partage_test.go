@@ -15,7 +15,7 @@ func TestShareBalances(t *testing.T) {
 
 	rec := alice.do("GET", "/p/maison/soldes", nil)
 	body := rec.Body.String()
-	wants(t, body, "Partager le bilan", `data-needs-js hidden`, `src="/static/partage.js"`, `id="share-status" role="status"`,
+	wants(t, body, "Partager le bilan", `data-needs-js hidden`, `src="/static/partage.js?v=`, `id="share-status" role="status"`,
 		"Maison\n", "Zoé : "+signed(-6), "alice : "+signed(6), "\n\nPour équilibrer\nZoé doit "+money(6)+" à alice")
 	if strings.Contains(body, "<i>") || strings.Contains(body, `Ève"`) {
 		t.Error("le nom d'une personne n'est pas échappé dans le bouton")
@@ -31,7 +31,7 @@ func TestShareBalances(t *testing.T) {
 	if js := alice.do("GET", "/static/partage.js", nil); js.Code != 200 {
 		t.Errorf("partage.js : %d", js.Code)
 	}
-	if sw := alice.page("/sw.js"); !strings.Contains(sw, `"/static/partage.js"`) {
+	if sw := alice.page("/sw.js"); !strings.Contains(sw, `"/static/partage.js?v=`) {
 		t.Error("partage.js n'est pas dans la liste du service worker")
 	}
 	en := alice.do("GET", "/p/maison/soldes", nil, "Accept-Language", "en").Body.String()

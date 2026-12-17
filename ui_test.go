@@ -226,7 +226,7 @@ func TestTicketOnTheSite(t *testing.T) {
 	os.WriteFile(filepath.Join(srv.ocrDir, "det.ort"), []byte("modele"), 0o644)
 	os.WriteFile(filepath.Join(srv.ocrDir, "secret.txt"), []byte("non"), 0o644)
 	rec := alice.do("GET", "/p/maison/ajouter", nil)
-	wants(t, rec.Body.String(), `id="ticket-file"`, `id="ticket-kept"`, `data-unkeep=`, `src="/static/ticket.js"`, `data-ocr="/static/ocr/"`)
+	wants(t, rec.Body.String(), `id="ticket-file"`, `id="ticket-kept"`, `data-unkeep=`, `src="/static/ticket.js?v=`, `data-ocr="/static/ocr/"`)
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'wasm-unsafe-eval'") {
 		t.Errorf("politique de la page de saisie : %q", csp)
 	}
@@ -385,7 +385,7 @@ func TestListAutoLoad(t *testing.T) {
 	for range pageSize + 1 {
 		alice.post("/p/maison/ajouter", url.Values{"amount": {"5"}, "what": {"Pain"}, "payer": {me}, "for": {me}, "date": {"2026-12-10"}})
 	}
-	wants(t, alice.page("/p/maison"), `id="liste"`, `href="/p/maison?page=1" data-suite="auto"`, `src="/static/suite.js"`)
+	wants(t, alice.page("/p/maison"), `id="liste"`, `href="/p/maison?page=1" data-suite="auto"`, `src="/static/suite.js?v=`)
 	wants(t, alice.page("/p/maison?sel=1"), `data-suite="clic"`) // le formulaire est sous la liste : elle ne s'allonge pas toute seule
 	if strings.Contains(alice.page("/p/maison?page=1"), "suite.js") {
 		t.Error("dernière page : plus rien à charger")
