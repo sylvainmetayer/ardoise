@@ -106,6 +106,7 @@ components:
         repeat_all_active: { type: boolean }
         repeat_until: { type: [string, "null"] }
         repeat_skip: { type: string, description: "YYYY-MM-DD, present only when set: the dates up to this day are skipped" }
+        repeat_day: { type: integer, description: "Present only when set, read only: the day of the month (29 to 31) a monthly or yearly repetition aims at, when a shorter month moved this expense to its last day." }
         deleted: { type: boolean, description: true when the expense is in the trash }
         has_attachment: { type: boolean }
         last_changed: { type: integer }

@@ -49,6 +49,7 @@ fun parseBill(o: JSONObject) = Bill(
     repeatUntil = if (o.isNull("repeat_until")) null else o.optString("repeat_until").ifEmpty { null },
     repeatFreq = o.optLong("repeat_freq", 1).coerceAtLeast(1), // absent d'un ancien serveur ou d'une copie ancienne
     repeatSkip = o.optString("repeat_skip"),
+    repeatDay = o.optLong("repeat_day"),
     ticketTotal = o.optDouble("ticket_total", 0.0),
 )
 
@@ -61,6 +62,7 @@ fun billJson(b: Bill): JSONObject = JSONObject()
     .put("repeat_freq", b.repeatFreq) // sentBody l'ôte du corps envoyé quand elle n'a pas changé
     .put("has_attachment", b.hasAttachment) // gardé pour la copie du téléphone ; le serveur l'ignore en entrée
     .apply { if (b.repeatSkip.isNotEmpty()) put("repeat_skip", b.repeatSkip) }
+    .apply { if (b.repeatDay > 0) put("repeat_day", b.repeatDay) } // copie du téléphone seulement : sentBody l'ôte
     .apply { if (b.ticketTotal > 0) put("ticket_total", b.ticketTotal) } // copie du téléphone et création : Api le passe en en-tête
 
 /**
@@ -73,7 +75,7 @@ fun sentBody(b: Bill, stored: Bill?, queued: List<JSONObject>, restoring: Boolea
     val sameRepeat = stored != null && stored.repeat == b.repeat && stored.repeatUntil == b.repeatUntil && queued.none { it.has("repeat") }
     val sameFreq = stored != null && stored.repeatFreq == b.repeatFreq && queued.none { it.has("repeat_freq") }
     return billJson(b).apply {
-        remove("id"); remove("deleted")
+        remove("id"); remove("deleted"); remove("repeat_day")
         if (b.id > 0) remove("ticket_total") // fixé à la création
         if (restoring) put("deleted", false)
         if (sameRepeat) { remove("repeat"); remove("repeat_until") }

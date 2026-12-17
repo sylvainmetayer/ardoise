@@ -63,6 +63,9 @@ func apiBill(b Bill, attached bool) map[string]any {
 	if b.RepeatSkip != "" {
 		m["repeat_skip"] = b.RepeatSkip
 	}
+	if b.RepeatDay > 0 {
+		m["repeat_day"] = b.RepeatDay
+	}
 	if b.TicketTotal > 0 {
 		m["ticket_total"] = b.TicketTotal // absent d'une dépense seule : l'ancienne appli ne le lit pas
 	}

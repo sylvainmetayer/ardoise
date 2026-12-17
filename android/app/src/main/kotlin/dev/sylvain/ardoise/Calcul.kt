@@ -23,6 +23,7 @@ data class Bill(
     val repeatUntil: String? = null, // AAAA-MM-JJ
     val repeatFreq: Long = 1, // répétée tous les N jours, semaines, mois ou ans ; 1 si le serveur ne la donne pas
     val repeatSkip: String = "", // AAAA-MM-JJ : les échéances jusqu'à ce jour sont sautées ; vide : aucune
+    val repeatDay: Long = 0, // donné par le serveur : le jour du mois visé (29 à 31) quand un mois plus court a fait reculer la date ; 0 sinon
     val ticketTotal: Double = 0.0, // le total du ticket dont c'est une part (saisie par articles), 0 sinon ; fixé à la création
 )
 
@@ -302,21 +303,26 @@ fun nextRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
     while (true) {
         val next = stepRepeat(at, zone) ?: return null
         if (skip == null || next > skip) return next
-        at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond())
+        at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond(), repeatDay = wantedDay(at, zone))
     }
 }
+
+/** Le jour du mois visé : une dépense du 31 passe par le 28 février puis revient au 31, comme sur le serveur. */
+private fun wantedDay(b: Bill, zone: java.time.ZoneId) =
+    maxOf(b.repeatDay, java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone).dayOfMonth.toLong())
 
 private fun stepRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
     val t = java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone)
     val freq = maxOf(b.repeatFreq, 1)
-    // plusMonths garde le jour du mois, ou le dernier quand le mois est plus court (31 janvier + 1 mois = 28 février).
+    // Le jour visé, ou le dernier quand le mois est plus court (31 janvier + 1 mois = 28 février, puis 31 mars).
+    fun months(n: Long) = t.plusMonths(n).let { it.withDayOfMonth(minOf(wantedDay(b, zone).toInt(), it.toLocalDate().lengthOfMonth())) }
     return when (b.repeat) {
         "d" -> t.plusDays(freq)
         "w" -> t.plusDays(7 * freq)
         "b" -> t.plusDays(14)
         "s" -> if (t.dayOfMonth < 15) t.plusDays(15L - t.dayOfMonth) else t.withDayOfMonth(1).plusMonths(1) // le 1er et le 15
-        "m" -> t.plusMonths(freq)
-        "y" -> t.plusMonths(12 * freq)
+        "m" -> months(freq)
+        "y" -> months(12 * freq)
         else -> null
     }?.toLocalDate()
 }
@@ -344,7 +350,7 @@ fun upcoming(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.Zone
             val next = nextRepeat(at, zone) ?: break
             if (next >= end || until != null && next > until) break
             if (next >= start) out[b.categoryId] = (out[b.categoryId] ?: 0.0) + b.amount
-            at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond())
+            at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond(), repeatDay = wantedDay(at, zone))
         }
     }
     return out
