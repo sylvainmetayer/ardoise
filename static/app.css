@@ -151,6 +151,9 @@ body { min-height: 100dvh; }
 .pick-one a:active { background: var(--color-paper-3); }
 .pick-one a[aria-current] { background: var(--color-ink); color: var(--color-paper); font-weight: 700; }
 .stats-period details.more { border: 0; }
+.stats-period form + form { margin-top: var(--space-sm); }
+.stats-cat { font-size: var(--text-sm); }
+.stats-cat a { margin-inline-start: var(--space-xs); }
 /* Le graphique est écrit sur l'ardoise : une colonne par mois, à la craie jaune pour la période choisie. */
 .stats-board { padding-bottom: var(--space-sm); }
 .stats-board .board-row { align-items: center; }

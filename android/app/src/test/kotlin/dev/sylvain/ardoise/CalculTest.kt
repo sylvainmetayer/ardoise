@@ -61,6 +61,13 @@ class CalculTest {
         assertFalse(billJson(b.copy(ticketTotal = 0.0)).has("ticket_total"))
     }
 
+    @Test fun categoriesDesStats() {
+        fun b(cat: Long, deleted: Boolean = false) = Bill(1, "x", "", 1.0, 1, 1, listOf(1), cat, 0, deleted)
+        val cats = listOf(Label(7, "Courses"), Label(5, "Sport"), Label(6, "Vide"), Label(8, "Jetée"))
+        assertEquals(listOf(7L, 5L, 0L), usedCategories(listOf(b(0), b(5), b(7), b(-11), b(8, true)), cats, -11))
+        assertEquals(emptyList<Long>(), usedCategories(listOf(b(-11)), cats, -11))
+    }
+
     @Test fun evolutionSur12Mois() {
         val zone = java.time.ZoneId.of("Europe/Paris")
         fun t(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).atStartOfDay(zone).toEpochSecond()

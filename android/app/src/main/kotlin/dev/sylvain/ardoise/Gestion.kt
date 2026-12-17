@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -29,6 +30,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -140,6 +142,12 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     var dFrom by rememberSaveable { mutableStateOf("") } // le brouillon du dialogue
     var dTo by rememberSaveable { mutableStateOf("") }
     var people by rememberSaveable { mutableStateOf(false) }
+    var only by rememberSaveable { mutableStateOf<Long?>(null) } // une seule catégorie, 0 : sans ; nul : toutes
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val categories = d.categories.associate { it.id to it.name }
+    val choices = remember(d.bills, d.categories, d.reimbursementCategory) { usedCategories(d.bills, d.categories, d.reimbursementCategory) }
+    val one = only?.takeIf { it in choices } // sa dernière dépense a pu partir : toutes
+    val bills = remember(d.bills, one) { if (one == null) d.bills else d.bills.filter { it.categoryId == one } }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
     val thisMonth = YearMonth.from(today)
@@ -158,18 +166,41 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
         2 -> Long.MAX_VALUE
         else -> month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond()
     }
-    val s = remember(d.bills, from, to, d.reimbursementCategory) { stats(d.bills, from, to, d.reimbursementCategory) }
-    val evol = remember(d.bills, d.reimbursementCategory, today) { evolution(d.bills, today, zone, d.reimbursementCategory) }
+    val s = remember(bills, from, to, d.reimbursementCategory) { stats(bills, from, to, d.reimbursementCategory) }
+    val evol = remember(bills, d.reimbursementCategory, today) { evolution(bills, today, zone, d.reimbursementCategory) }
     val shares = remember(s, d.members) { s.shares(d.members) }
     // Ce qui tombera encore ce mois-ci ; les répétitions d'un projet archivé sont arrêtées.
-    val coming = remember(d.bills, today, period, d.project.archived) { if (period == 0 && !d.project.archived) upcoming(d.bills, today, zone) else emptyMap() }
+    val coming = remember(bills, today, period, d.project.archived) { if (period == 0 && !d.project.archived) upcoming(bills, today, zone) else emptyMap() }
     // Une catégorie plafonnée sans dépense se montre si quelque chose y est à venir.
     val expected = coming.filter { (id, next) -> next >= 0.005 && id !in s.byCategory && (budgets?.get(id) ?: 0.0) > 0 }.keys.map { it to 0.0 }
     val rows = s.byCategory.entries.sortedByDescending { it.value }.map { it.key to it.value } + expected
-    val categories = d.categories.associate { it.id to it.name }
     val cur = d.project.currency
-    val usual = remember(d.bills, month, period, d.reimbursementCategory) { if (period == 0 || period == 3) usualMonth(d.bills, month, zone, d.reimbursementCategory) else null }
+    val usual = remember(d.bills, one, month, period, d.reimbursementCategory) {
+        // Sur tout le projet, même pour une seule catégorie : sa moyenne est alors celle de sa ligne parmi les autres.
+        val u = if (period == 0 || period == 3) usualMonth(d.bills, month, zone, d.reimbursementCategory) else null
+        if (one == null) u else u?.copy(total = u.byCategory[one] ?: 0.0)
+    }
     val periods = listOf(R.string.stats_month, R.string.stats_year, R.string.stats_all)
+    @Composable
+    fun categoryName(id: Long) = categories[id]?.ifBlank { null } ?: stringResource(R.string.stats_no_category)
+    if (choosing) AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(stringResource(R.string.form_category)) },
+        text = {
+            LazyColumn {
+                items(listOf<Long?>(null) + choices) { id ->
+                    Row(
+                        Modifier.fillMaxWidth().selectable(selected = one == id, role = Role.RadioButton) { only = id; choosing = false }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = one == id, onClick = null)
+                        Text(if (id == null) stringResource(R.string.stats_all_categories) else categoryName(id), Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } },
+    )
     if (dating) {
         val valid = dFrom.isNotEmpty() && dTo.isNotEmpty() && dFrom <= dTo // des dates « 2026-08-01 » se comparent comme du texte
         AlertDialog(
@@ -193,6 +224,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                     FilterChip(selected = period == i, onClick = { period = i }, label = { Text(stringResource(label)) })
                 }
                 FilterChip(selected = period == 4, onClick = { dFrom = sFrom; dTo = sTo; dating = true }, label = { Text(stringResource(R.string.dates_free)) })
+                if (choices.size > 1) FilterChip(selected = one != null, onClick = { choosing = true }, label = { Text(if (one == null) stringResource(R.string.stats_one_category) else categoryName(one)) })
             }
             StatsBoard(
                 when (period) {
@@ -232,7 +264,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
             val open = Opening(id, when (period) { 0 -> 1; 1 -> 3; 2 -> 0; 3 -> 4; else -> 5 }, if (period == 3) touched else "", if (period == 4) sFrom else "", if (period == 4) sTo else "")
             Column(Modifier.clickable(onClickLabel = stringResource(R.string.stats_open_bills)) { onOpen(open) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row {
-                    Text(categories[id]?.ifBlank { null } ?: stringResource(R.string.stats_no_category), Modifier.weight(1f))
+                    Text(categoryName(id), Modifier.weight(1f))
                     Text(if (cap == null) money(spent, cur) else stringResource(R.string.stats_of_cap, money(spent, cur), money(cap, cur)))
                 }
                 if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)

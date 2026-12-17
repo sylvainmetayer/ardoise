@@ -175,6 +175,12 @@ fun evolution(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.Zon
     return totals.mapIndexed { i, t -> last.minusMonths(11L - i) to t }
 }
 
+/** Les catégories qui ont des dépenses, hors remboursements : dans l'ordre du projet, puis 0 (sans). */
+fun usedCategories(bills: List<Bill>, categories: List<Label>, reimbursementCategory: Long): List<Long> {
+    val used = bills.filter { !it.deleted && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) }.map { it.categoryId }.toSet()
+    return categories.map { it.id }.filter { it in used } + listOf(0L).filter { it in used }
+}
+
 /** Ce que le projet dépense d'habitude par mois, en tout et par catégorie. */
 data class Usual(val total: Double, val byCategory: Map<Long, Double>)
 

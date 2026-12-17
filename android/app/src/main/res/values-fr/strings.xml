@@ -158,6 +158,8 @@
     <string name="stats_all">Tout le projet</string>
     <string name="stats_total">Total : %1$s</string>
     <string name="stats_help">Hors remboursements.</string>
+    <string name="stats_one_category">Une catégorie…</string>
+    <string name="stats_all_categories">Toutes les catégories</string>
     <string name="stats_categories">Catégories</string>
     <string name="stats_people">Personnes</string>
     <string name="stats_paid">A payé</string>

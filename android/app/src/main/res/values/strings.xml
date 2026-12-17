@@ -157,6 +157,8 @@
     <string name="stats_all">The whole project</string>
     <string name="stats_total">Total: %1$s</string>
     <string name="stats_help">Reimbursements left out.</string>
+    <string name="stats_one_category">One category…</string>
+    <string name="stats_all_categories">All categories</string>
     <string name="stats_categories">Categories</string>
     <string name="stats_people">People</string>
     <string name="stats_paid">Paid</string>

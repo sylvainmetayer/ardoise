@@ -664,6 +664,38 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		idx[m.ID] = m
 	}
 	none := c.page.T("Sans catégorie")
+	// ?cat= : toute la page pour une seule catégorie. Une catégorie inconnue ou sans dépense est ignorée.
+	var choices []option
+	catQ, catName := "", ""
+	used := map[int64]bool{}
+	for _, b := range bills {
+		if b.CategoryID != categoryReimburse {
+			if labels["categories"][b.CategoryID] == "" {
+				used[0] = true
+			} else {
+				used[b.CategoryID] = true
+			}
+		}
+	}
+	all, keep := bills, func(int64) bool { return true } // all : l'habitude se compte depuis le début du projet, pas de la catégorie
+	for id := range used {
+		o := option{strconv.FormatInt(id, 10), labels["categories"][id]}
+		if id == 0 {
+			o = option{"none", none}
+		}
+		choices = append(choices, o)
+		if o.Value == q.Get("cat") {
+			catQ, catName = o.Value, o.Label
+			keep = func(cat int64) bool { // « sans » compte aussi les catégories disparues
+				return cat == id || id == 0 && cat != categoryReimburse && labels["categories"][cat] == ""
+			}
+			bills = slices.DeleteFunc(slices.Clone(all), func(b Bill) bool { return !keep(b.CategoryID) })
+		}
+	}
+	sort.Slice(choices, func(i, j int) bool {
+		a, b := choices[i], choices[j]
+		return a.Value != "none" && (b.Value == "none" || fold(a.Label) < fold(b.Label) || fold(a.Label) == fold(b.Label) && a.Value < b.Value)
+	})
 	paid, owed := map[int64]float64{}, map[int64]float64{}
 	catIDs := map[string]map[int64]bool{}                                                     // les catégories qui portent un même nom : la ligne ne mène à la liste que s'il n'y en a qu'une
 	byCat, byPM, thisMonth := map[string]float64{}, map[string]float64{}, map[int64]float64{} // thisMonth : par catégorie, pour les plafonds
@@ -742,6 +774,9 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		if view != "categories" {
 			v.Set("vue", view)
 		}
+		if catQ != "" {
+			v.Set("cat", catQ)
+		}
 		return c.page.Base + "/stats?" + v.Encode()
 	}
 	type topBill struct {
@@ -768,8 +803,10 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Usual                float64
 		UsualMonths          int    // 0 : la période n'est pas un mois, ou le projet est trop jeune pour une habitude
 		PrevNote             string // l'écart avec l'année précédente, en toutes lettres
+		Cat, CatName, AllURL string // la seule catégorie montrée ; AllURL revient à toutes
+		Cats                 []option
 	}{page: c.page, View: view, Period: period, Count: count, Total: total, ByCat: statRows(byCat, byAmount(byCat)),
-		ByPM: statRows(byPM, byAmount(byPM))}
+		ByPM: statRows(byPM, byAmount(byPM)), Cat: catQ, CatName: catName, Cats: choices}
 	// Les mêmes dates que la période : la liste donne le même total que la ligne.
 	listQ := url.Values{}
 	if period != "tout" {
@@ -814,9 +851,18 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	if from.Day() == 1 && (period == "mois" || to.Equal(from.AddDate(0, 1, 0).Add(-time.Second))) {
 		var usual map[int64]float64
-		usual, data.Usual, data.UsualMonths = usualMonth(bills, from)
+		usual, data.Usual, data.UsualMonths = usualMonth(all, from)
 		byName := map[string]float64{}
+		if catQ != "" {
+			data.Usual = 0
+		}
 		for id, v := range usual {
+			if !keep(id) {
+				continue
+			}
+			if catQ != "" {
+				data.Usual += v
+			}
 			name := labels["categories"][id]
 			if name == "" {
 				name = none
@@ -849,7 +895,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	for _, l := range cats {
 		limit, ok := caps[l.ID]
-		if !ok || l.Name == nil {
+		if !ok || l.Name == nil || catQ != "" && catQ != strconv.FormatInt(l.ID, 10) {
 			continue
 		}
 		spent := thisMonth[l.ID]
@@ -891,6 +937,13 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		if o.value == period {
 			data.PeriodName = c.page.T(o.name)
 		}
+	}
+	if catQ != "" {
+		v := maps.Clone(here)
+		if view != "categories" {
+			v.Set("vue", view)
+		}
+		data.AllURL = c.page.Base + "/stats?" + v.Encode()
 	}
 	for _, o := range []option{{"categories", "Catégories"}, {"personnes", "Personnes"}, {"depenses", "Dépenses"}} {
 		data.Views = append(data.Views, statLink{c.page.T(o.Label), link(here, o.Value) + "#detail", o.Value == view})
