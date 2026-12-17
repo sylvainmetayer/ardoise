@@ -98,7 +98,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.7.0")
     constraints {
         // camera-view amène la 1.1.0, que Google Play signale comme obsolète ; l'appli ne s'en sert pas.
-        implementation("androidx.fragment:fragment:1.9.1")
+        implementation("androidx.fragment:fragment:1.9.2")
     }
     implementation("com.google.zxing:core:3.5.4") // les QR codes des liens d'invité : les dessiner, en lire un
     // Exécute les modèles de lecture de ticket sur le téléphone : la compilation réduite et sans télémétrie d'android/ocr.
@@ -107,5 +107,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0") // les ViewModel, sans téléphone
     testImplementation("org.xerial:sqlite-jdbc:3.55.0.0") // le schéma de la base du téléphone, sans téléphone
-    testImplementation("org.json:json:20260814") // org.json d'Android n'existe pas dans les tests du poste
+    testImplementation("org.json:json:20261213") // org.json d'Android n'existe pas dans les tests du poste
 }
