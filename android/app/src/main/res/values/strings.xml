@@ -178,9 +178,29 @@
     <string name="manage_weight">Shares</string>
     <string name="manage_weight_help">2: counts double in each shared expense.</string>
     <string name="manage_active">Active</string>
-    <string name="manage_name_taken">A person of the project already has this name.</string>
+    <string name="manage_name_taken">This name is already taken in this project.</string>
     <string name="manage_refused">Value refused: check the name and the numbers.</string>
     <string name="manage_forbidden">Your access to this project does not allow this.</string>
+    <string name="manage_missing">Not found: already removed, or the server is not up to date.</string>
+    <string name="labels_title">Categories and payment methods</string>
+    <string name="labels_bar">Categories, methods</string> <!-- le titre entier ne tient pas dans le bandeau -->
+    <string name="labels_entry_help">Add, rename or remove.</string>
+    <string name="labels_modes">Payment methods</string>
+    <string name="labels_edit">Edit</string>
+    <string name="labels_new_category">Add a category</string>
+    <string name="labels_new_mode">Add a payment method</string>
+    <string name="labels_remove">Remove</string>
+    <string name="labels_remove_title">Remove “%1$s”?</string>
+    <string name="labels_remove_unused">No expense uses it.</string>
+    <string name="labels_remove_final">This cannot be undone.</string>
+    <plurals name="labels_remove_category">
+        <item quantity="one">%1$d expense will stay, without a category.</item>
+        <item quantity="other">%1$d expenses will stay, without a category.</item>
+    </plurals>
+    <plurals name="labels_remove_mode">
+        <item quantity="one">%1$d expense will stay, without a payment method.</item>
+        <item quantity="other">%1$d expenses will stay, without a payment method.</item>
+    </plurals>
     <string name="manage_links">Guest links</string>
     <string name="manage_new_link">New guest link</string>
     <string name="manage_link_who">This link stands for:</string>
@@ -194,7 +214,7 @@
     <string name="manage_budgets_help">An amount per category, empty for no cap.</string>
     <string name="manage_budgets_save">Save the caps</string>
     <string name="manage_more">Everything else</string>
-    <string name="manage_site_help">Sharing with another account, categories, archiving, import and export happen on the website.</string>
+    <string name="manage_site_help">Sharing with another account, category icons, archiving, import and export happen on the website.</string>
     <string name="manage_site">Open on the website</string>
     <string name="project_new">New project</string>
     <string name="project_name">Project name</string>

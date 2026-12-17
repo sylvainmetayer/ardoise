@@ -5,6 +5,9 @@ import org.json.JSONObject
 
 data class Label(val id: Long, val name: String)
 
+/** Les deux listes d'un projet, telles que l'API les nomme. */
+enum class LabelKind(val path: String) { CATEGORY("categories"), MODE("payment-modes") }
+
 data class SyncAnswer(
     val nextSince: Long,
     val project: Project,

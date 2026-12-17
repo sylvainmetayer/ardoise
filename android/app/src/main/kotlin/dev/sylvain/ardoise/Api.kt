@@ -77,6 +77,16 @@ class Api(private val server: String, private val token: String? = null) : Remot
         call("PATCH", "${project(pid)}/members/$id", o.toString())
     }
 
+    /** id 0 : une nouvelle ligne. L'icône, que le téléphone ne montre pas, reste celle du serveur. */
+    fun saveLabel(pid: String, kind: LabelKind, id: Long, name: String) {
+        val body = JSONObject().put("name", name).toString()
+        if (id == 0L) call("POST", "${project(pid)}/${kind.path}", body) else call("PATCH", "${project(pid)}/${kind.path}/$id", body)
+    }
+
+    fun deleteLabel(pid: String, kind: LabelKind, id: Long) {
+        call("DELETE", "${project(pid)}/${kind.path}/$id", null)
+    }
+
     private fun link(o: JSONObject) = GuestLink(o.getLong("id"), o.optString("label"), o.getInt("access_level"), o.getString("url"))
 
     fun links(pid: String): List<GuestLink> = org.json.JSONArray(call("GET", "${project(pid)}/links", null)).let { a -> (0 until a.length()).map { link(a.getJSONObject(it)) } }

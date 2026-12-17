@@ -117,6 +117,11 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+apiV1+"/projects", s.api(s.apiNewProject))
 	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/members", s.api(s.apiSaveMember))
 	mux.HandleFunc("PATCH "+apiV1+"/projects/{pid}/members/{mid}", s.api(s.apiSaveMember))
+	for seg, table := range map[string]string{"categories": "categories", "payment-modes": "payment_modes"} {
+		mux.HandleFunc("POST "+apiV1+"/projects/{pid}/"+seg, s.api(s.apiSaveLabel(table)))
+		mux.HandleFunc("PATCH "+apiV1+"/projects/{pid}/"+seg+"/{lid}", s.api(s.apiSaveLabel(table)))
+		mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/"+seg+"/{lid}", s.api(s.apiDeleteLabel(table)))
+	}
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/links", s.api(s.apiLinks))
 	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/links", s.api(s.apiNewLink))
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/links/{lid}", s.api(s.apiDeleteLink))

@@ -179,9 +179,31 @@
     <string name="manage_weight">Parts</string>
     <string name="manage_weight_help">2 : compte double dans chaque dépense partagée.</string>
     <string name="manage_active">Active</string>
-    <string name="manage_name_taken">Une personne du projet porte déjà ce nom.</string>
+    <string name="manage_name_taken">Ce nom est déjà pris dans ce projet.</string>
     <string name="manage_refused">Valeur refusée : vérifiez le nom et les nombres.</string>
     <string name="manage_forbidden">Votre accès à ce projet ne permet pas cette action.</string>
+    <string name="manage_missing">Introuvable : déjà retiré, ou le serveur n’est pas à jour.</string>
+    <string name="labels_title">Catégories et moyens de paiement</string>
+    <string name="labels_bar">Catégories et moyens</string> <!-- le titre entier ne tient pas dans le bandeau -->
+    <string name="labels_entry_help">Ajouter, renommer ou retirer.</string>
+    <string name="labels_modes">Moyens de paiement</string>
+    <string name="labels_edit">Modifier</string>
+    <string name="labels_new_category">Ajouter une catégorie</string>
+    <string name="labels_new_mode">Ajouter un moyen de paiement</string>
+    <string name="labels_remove">Retirer</string>
+    <string name="labels_remove_title">Retirer « %1$s » ?</string>
+    <string name="labels_remove_unused">Aucune dépense ne l’utilise.</string>
+    <string name="labels_remove_final">C’est sans retour.</string>
+    <plurals name="labels_remove_category">
+        <item quantity="one">%1$d dépense restera, sans catégorie.</item>
+        <item quantity="other">%1$d dépenses resteront, sans catégorie.</item>
+        <item quantity="many">%1$d dépenses resteront, sans catégorie.</item>
+    </plurals>
+    <plurals name="labels_remove_mode">
+        <item quantity="one">%1$d dépense restera, sans moyen de paiement.</item>
+        <item quantity="other">%1$d dépenses resteront, sans moyen de paiement.</item>
+        <item quantity="many">%1$d dépenses resteront, sans moyen de paiement.</item>
+    </plurals>
     <string name="manage_links">Liens d’invité</string>
     <string name="manage_new_link">Nouveau lien d’invité</string>
     <string name="manage_link_who">Ce lien représente :</string>
@@ -195,7 +217,7 @@
     <string name="manage_budgets_help">Un montant par catégorie, vide pour aucun plafond.</string>
     <string name="manage_budgets_save">Enregistrer les plafonds</string>
     <string name="manage_more">Le reste</string>
-    <string name="manage_site_help">Partage avec un autre compte, catégories, archivage, import et export se font sur le site.</string>
+    <string name="manage_site_help">Partage avec un autre compte, icônes des catégories, archivage, import et export se font sur le site.</string>
     <string name="manage_site">Ouvrir sur le site</string>
     <string name="project_new">Nouveau projet</string>
     <string name="project_name">Nom du projet</string>

@@ -56,6 +56,8 @@ interface Depot {
     suspend fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double>
     suspend fun addMember(pid: String, name: String, weight: Double)
     suspend fun patchMember(pid: String, id: Long, name: String?, weight: Double?, activated: Boolean?)
+    suspend fun saveLabel(pid: String, kind: LabelKind, id: Long, name: String)
+    suspend fun deleteLabel(pid: String, kind: LabelKind, id: Long)
     suspend fun links(pid: String): List<GuestLink>
     suspend fun newLink(pid: String, memberId: Long, level: Int): GuestLink
     suspend fun deleteLink(pid: String, id: Long)
@@ -127,6 +129,8 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun setBudgets(pid: String, budgets: Map<Long, Double>) = io { api.setBudgets(pid, budgets) }
     override suspend fun addMember(pid: String, name: String, weight: Double) = io { api.addMember(pid, name, weight) }
     override suspend fun patchMember(pid: String, id: Long, name: String?, weight: Double?, activated: Boolean?) = io { api.patchMember(pid, id, name, weight, activated) }
+    override suspend fun saveLabel(pid: String, kind: LabelKind, id: Long, name: String) = io { api.saveLabel(pid, kind, id, name) }
+    override suspend fun deleteLabel(pid: String, kind: LabelKind, id: Long) = io { api.deleteLabel(pid, kind, id) }
     override suspend fun links(pid: String) = io { api.links(pid) }
     override suspend fun newLink(pid: String, memberId: Long, level: Int) = io { api.newLink(pid, memberId, level) }
     override suspend fun deleteLink(pid: String, id: Long) = io { api.deleteLink(pid, id) }

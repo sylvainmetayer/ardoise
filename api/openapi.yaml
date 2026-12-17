@@ -55,6 +55,12 @@ components:
         name: { type: string, minLength: 1, maxLength: 100, description: no slash, unique in the project }
         weight: { type: number, exclusiveMinimum: 0, maximum: 1000 }
         activated: { type: boolean }
+    LabelInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: unique in the list }
+        icon: { type: string, maxLength: 8 }
     Link:
       type: object
       required: [id, label, access_level, member_id, has_password, url]
@@ -249,6 +255,114 @@ paths:
           description: Another person of the project has this name.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/categories:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    post:
+      summary: Add a category (maintainers and administrators)
+      description: name is required. 100 lines at most.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LabelInput" } } }
+      responses:
+        "201":
+          description: The category.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The name is already in the list.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/categories/{lid}:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { name: lid, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Rename a category or change its icon
+      description: Only the fields sent change.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LabelInput" } } }
+      responses:
+        "200":
+          description: The category.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The name is already in the list.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      summary: Remove a category
+      description: Its expenses stay, without any category.
+      responses:
+        "204": { description: Removed, or already gone. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/payment-modes:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    post:
+      summary: Add a payment method (maintainers and administrators)
+      description: name is required. 100 lines at most.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LabelInput" } } }
+      responses:
+        "201":
+          description: The payment method.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The name is already in the list.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/payment-modes/{lid}:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { name: lid, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Rename a payment method or change its icon
+      description: Only the fields sent change.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LabelInput" } } }
+      responses:
+        "200":
+          description: The payment method.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The name is already in the list.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      summary: Remove a payment method
+      description: Its expenses stay, without any payment method.
+      responses:
+        "204": { description: Removed, or already gone. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
   /projects/{pid}/links:
     parameters:

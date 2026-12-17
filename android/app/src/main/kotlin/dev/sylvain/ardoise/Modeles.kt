@@ -393,6 +393,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
                         e is ApiException && e.status == 409 -> R.string.manage_name_taken
                         e is ApiException && e.status == 422 -> R.string.manage_refused
                         e is ApiException && e.status == 403 -> R.string.manage_forbidden
+                        e is ApiException && e.status == 404 -> R.string.manage_missing
                         e is ApiException -> R.string.sync_failed
                         else -> R.string.error_network
                     },
@@ -410,6 +411,8 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
 
     fun addMember(name: String, weight: Double) = manage { depot.addMember(pid, name, weight) }
     fun patchMember(id: Long, name: String?, weight: Double?, activated: Boolean?) = manage { depot.patchMember(pid, id, name, weight, activated) }
+    fun saveLabel(kind: LabelKind, id: Long, name: String) = manage { depot.saveLabel(pid, kind, id, name) }
+    fun deleteLabel(kind: LabelKind, id: Long) = manage { depot.deleteLabel(pid, kind, id) }
     /** Nul sans réseau, ou si le serveur est d'avant l'historique. */
     suspend fun history(id: Long): History? = runCatching { depot.history(pid, id) }.getOrNull()
     fun setBudgets(budgets: Map<Long, Double>) = manage {

@@ -51,6 +51,8 @@ private class FakeDepot : Depot {
     override suspend fun budgets(pid: String): Map<Long, Double> { net(); return mapOf(5L to 100.0) }
     override suspend fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double> { net(); return budgets }
     override suspend fun addMember(pid: String, name: String, weight: Double) { net(); calls += "add $name" }
+    override suspend fun saveLabel(pid: String, kind: LabelKind, id: Long, name: String) { net(); calls += "label ${kind.path} $id $name" }
+    override suspend fun deleteLabel(pid: String, kind: LabelKind, id: Long) { net(); calls += "unlabel ${kind.path} $id" }
     override suspend fun patchMember(pid: String, id: Long, name: String?, weight: Double?, activated: Boolean?) { net() }
     override suspend fun links(pid: String): List<GuestLink> { net(); return guests.toList() }
     override suspend fun newLink(pid: String, memberId: Long, level: Int): GuestLink { net(); return GuestLink(7, "Zoé", level, "https://ardoise.example/i/jeton").also { guests += it } }
@@ -158,6 +160,13 @@ class ModelesTest {
         vm.addMember("Zoé", 1.0)
         assertEquals(listOf("add Zoé"), depot.calls)
         assertEquals(2, depot.synced) // une action réussie relit le projet
+        vm.saveLabel(LabelKind.MODE, 0, "Chèque")
+        vm.deleteLabel(LabelKind.CATEGORY, 5)
+        assertEquals(listOf("label payment-modes 0 Chèque", "unlabel categories 5"), depot.calls.drop(1))
+        depot.failure = ApiException(404, "unknown route") // un serveur d'avant ces adresses
+        vm.deleteLabel(LabelKind.CATEGORY, 5)
+        assertEquals(R.string.manage_missing, vm.uiState.value.manageError)
+        depot.failure = null
         vm.newLink(1, 2)
         assertEquals("https://ardoise.example/i/jeton", vm.uiState.value.share)
         assertEquals(1, vm.uiState.value.links?.size)

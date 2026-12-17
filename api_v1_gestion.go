@@ -150,6 +150,104 @@ func (s *server) apiSaveMember(w http.ResponseWriter, r *http.Request, c apiCtx)
 	return nil
 }
 
+// apiSaveLabel ajoute une catégorie ou un moyen de paiement (POST), ou le change (PATCH : seuls les champs envoyés changent).
+func (s *server) apiSaveLabel(table string) func(http.ResponseWriter, *http.Request, apiCtx) error {
+	return func(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+		p, ok, err := s.apiProj(w, r, c, levelMaintainer)
+		if !ok || err != nil {
+			return err
+		}
+		var in struct {
+			Name *string `json:"name"`
+			Icon *string `json:"icon"`
+		}
+		if !readJSON(w, r, &in) {
+			return nil
+		}
+		var id int64
+		var name, icon string
+		status := http.StatusCreated
+		if r.Method == http.MethodPatch {
+			id, status = pathID(r, "lid"), http.StatusOK
+			l, err := s.labelByID(p.ID, table, id)
+			if errors.Is(err, errNotFound) {
+				apiError(w, http.StatusNotFound, "not found in this project")
+				return nil
+			} else if err != nil {
+				return err
+			}
+			if l.Name != nil {
+				name = *l.Name
+			}
+			if l.Icon != nil {
+				icon = *l.Icon
+			}
+		}
+		if in.Name != nil {
+			name = strings.TrimSpace(*in.Name)
+		}
+		if in.Icon != nil {
+			icon = strings.TrimSpace(*in.Icon)
+		}
+		err = s.st.SaveLabel(p.ID, table, id, name, icon, s.now())
+		switch {
+		case errors.Is(err, errLabelInvalid):
+			apiError(w, http.StatusUnprocessableEntity, "name must have 1 to 100 characters, icon 8 at most")
+			return nil
+		case errors.Is(err, errLabelTaken):
+			apiError(w, http.StatusConflict, "this name is already in the list")
+			return nil
+		case errors.Is(err, errLabelFull):
+			apiError(w, http.StatusUnprocessableEntity, "this list is full")
+			return nil
+		case errors.Is(err, errNotFound):
+			apiError(w, http.StatusNotFound, "not found in this project")
+			return nil
+		case err != nil:
+			return err
+		}
+		labels, err := s.st.Labels(p.ID, table, "m")
+		if err != nil {
+			return err
+		}
+		for _, l := range labels { // un nom ajouté est seul de son nom dans la liste
+			if l.ID == id || id == 0 && l.Name != nil && *l.Name == name {
+				writeJSON(w, status, apiLabels([]Label{l})[0])
+				return nil
+			}
+		}
+		return errNotFound
+	}
+}
+
+func (s *server) labelByID(pid, table string, id int64) (Label, error) {
+	labels, err := s.st.Labels(pid, table, "m")
+	if err != nil {
+		return Label{}, err
+	}
+	for _, l := range labels {
+		if l.ID == id {
+			return l, nil
+		}
+	}
+	return Label{}, errNotFound
+}
+
+// apiDeleteLabel : les dépenses de la ligne retirée restent, sans catégorie ou sans moyen de paiement.
+func (s *server) apiDeleteLabel(table string) func(http.ResponseWriter, *http.Request, apiCtx) error {
+	return func(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+		p, ok, err := s.apiProj(w, r, c, levelMaintainer)
+		if !ok || err != nil {
+			return err
+		}
+		if _, err := s.st.DeleteLabel(p.ID, table, pathID(r, "lid"), s.now()); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent) // retiré, ou il n'existait déjà plus
+		return nil
+	}
+}
+
 func (s *server) apiLink(l Link) map[string]any {
 	return map[string]any{"id": l.ID, "label": l.Label, "access_level": l.Level, "member_id": l.MemberID,
 		"has_password": l.HasPw, "url": s.publicURL + "/i/" + url.PathEscape(l.Token)}

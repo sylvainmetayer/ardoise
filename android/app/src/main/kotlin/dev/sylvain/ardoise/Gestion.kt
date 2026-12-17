@@ -253,7 +253,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
 /** Les personnes, les liens d'invité et les plafonds du projet, selon ce que le niveau d'accès permet. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean, onRepeats: () -> Unit) {
+fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean, onRepeats: () -> Unit, onLabels: () -> Unit) {
     val context = LocalContext.current
     val maintainer = d.project.accessLevel >= 3 && !d.project.archived
     val admin = d.project.accessLevel >= 4 && !d.project.archived
@@ -379,6 +379,14 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
             )
             HorizontalDivider()
         }
+        if (maintainer) item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.labels_title)) },
+                supportingContent = { Text(stringResource(R.string.labels_entry_help)) },
+                modifier = Modifier.clickable(role = Role.Button, onClick = onLabels),
+            )
+            HorizontalDivider()
+        }
         if (admin) {
             item { Heading(R.string.manage_links) }
             items(ui.links.orEmpty(), key = { "l" + it.id }) { l ->
@@ -428,6 +436,75 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
                 OutlinedButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vm.site))) }
                 }) { Text(stringResource(R.string.manage_site)) }
+            }
+        }
+    }
+}
+
+/** Les catégories et les moyens de paiement du projet. Par le réseau, comme le reste de l'onglet Projet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LabelsScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, onBack: () -> Unit) {
+    val canEdit = d.project.accessLevel >= 3 && !d.project.archived && !ui.managing
+    var editing by remember { mutableStateOf<Pair<LabelKind, Label>?>(null) } // id 0 : une nouvelle ligne
+    var removing by remember { mutableStateOf<Pair<LabelKind, Label>?>(null) } // à confirmer
+    DisposableEffect(vm) { onDispose { vm.manageLeft() } }
+    editing?.let { (kind, l) ->
+        var name by remember(l) { mutableStateOf(l.name) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(stringResource(if (l.id != 0L) R.string.labels_edit else if (kind == LabelKind.CATEGORY) R.string.labels_new_category else R.string.labels_new_mode)) },
+            text = {
+                Column {
+                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.manage_name)) }, singleLine = true)
+                    if (l.id != 0L) TextButton(onClick = { editing = null; removing = kind to l }) { Text(stringResource(R.string.labels_remove), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = canEdit && name.isNotBlank(), onClick = {
+                    editing = null
+                    if (name.trim() != l.name) vm.saveLabel(kind, l.id, name.trim())
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    removing?.let { (kind, l) ->
+        // La corbeille perd la ligne aussi, mais n'est pas comptée.
+        val n = d.bills.count { (if (kind == LabelKind.CATEGORY) it.categoryId else it.paymentModeId) == l.id }
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.labels_remove_title, l.name)) },
+            text = {
+                Text(
+                    (if (n == 0) stringResource(R.string.labels_remove_unused) else pluralStringResource(if (kind == LabelKind.CATEGORY) R.plurals.labels_remove_category else R.plurals.labels_remove_mode, n, n)) +
+                        " " + stringResource(R.string.labels_remove_final),
+                )
+            },
+            confirmButton = { TextButton(enabled = canEdit, onClick = { removing = null; vm.deleteLabel(kind, l.id) }) { Text(stringResource(R.string.labels_remove)) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    Scaffold(topBar = {
+        BoardBar(stringResource(R.string.labels_bar), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
+    }) { padding ->
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (ui.managing) item { Loading() }
+            if (ui.manageError != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(ui.manageError) } }
+            listOf(LabelKind.CATEGORY to d.categories, LabelKind.MODE to d.paymentModes).forEach { (kind, labels) ->
+                item { Heading(if (kind == LabelKind.CATEGORY) R.string.stats_categories else R.string.labels_modes) }
+                items(labels.filter { it.name.isNotBlank() }, key = { kind.path + it.id }) { l ->
+                    ListItem(
+                        headlineContent = { Text(l.name) },
+                        modifier = if (canEdit) Modifier.clickable(onClickLabel = stringResource(R.string.labels_edit)) { editing = kind to l } else Modifier,
+                    )
+                    HorizontalDivider()
+                }
+                item {
+                    TextButton(enabled = canEdit, onClick = { editing = kind to Label(0, "") }, modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Text(stringResource(if (kind == LabelKind.CATEGORY) R.string.labels_new_category else R.string.labels_new_mode))
+                    }
+                }
             }
         }
     }

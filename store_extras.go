@@ -280,7 +280,8 @@ func (s *Store) MoveBill(fromProject string, id int64, nb *Bill, owers []int64) 
 
 // Budgets rend le plafond mensuel de chaque catégorie qui en a un.
 func (s *Store) Budgets(projectID string) (map[int64]float64, error) {
-	rows, err := s.db.Query(`SELECT category_id, amount FROM budgets WHERE project_id=?`, projectID)
+	rows, err := s.db.Query(`SELECT category_id, amount FROM budgets WHERE project_id=?
+		AND category_id IN (SELECT id FROM categories)`, projectID) // une catégorie retirée avant la 0.16.0 a laissé son plafond
 	if err != nil {
 		return nil, err
 	}
