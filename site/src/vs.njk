@@ -1,0 +1,89 @@
+---
+layout: base.njk
+pagination:
+  data: vs
+  size: 1
+  alias: p
+permalink: "{{ p.url }}"
+eleventyExcludeFromCollections: true
+eleventyComputed:
+  title: "{{ p.title }}"
+---
+{% include "header.njk" %}
+{%- set v = p.vs %}
+
+<main id="contenu">
+<section class="band band--s" aria-labelledby="h-vs">
+  <div class="container">
+    <h1 id="h-vs">{{ v.h1 }}</h1>
+    <p class="lead lead--wide">{{ v.lead }}</p>
+    <p class="acts">
+      <a class="btn btn-primary" href="{{ p.demo }}">{{ v.demo }}<span class="visually-hidden"> {{ p.external }}</span></a>
+      <a class="btn" href="{{ p.home }}">{{ v.home }}</a>
+    </p>
+  </div>
+</section>
+
+<section class="band band--s band--rule" aria-label="{{ v.caption }}">
+  <div class="container">
+    <div class="vs" tabindex="0" role="group" aria-label="{{ v.caption }}">
+    <table>
+      <caption>{{ v.caption }} <span class="vs__asof">{{ v.asOf }}</span></caption>
+      <thead><tr><td></td><th scope="col">Ardoise</th><th scope="col">{{ v.name }}</th></tr></thead>
+      <tbody>
+        {%- for r in v.rows %}
+        <tr><th scope="row">{{ r[0] }}</th><td>{{ r[1] }}</td><td>{{ r[2] }}</td></tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+{%- for part in [[v.theirsH2, v.theirs], [v.oursH2, v.ours]] %}
+<section class="band band--s band--rule" aria-labelledby="h-vs{{ loop.index }}">
+  <div class="container pair">
+    <h2 id="h-vs{{ loop.index }}">{{ part[0] }}</h2>
+    <div class="pair__body">
+      <ul class="plain">
+        {%- for i in part[1] %}
+        <li>{{ i }}</li>
+        {%- endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+{%- endfor %}
+
+<section class="band band--s band--rule" aria-labelledby="h-move">
+  <div class="container pair">
+    <h2 id="h-move">{{ v.moveH2 }}</h2>
+    <div class="pair__body">
+      <p>{{ v.move }}</p>
+      {% if v.moveLink %}<p><a class="btn" href="{{ p.readme }}">{{ v.moveLink }}<span class="visually-hidden"> {{ p.external }}</span></a></p>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="band band--s band--rule" aria-labelledby="h-sources">
+  <div class="container pair">
+    <h2 id="h-sources">{{ v.sourcesH2 }}</h2>
+    <div class="pair__body">
+      <p>{{ v.asOf }}</p>
+      <ul class="links">
+        {%- for s in v.sources %}
+        <li><a href="{{ s[0] }}">{{ s[1] }}<span class="visually-hidden"> {{ p.external }}</span></a></li>
+        {%- endfor %}
+      </ul>
+      <h3>{{ v.othersH2 }}</h3>
+      <ul class="links">
+        {%- for o in v.others %}
+        <li><a href="{{ o.url }}">{{ o.link }}</a></li>
+        {%- endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+{% include "footer.njk" %}

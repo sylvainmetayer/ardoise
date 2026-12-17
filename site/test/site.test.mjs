@@ -106,9 +106,9 @@ test('hreflang réciproques avec x-default, et sitemap avec ses alternates', () 
     for (const [l, u] of [['fr', '/'], ['en', '/en/'], ['x-default', '/']]) assert.match(html, new RegExp(`<link rel="alternate" hreflang="${l}" href="https://ardoise\\.sylvain\\.dev${u}">`));
   }
   const sm = readFileSync(out('sitemap.xml'), 'utf8');
-  assert.equal([...sm.matchAll(/<url>/g)].length, 4);
+  assert.equal([...sm.matchAll(/<url>/g)].length, 10);
   for (const u of ['/', '/en/', '/vie-privee/', '/en/privacy/']) assert.match(sm, new RegExp(`<loc>https://ardoise\\.sylvain\\.dev${u}</loc>`));
-  assert.equal([...sm.matchAll(/hreflang="x-default"/g)].length, 4);
+  assert.equal([...sm.matchAll(/hreflang="x-default"/g)].length, 10);
   assert.match(readFileSync(out('robots.txt'), 'utf8'), /^Sitemap: https:\/\/ardoise\.sylvain\.dev\/sitemap\.xml$/m);
   assert.match(readFileSync(out('404.html'), 'utf8'), /noindex/);
 });
@@ -236,4 +236,26 @@ test('sigles expliqués à leur première occurrence', () => {
 test('liens visités distincts, 404 avec navigation', () => {
   assert.match(read('src/assets/style.css'), /:visited\s*\{\s*color: var\(--color-visited\)/);
   assert.match(read('src/assets/tokens.css'), /--color-visited/);
+});
+
+test('pages de comparaison : canonical, hreflang réciproques, sitemap, liées depuis l\'accueil, sélecteur de langue', () => {
+  const pairs = [['alternative-cospend', 'en/cospend-alternative'], ['alternative-tricount', 'en/tricount-alternative'], ['alternative-splitwise', 'en/splitwise-alternative']];
+  const map = read('_site/sitemap.xml');
+  const titles = new Set();
+  for (const [fr, en] of pairs) {
+    for (const [mine, other, home] of [[fr, en, page.fr], [en, fr, page.en]]) {
+      const html = readFileSync(out(`${mine}/index.html`), 'utf8');
+      const url = `https://ardoise.sylvain.dev/${mine}/`;
+      assert.ok(html.includes(`<link rel="canonical" href="${url}">`), mine);
+      assert.ok(html.includes(`href="https://ardoise.sylvain.dev/${other}/"`), `${mine}: hreflang`);
+      assert.ok(html.includes(`<a href="/${other}/" hreflang=`), `${mine}: sélecteur de langue`);
+      assert.ok(map.includes(`<loc>${url}</loc>`), `${mine}: sitemap`);
+      assert.ok(home.includes(`href="/${mine}/"`), `${mine}: lien depuis l'accueil`);
+      assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
+      assert.doesNotMatch(html, /[\u2014\u00b7\u2022]/);
+      titles.add(/<title>(.*?)<\/title>/.exec(html)[1]);
+    }
+  }
+  assert.equal(titles.size, 6);
+  assert.match(priv.fr, /<a href="\/en\/privacy\/" hreflang="en"/);
 });
