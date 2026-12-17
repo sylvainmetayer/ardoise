@@ -544,7 +544,7 @@ func (s *server) webRepeatAct(w http.ResponseWriter, r *http.Request, c wctx) er
 	if err != nil {
 		return err
 	}
-	back, code := c.page.Base+"/repetees", ""
+	back, code, was := c.page.Base+"/repetees", "", b.Repeat
 	next, ok := nextRepeat(*b)
 	switch act := r.PostFormValue("act"); {
 	case !ok: // déjà arrêtée, ou passée à l'échéance suivante
@@ -559,8 +559,10 @@ func (s *server) webRepeatAct(w http.ResponseWriter, r *http.Request, c wctx) er
 		return seeOther(w, r, back)
 	}
 	b.LastChanged = s.now()
-	if err := s.st.SaveBill(b, nil); err != nil {
+	if ok, err := s.st.SetRepeat(b, was); err != nil {
 		return err
+	} else if !ok { // passée à l'échéance suivante depuis la lecture : la page relue montre la nouvelle dépense
+		return seeOther(w, r, back)
 	}
 	s.record(c.page.P, c.actor, "edit", billLine(*b), b.ID, true)
 	return done(w, r, back, code)
@@ -571,12 +573,13 @@ func (s *server) webRepeatAct(w http.ResponseWriter, r *http.Request, c wctx) er
 func (s *server) webSimilar(w http.ResponseWriter, r *http.Request, c wctx) error {
 	q := r.URL.Query()
 	amount, ok := parseExpr(q.Get("amount"))
+	amount = math.Round(amount*100) / 100
 	day, err := time.ParseInLocation("2006-01-02", q.Get("date"), time.Local)
 	if !ok || amount <= 0 || err != nil {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	found, err := s.st.SimilarBills(c.page.P.ID, math.Round(amount*100)/100, day.AddDate(0, 0, -1).Unix(), day.AddDate(0, 0, 2).Unix())
+	found, err := s.st.SimilarBills(c.page.P.ID, amount, day.AddDate(0, 0, -1).Unix(), day.AddDate(0, 0, 2).Unix())
 	if err != nil {
 		return err
 	}
@@ -584,7 +587,6 @@ func (s *server) webSimilar(w http.ResponseWriter, r *http.Request, c wctx) erro
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	amount = math.Round(amount*100) / 100
 	b, payer := found[0], ""
 	if m, ok := memberByID(c.members, b.PayerID); ok {
 		payer = m.Name
