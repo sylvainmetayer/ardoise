@@ -477,7 +477,7 @@ func TestBillFormHints(t *testing.T) {
 		t.Fatalf("Hints = %s, %v ; attendu %s", h, err, want)
 	}
 	page := alice.do("GET", "/p/maison/ajouter", nil).Body.String()
-	for _, w := range []string{`data-hints="[[&#34;pain&#34;,7],`, `src="/static/suggere.js"`, `id="what-hint"`} {
+	for _, w := range []string{`data-hints="[[&#34;pain&#34;,7],`, `src="/static/suggere.js?v=`, `id="what-hint"`} {
 		if !strings.Contains(page, w) {
 			t.Errorf("la page de création ne contient pas %s", w)
 		}

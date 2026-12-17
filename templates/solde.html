@@ -22,7 +22,7 @@
   {{if .Next}}<a class="btn" href="{{.Next}}" data-suite="auto">{{.T "Plus anciennes"}}</a>{{end}}
 </nav>{{end}}
 {{if .Next}}<p class="small muted" role="status" id="suite-etat" data-loading="{{.T "Chargement des dépenses plus anciennes…"}}" data-failed="{{.T "Les dépenses plus anciennes n’ont pas pu être chargées. Réessaie avec le bouton."}}"></p>
-<script src="/static/suite.js" defer></script>{{end}}
+<script src="{{asset "suite.js"}}" defer></script>{{end}}
 {{else}}
 <p>{{.T "Aucune dépense ne concerne cette personne."}}</p>
 {{end}}
