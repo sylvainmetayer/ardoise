@@ -18,4 +18,12 @@ eleventyExcludeFromCollections: true
     <xhtml:link rel="alternate" hreflang="x-default" href="{{ site.url }}/vie-privee/"/>
   </url>
 {%- endfor %}
+{%- for c in vs %}
+  <url>
+    <loc>{{ site.url }}{{ c.url }}</loc>
+    <xhtml:link rel="alternate" hreflang="{{ c.lang }}" href="{{ site.url }}{{ c.url }}"/>
+    <xhtml:link rel="alternate" hreflang="{{ c.altLang }}" href="{{ site.url }}{{ c.altUrl }}"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="{{ site.url }}{{ c.xdefault }}"/>
+  </url>
+{%- endfor %}
 </urlset>

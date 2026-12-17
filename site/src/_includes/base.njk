@@ -32,7 +32,7 @@
 <meta name="twitter:description" content="{{ u.description }}">
 <meta name="twitter:image" content="{{ site.url }}/og-{{ p.lang }}.png">
 <meta name="twitter:image:alt" content="{{ p.ogAlt }}">
-{% if not isPrivacy %}<script type="application/ld+json">{{ p | jsonld(site) | safe }}</script>
+{% if not isPrivacy and not p.vs %}<script type="application/ld+json">{{ p | jsonld(site) | safe }}</script>
 {% endif %}
 <link rel="preload" href="/fonts/rethinksans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/tokens.css">

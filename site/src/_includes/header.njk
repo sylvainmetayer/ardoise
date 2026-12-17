@@ -1,6 +1,7 @@
+{%- set u = p.privacy if isPrivacy else p -%}
 <header class="bar">
   <div class="container bar__in">
-    <a class="wordmark" href="{{ p.url }}">Ardoise</a>
+    <a class="wordmark" href="{{ p.home or p.url }}">Ardoise</a>
     <nav class="bar__nav" aria-label="{{ p.langLabel }}">
       <a href="{{ u.altUrl }}" hreflang="{{ p.altLang }}" lang="{{ p.altLang }}">{{ p.altName }}</a>
       <a class="btn" href="{{ p.repo }}">{{ p.repoLabel }}<span class="visually-hidden"> {{ p.external }}</span></a>
