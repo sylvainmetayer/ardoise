@@ -1,0 +1,3 @@
+• Categories and payment methods: add, rename or remove them from the app (needs an up-to-date server)
+• Statistics: follow a single category, month by month
+• Fixed: caps can be saved again after a category was removed

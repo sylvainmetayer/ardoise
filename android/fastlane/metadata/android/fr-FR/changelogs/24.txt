@@ -1,0 +1,3 @@
+• Catégories et moyens de paiement : ajoutez, renommez ou retirez-les depuis l’appli (avec un serveur à jour)
+• Statistiques : suivez une seule catégorie, mois par mois
+• Corrigé : les plafonds s’enregistrent de nouveau après le retrait d’une catégorie
