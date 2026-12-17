@@ -483,19 +483,25 @@ fun LabelsScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, onBack: ()
     DisposableEffect(vm) { onDispose { vm.manageLeft() } }
     editing?.let { (kind, l) ->
         var name by remember(l) { mutableStateOf(l.name) }
+        var icon by remember(l) { mutableStateOf(l.icon) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text(stringResource(if (l.id != 0L) R.string.labels_edit else if (kind == LabelKind.CATEGORY) R.string.labels_new_category else R.string.labels_new_mode)) },
             text = {
                 Column {
                     OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.manage_name)) }, singleLine = true)
+                    OutlinedTextField(
+                        icon, { if (it.codePointCount(0, it.length) <= 8) icon = it }, // la limite du serveur, en caractères
+                        label = { Text(stringResource(R.string.labels_icon)) }, supportingText = { Text(stringResource(R.string.labels_icon_help)) },
+                        singleLine = true, modifier = Modifier.padding(top = 8.dp),
+                    )
                     if (l.id != 0L) TextButton(onClick = { editing = null; removing = kind to l }) { Text(stringResource(R.string.labels_remove), color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
                 TextButton(enabled = canEdit && name.isNotBlank(), onClick = {
                     editing = null
-                    if (name.trim() != l.name) vm.saveLabel(kind, l.id, name.trim())
+                    if (name.trim() != l.name || icon.trim() != l.icon) vm.saveLabel(kind, l.id, name.trim(), icon.trim().takeIf { it != l.icon })
                 }) { Text(stringResource(R.string.save)) }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.cancel)) } },
@@ -527,7 +533,7 @@ fun LabelsScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, onBack: ()
                 item { Heading(if (kind == LabelKind.CATEGORY) R.string.stats_categories else R.string.labels_modes) }
                 items(labels.filter { it.name.isNotBlank() }, key = { kind.path + it.id }) { l ->
                     ListItem(
-                        headlineContent = { Text(l.name) },
+                        headlineContent = { Text(if (l.icon.isEmpty()) l.name else l.icon + " " + l.name) },
                         modifier = if (canEdit) Modifier.clickable(onClickLabel = stringResource(R.string.labels_edit)) { editing = kind to l } else Modifier,
                     )
                     HorizontalDivider()

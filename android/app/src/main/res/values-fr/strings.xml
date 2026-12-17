@@ -187,9 +187,11 @@
     <string name="manage_missing">Introuvable : déjà retiré, ou le serveur n’est pas à jour.</string>
     <string name="labels_title">Catégories et moyens de paiement</string>
     <string name="labels_bar">Catégories et moyens</string> <!-- le titre entier ne tient pas dans le bandeau -->
-    <string name="labels_entry_help">Ajouter, renommer ou retirer.</string>
+    <string name="labels_entry_help">Ajouter, renommer, changer l’icône ou retirer.</string>
     <string name="labels_modes">Moyens de paiement</string>
     <string name="labels_edit">Modifier</string>
+    <string name="labels_icon">Icône</string>
+    <string name="labels_icon_help">Un emoji, facultatif. Il s’affiche sur le site.</string>
     <string name="labels_new_category">Ajouter une catégorie</string>
     <string name="labels_new_mode">Ajouter un moyen de paiement</string>
     <string name="labels_remove">Retirer</string>

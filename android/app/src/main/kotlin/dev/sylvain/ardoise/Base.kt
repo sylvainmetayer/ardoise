@@ -63,13 +63,15 @@ internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<
     else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 6
+internal const val SCHEMA = 7
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
     val modes = "CREATE TABLE mode(pid TEXT NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(pid, id))"
     val marks = "CREATE TABLE mark(pid TEXT NOT NULL, id INTEGER NOT NULL, kind INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(pid, id))"
     val visits = "CREATE TABLE visit(pid TEXT PRIMARY KEY, prev INTEGER NOT NULL, last INTEGER NOT NULL)"
+    // Icône des catégories et des moyens de paiement (7) : vide jusqu'au prochain passage, qui relit toutes les lignes.
+    val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
     if (from == 0) {
         add(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
@@ -83,6 +85,7 @@ internal fun schema(from: Int): List<String> = buildList {
         add("CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, bill_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL)")
         add(marks)
         add(visits)
+        addAll(icons)
         return@buildList
     }
     // Avant la 3, aucune version publiée : ces deux étapes ne sont pas dans SchemaTest.
@@ -96,6 +99,7 @@ internal fun schema(from: Int): List<String> = buildList {
         add(marks)
         add(visits)
     }
+    if (from < 7) addAll(icons)
 }
 
 class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
@@ -179,8 +183,8 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             members = db.rows("SELECT id, name, weight, activated, user_id FROM member WHERE pid=? ORDER BY rowid", pid) {
                 Member(it.getLong(0), it.getString(1), it.getDouble(2), it.getInt(3) != 0, it.getString(4))
             },
-            paymentModes = db.rows("SELECT id, name FROM mode WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1)) },
-            categories = db.rows("SELECT id, name FROM category WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1)) },
+            paymentModes = db.rows("SELECT id, name, icon FROM mode WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1), it.getString(2)) },
+            categories = db.rows("SELECT id, name, icon FROM category WHERE pid=? ORDER BY rowid", pid) { Label(it.getLong(0), it.getString(1), it.getString(2)) },
             reimbursementCategory = head.second.first,
             bills = all.filter { !it.deleted },
             trashed = all.filter { it.deleted },
@@ -337,9 +341,9 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
                 db.insert("member", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name); put("weight", it.weight); put("activated", it.activated); put("user_id", it.userId) })
             }
             db.delete("category", "pid=?", arrayOf(pid))
-            answer.categories.forEach { db.insert("category", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name) }) }
+            answer.categories.forEach { db.insert("category", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name); put("icon", it.icon) }) }
             db.delete("mode", "pid=?", arrayOf(pid))
-            answer.paymentModes.forEach { db.insert("mode", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name) }) }
+            answer.paymentModes.forEach { db.insert("mode", null, ContentValues().apply { put("pid", pid); put("id", it.id); put("name", it.name); put("icon", it.icon) }) }
             // Une dépense dont une saisie attend encore (faite pendant cette lecture) garde sa version du téléphone.
             val waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=?", pid) { it.getLong(0) }.toSet()
             val now = System.currentTimeMillis()
