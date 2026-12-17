@@ -8,6 +8,7 @@ const links = {
 };
 
 const issues = `${repo}/issues`;
+const play = 'https://play.google.com/store/apps/details?id=dev.sylvain.ardoise';
 const releases = `${repo}/releases?q=%22Ardoise+Android%22`;
 // An external link: the hidden words tell a screen reader the link leaves the site.
 const ext = (href, label, hidden) => `<a href="${href}">${label}<span class="visually-hidden"> ${hidden}</span></a>`;
@@ -91,7 +92,9 @@ export default [
       ],
       altApp: 'L’appli Android : la liste des dépenses d’un week-end à Annecy, avec le bouton « Ajouter une dépense ».',
       altWidget: 'Le widget sur l’écran d’accueil : le nom du projet, « Vous recevez 300,15 € », et « Ajouter une dépense ».',
-      note: 'Android 13 au moins. Chaque version est un fichier signé, publié sur GitHub.',
+      note: 'Android 13 au moins. Sur Google Play, ou en fichier signé publié sur GitHub.',
+      play,
+      playLink: 'Installer depuis Google Play',
       link: 'Télécharger l’appli sur GitHub',
       href: releases,
     },
@@ -219,7 +222,9 @@ export default [
       ],
       altApp: 'The Android app: the expenses of a weekend in Annecy, with the “Add an expense” button.',
       altWidget: 'The home screen widget: the project name, “You get back 300.15 €”, and “Add an expense”.',
-      note: 'Android 13 or later. Each version is a signed file, published on GitHub.',
+      note: 'Android 13 or later. On Google Play, or as a signed file published on GitHub.',
+      play,
+      playLink: 'Get it on Google Play',
       link: 'Download the app on GitHub',
       href: releases,
     },

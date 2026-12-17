@@ -51,6 +51,11 @@ eleventyComputed:
         <li><a href="{{ l.href }}">{{ l.label }}<span class="visually-hidden"> {{ p.external }}</span></a></li>
         {%- endfor %}
       </ul>
+      <ul class="links">
+        {%- for c in vs %}{% if c.lang == p.lang %}
+        <li><a href="{{ c.url }}">{{ c.vs.link }}</a></li>
+        {%- endif %}{% endfor %}
+      </ul>
     </div>
   </div>
 </section>
@@ -135,7 +140,8 @@ eleventyComputed:
           <img src="/images/widget-{{ p.lang }}.webp" srcset="/images/widget-{{ p.lang }}.webp 2x" width="314" height="363" alt="{{ p.appli.altWidget }}" loading="lazy" decoding="async">
         </picture>
       </div>
-      <p><a class="btn" href="{{ p.appli.href }}">{{ p.appli.link }}<span class="visually-hidden"> {{ p.external }}</span></a></p>
+      <p class="acts"><a class="btn btn-primary" href="{{ p.appli.play }}">{{ p.appli.playLink }}<span class="visually-hidden"> {{ p.external }}</span></a>
+        <a class="btn" href="{{ p.appli.href }}">{{ p.appli.link }}<span class="visually-hidden"> {{ p.external }}</span></a></p>
     </div>
   </div>
 </section>
