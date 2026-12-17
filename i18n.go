@@ -249,9 +249,10 @@ var en = map[string]string{
 	"Ardoise ne connaît pas sa propre adresse publique (option -public-url) : la connexion ne peut pas être préparée. Demande à la personne qui gère le serveur de la renseigner.": "Ardoise does not know its own public address (the -public-url option): the connection cannot be prepared. Ask whoever runs the server to set it.",
 	// Évolution sur 12 mois, plafonds par catégorie.
 	"Plafonds du mois": "Budgets this month", "Dépensé": "Spent", "Plafond": "Limit", "État": "Status", "Total": "Total",
-	"12 mois": "12 months", "Tout": "All", "Autre période": "Another period", "Du %s au %s": "From %s to %s",
+	"12 mois": "12 months", "Tout": "All", "Autre période ou catégorie": "Another period or category", "Du %s au %s": "From %s to %s",
 	"Détail de la période":        "Breakdown of the period",
 	"Les montants, mois par mois": "The amounts, month by month", "Les montants, année par année": "The amounts, year by year",
+	"Catégorie : %s": "Category: %s", "Toutes les catégories": "All categories",
 	"Les %d autres catégories": "The %d other categories", "%s sur %s": "%s of %s", "%s en %d": "%s in %d",
 	"Les chiffres arrivent avec la première dépense.": "Figures show up with the first expense.",
 	"%s à venir": "%s to come", "dépassement prévu de %s": "expected to exceed by %s",

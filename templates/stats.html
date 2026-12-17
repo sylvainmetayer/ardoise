@@ -6,9 +6,10 @@
 <div class="stats-period">
   <nav class="pick-one" aria-label="{{.T "Période"}}">{{range .Quick}}<a href="{{.URL}}"{{if .Cur}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
   <details class="more">
-    <summary>{{.T "Autre période"}}</summary>
+    <summary>{{.T "Autre période ou catégorie"}}</summary>
     <form method="get" action="{{.Base}}/stats">
       {{if ne .View "categories"}}<input type="hidden" name="vue" value="{{.View}}">{{end}}
+      {{if .Cat}}<input type="hidden" name="cat" value="{{.Cat}}">{{end}}
       <div class="field"><label for="periode">{{.T "Période"}}</label><select class="select" id="periode" name="periode">
         {{range .Periods}}<option value="{{.Value}}"{{if eq .Value $.Period}} selected{{end}}>{{.Label}}</option>{{end}}
       </select></div>
@@ -18,7 +19,18 @@
         <button class="btn" type="submit">{{.T "Afficher"}}</button>
       </div>
     </form>
+    <form class="inline" method="get" action="{{.Base}}/stats">
+      <input type="hidden" name="periode" value="{{.Period}}">
+      {{if eq .Period "dates"}}<input type="hidden" name="du" value="{{.From}}"><input type="hidden" name="au" value="{{.To}}">{{end}}
+      {{if ne .View "categories"}}<input type="hidden" name="vue" value="{{.View}}">{{end}}
+      <div class="field"><label for="stat-cat">{{.T "Catégorie"}}</label><select class="select" id="stat-cat" name="cat">
+        <option value="">{{.T "Toutes"}}</option>
+        {{range .Cats}}<option value="{{.Value}}"{{if eq .Value $.Cat}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select></div>
+      <button class="btn" type="submit">{{.T "Afficher"}}</button>
+    </form>
   </details>
+  {{if .Cat}}<p class="stats-cat">{{.Tf "Catégorie : %s" .CatName}} <a href="{{.AllURL}}">{{.T "Toutes les catégories"}}</a></p>{{end}}
 </div>
 <section class="board stats-board" aria-label="{{.T "Dépensé sur la période"}}">
   <div class="board-row"><h2 class="board-name">{{.PeriodName}}<span class="board-word">{{.T "Dépensé sur la période"}}</span></h2><span class="board-fig">{{money .Total}}</span></div>
