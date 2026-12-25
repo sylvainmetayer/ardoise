@@ -179,3 +179,30 @@ func TestMCPTools(t *testing.T) {
 		t.Errorf("%d dépenses, 1 attendue", n)
 	}
 }
+
+// Un connecteur personnalisé de claude.ai envoie l'en-tête fixe saisi par la personne, sans OAuth : un mot de passe
+// d'appli retiré depuis « Mon compte » ferme l'accès à l'appel suivant.
+func TestMCPEnTeteFixe(t *testing.T) {
+	srv, _, _ := petiteSetup(t)
+	pw, _ := srv.st.NewAppPassword("alice", "claude.ai", 1)
+	call := func(auth string) int {
+		req := httptest.NewRequest("POST", apiV1+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		req.Header.Set("authorization", auth) // la valeur est celle que la personne a saisie, telle quelle
+		rec := httptest.NewRecorder()
+		srv.routes().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := call("Bearer " + pw); code != 200 {
+		t.Fatalf("en-tête fixe : %d", code)
+	}
+	if code := call(pw); code != 401 { // sans le mot « Bearer », rien ne passe
+		t.Errorf("sans schéma : %d", code)
+	}
+	pws, _ := srv.st.AppPasswords("alice")
+	if err := srv.st.DeleteAppPassword("alice", pws[len(pws)-1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if code := call("Bearer " + pw); code != 401 {
+		t.Errorf("jeton retiré : %d", code)
+	}
+}

@@ -256,9 +256,23 @@ instead (the end of its address). What the assistant reads (names, labels, comme
 amounts) goes to the company that runs it. There is no OAuth sign-in: the
 client must be able to send a header.
 
-claude.ai can, according to [its documentation](https://claude.com/docs/connectors/custom/add-unlisted)
-(not tried with Ardoise yet): add a custom connector with the address above, then a request
-header `authorization` set to `Bearer <token>`. Ardoise must be reachable from the Internet.
+claude.ai custom connectors work this way. According to the official documentation, request headers
+are offered on every plan (Free, Pro, Max, Ultra, Team, Enterprise) and `authorization` is among the
+names accepted by default ([add a connector](https://claude.com/docs/connectors/custom/add-unlisted),
+[connector authentication](https://claude.com/docs/connectors/building/authentication)). The phone
+does not add the connector ("Claude Desktop and web remain the primary path"): add it on the web, and
+it is available in the mobile app at the next login.
+
+1. On claude.ai, "Customize" > "Connectors" > "Add custom connector": address
+   `https://ardoise.example/api/v1/mcp`, no sign-in.
+2. Under "Request headers": name `authorization`, value `Bearer <token>`, required. Type the word
+   `Bearer` and the space: Claude sends the value as is.
+
+Calls come from Anthropic's servers, not from the device: Ardoise must answer from the Internet on
+port 443, and `/api/v1/*` must be neither behind a sign-in wall nor limited to some countries. The
+token is kept by Anthropic; deleting it in "My account" cuts the access. On a Team or Enterprise
+plan everyone shares the token entered: one connector per person. Not tried end to end with
+Ardoise (it needs a public instance).
 
 ## API
 
