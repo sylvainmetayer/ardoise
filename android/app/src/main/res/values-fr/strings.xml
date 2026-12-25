@@ -257,6 +257,10 @@
         <item quantity="other">%d saisies attendent le retour du réseau.</item>
         <item quantity="many">%d saisies attendent le retour du réseau.</item>
     </plurals>
+    <string name="refusal_head">Dans « %1$s », le serveur a refusé :</string>
+    <string name="refusal_line">« %1$s », %2$s (erreur %3$d)</string>
+    <string name="refusal_fix">Corriger</string>
+    <string name="refusal_drop">Abandonner</string>
     <plurals name="refused">
         <item quantity="one">Le serveur a refusé %d saisie : elle a été annulée.</item>
         <item quantity="other">Le serveur a refusé %d saisies : elles ont été annulées.</item>

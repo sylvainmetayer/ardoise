@@ -8,6 +8,9 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 import java.util.UUID
 
+/** Une saisie que le serveur a refusée : la dépense telle que la personne l'avait saisie, et la réponse du serveur. */
+data class Refusal(val seq: Long, val kind: String, val bill: Bill, val status: Int)
+
 /** Ce que l'écran d'un projet montre, lu d'un coup dans la base du téléphone. */
 /** Un remboursement : la catégorie que le serveur réserve à cet usage, inconnue (0) avant la première lecture. */
 fun ProjectData.isReimbursement(b: Bill) = reimbursementCategory != 0L && b.categoryId == reimbursementCategory
@@ -24,6 +27,7 @@ data class ProjectData(
     val refused: Int, // modifications que le serveur a refusées depuis la dernière lecture
     val synced: Boolean, // déjà lu une fois du serveur
     val fresh: Map<Long, Int> = emptyMap(), // dépenses (hors corbeille) arrivées ou changées sans que ce téléphone les ait envoyées depuis la visite précédente : MARK_NEW ou MARK_CHANGED
+    val refusals: List<Refusal> = emptyList(), // celles dont la dépense est gardée, avec ce qu'il faut pour les montrer
 )
 
 /**
@@ -63,7 +67,7 @@ internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<
     else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 7
+internal const val SCHEMA = 8
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
@@ -71,6 +75,8 @@ internal fun schema(from: Int): List<String> = buildList {
     val marks = "CREATE TABLE mark(pid TEXT NOT NULL, id INTEGER NOT NULL, kind INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(pid, id))"
     val visits = "CREATE TABLE visit(pid TEXT PRIMARY KEY, prev INTEGER NOT NULL, last INTEGER NOT NULL)"
     // Icône des catégories et des moyens de paiement (7) : vide jusqu'au prochain passage, qui relit toutes les lignes.
+    // Saisies refusées par le serveur (8), gardées pour être montrées : la file ne les garde plus.
+    val refusals = "CREATE TABLE refusal(seq INTEGER PRIMARY KEY, pid TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status INTEGER NOT NULL)"
     val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
     if (from == 0) {
         add(
@@ -86,6 +92,7 @@ internal fun schema(from: Int): List<String> = buildList {
         add(marks)
         add(visits)
         addAll(icons)
+        add(refusals)
         return@buildList
     }
     // Avant la 3, aucune version publiée : ces deux étapes ne sont pas dans SchemaTest.
@@ -100,6 +107,7 @@ internal fun schema(from: Int): List<String> = buildList {
         add(visits)
     }
     if (from < 7) addAll(icons)
+    if (from < 8) add(refusals)
 }
 
 class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
@@ -116,7 +124,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     /** Efface toute la copie : déconnexion, autre compte, autre serveur. */
     fun clear() = tx { db ->
         renamed.clear()
-        listOf("project", "member", "category", "mode", "bill", "outbox", "mark", "visit").forEach { db.delete(it, null, null) }
+        listOf("project", "member", "category", "mode", "bill", "outbox", "mark", "visit", "refusal").forEach { db.delete(it, null, null) }
     }
 
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
@@ -144,7 +152,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     }
 
     private fun SQLiteDatabase.forget(pid: String) =
-        listOf("project" to "id", "member" to "pid", "category" to "pid", "mode" to "pid", "bill" to "pid", "outbox" to "pid", "mark" to "pid", "visit" to "pid").forEach { (t, c) -> delete(t, "$c=?", arrayOf(pid)) }
+        listOf("project" to "id", "member" to "pid", "category" to "pid", "mode" to "pid", "bill" to "pid", "outbox" to "pid", "mark" to "pid", "visit" to "pid", "refusal" to "pid").forEach { (t, c) -> delete(t, "$c=?", arrayOf(pid)) }
 
     private fun readProject(c: android.database.Cursor) =
         Project(c.getString(0), c.getString(1), c.getInt(3) != 0, c.getString(2), c.getInt(4) != 0, c.getInt(5))
@@ -190,6 +198,9 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             trashed = all.filter { it.deleted },
             waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=? AND $SHOWN", pid) { it.getLong(0) }.toSet(),
             refused = head.third,
+            refusals = db.rows("SELECT seq, kind, json, status FROM refusal WHERE pid=? ORDER BY seq", pid) {
+                runCatching { Refusal(it.getLong(0), it.getString(1), parseBill(JSONObject(it.getString(2))), it.getInt(3)) }.getOrNull()
+            }.filterNotNull(),
             synced = head.second.second,
         )
     }
@@ -205,9 +216,17 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     /** La personne quitte l'écran : ce que la synchronisation a apporté pendant la visite est vu, et ne reviendra pas à la suivante. */
     fun left(pid: String, now: Long = System.currentTimeMillis()) = tx { db -> db.execSQL("UPDATE visit SET last=? WHERE pid=?", arrayOf<Any>(now, pid)) }
 
-    fun clearRefused(pid: String) {
-        writableDatabase.execSQL("UPDATE project SET refused=0 WHERE id=?", arrayOf(pid))
-    }
+    fun clearRefused(pid: String) { tx { db ->
+        db.execSQL("UPDATE project SET refused=0 WHERE id=?", arrayOf(pid))
+        db.delete("refusal", "pid=?", arrayOf(pid))
+    } }
+
+    /** La personne abandonne une saisie refusée, ou vient de la corriger : elle ne se montre plus. */
+    fun dropRefusal(pid: String, seq: Long) { tx { db ->
+        if (db.delete("refusal", "pid=? AND seq=?", arrayOf(pid, seq.toString())) > 0) {
+            db.execSQL("UPDATE project SET refused=MAX(refused-1, 0) WHERE id=?", arrayOf(pid))
+        }
+    } }
 
     private fun SQLiteDatabase.putBill(pid: String, b: Bill) =
         insertWithOnConflict("bill", null, ContentValues().apply { put("pid", pid); put("id", b.id); put("json", billJson(b).toString()) }, SQLiteDatabase.CONFLICT_REPLACE)
@@ -313,10 +332,16 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         }
     }
 
-    override fun refused(pid: String, op: Op) {
+    override fun refused(pid: String, op: Op, status: Int) {
         tx { db ->
             // Une saisie plus récente a remplacé celle que le serveur refuse : elle garde sa chance.
             if (db.delete("outbox", "seq=? AND body=?", arrayOf(op.seq.toString(), op.body)) == 0) return@tx
+            // La dépense du téléphone est la saisie telle que la personne l'a faite : gardée pour la lui montrer, avant que la relecture ne l'écrase.
+            db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, op.billId.toString()) { it.getString(0) }.firstOrNull()?.let { json ->
+                db.insertWithOnConflict("refusal", null, ContentValues().apply {
+                    put("seq", op.seq); put("pid", pid); put("kind", op.kind); put("json", json); put("status", status)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
             if (op.kind == Op.CREATE) db.delete("bill", "pid=? AND id=?", arrayOf(pid, op.billId.toString()))
             db.execSQL("UPDATE project SET refused=refused+1 WHERE id=?", arrayOf(pid))
         }

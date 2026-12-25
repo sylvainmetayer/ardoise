@@ -96,6 +96,7 @@ class SyncTest {
         val ops = mutableListOf<Op>()
         var since: Long? = null
         var refused = 0
+        val refusedStatus = mutableListOf<Int>()
         override fun nextOp(pid: String) = ops.firstOrNull()
         override fun done(pid: String, op: Op, bill: Bill?) {
             ops.remove(op)
@@ -104,7 +105,8 @@ class SyncTest {
             if (op.kind == Op.CREATE && bill != null) ops.replaceAll { if (it.kind == Op.PIECE && it.billId == op.billId) it.copy(billId = bill.id) else it }
             bill?.let { bills[it.id] = it }
         }
-        override fun refused(pid: String, op: Op) {
+        override fun refused(pid: String, op: Op, status: Int) {
+            refusedStatus += status
             ops.remove(op)
             if (op.kind == Op.CREATE) bills.remove(op.billId)
             refused++
@@ -187,6 +189,7 @@ class SyncTest {
         runCatching { synchronize("p", phone, server) }
         server.refuse = 0
         assertEquals(1, phone.refused)
+        assertEquals("le refus garde la réponse du serveur", listOf(403), phone.refusedStatus)
         assertTrue(phone.ops.isEmpty())
         assertEquals("relu en entier après un refus", "sync null", server.calls.last())
         assertEquals("serveur", phone.bills.getValue(7).what)

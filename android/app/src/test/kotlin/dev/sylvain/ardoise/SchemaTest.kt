@@ -23,12 +23,14 @@ class SchemaTest {
         "CREATE TABLE visit(pid TEXT PRIMARY KEY, prev INTEGER NOT NULL, last INTEGER NOT NULL)",
     )
     private val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
+    private val refusal = "CREATE TABLE refusal(seq INTEGER PRIMARY KEY, pid TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status INTEGER NOT NULL)"
     private val published = mapOf(
         3 to tables3, // 0.1.0
         4 to tables3, // mêmes tables, tout est relu pour le pas des répétitions
         5 to tables5, // repères de nouveautés : mark et visit
         6 to tables5, // mêmes tables, tout est relu pour les dates sautées
         7 to tables5 + icons, // icône des catégories et des moyens de paiement
+        8 to tables5 + icons + refusal, // saisies refusées gardées pour être montrées
     )
 
     /** Les colonnes de chaque table, dans l'ordre, une fois les ordres passés sur une base vide. */
@@ -51,16 +53,17 @@ class SchemaTest {
 
     @Test fun miseAJourDepuisChaqueVersionPubliee() {
         val fresh = columns(schema(0))
-        assertEquals(8, fresh.size)
+        assertEquals(9, fresh.size)
         assertTrue("SCHEMA $SCHEMA n'a pas sa ligne dans published", SCHEMA in published)
         published.forEach { (version, orders) -> assertEquals("depuis la version $version", fresh, columns(orders + schema(version))) }
     }
 
     @Test fun lePasDesRepetitionsFaitToutRelire() {
         assertEquals("UPDATE project SET since=NULL", schema(3).first())
-        assertEquals(5, schema(4).size) // tout relire, les deux tables des nouveautés, les deux colonnes d'icône
-        assertEquals(listOf("UPDATE project SET since=NULL") + icons, schema(5))
-        assertEquals(icons, schema(6))
-        assertEquals(emptyList<String>(), schema(7))
+        assertEquals(6, schema(4).size) // tout relire, les deux tables des nouveautés, les deux colonnes d'icône, la table des refus
+        assertEquals(listOf("UPDATE project SET since=NULL") + icons + refusal, schema(5))
+        assertEquals(icons + refusal, schema(6))
+        assertEquals(listOf(refusal), schema(7))
+        assertEquals(emptyList<String>(), schema(8))
     }
 }

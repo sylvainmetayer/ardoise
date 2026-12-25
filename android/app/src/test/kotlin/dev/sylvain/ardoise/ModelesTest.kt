@@ -26,10 +26,11 @@ private class FakeDepot : Depot {
     var synced = 0
     val calls = mutableListOf<String>()
     val guests = mutableListOf<GuestLink>()
+    val refusals = mutableListOf<Refusal>()
 
     private fun net() = failure?.let { throw it }
     private fun data(pid: String) = local.firstOrNull { it.id == pid }?.let {
-        ProjectData(it, listOf(Member(1, "alice", 1.0, true)), emptyList(), emptyList(), 0, bills.toList(), emptyList(), emptySet(), 0, synced > 0)
+        ProjectData(it, listOf(Member(1, "alice", 1.0, true)), emptyList(), emptyList(), 0, bills.toList(), emptyList(), emptySet(), 0, synced > 0, refusals = refusals.toList())
     }
 
     override fun webProject(pid: String) = "https://ardoise.example/p/$pid"
@@ -44,6 +45,7 @@ private class FakeDepot : Depot {
     override suspend fun trashBill(pid: String, id: Long) { bills.removeAll { it.id == id } }
     override suspend fun restoreBill(pid: String, bill: Bill) { bills += bill }
     override suspend fun clearRefused(pid: String) {}
+    override suspend fun dropRefusal(pid: String, seq: Long) { refusals.removeAll { it.seq == seq } }
     override suspend fun attachment(pid: String, id: Long, dir: File): Piece { net(); return Piece(File(dir, "piece.pdf"), "application/pdf") }
     override suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray) { net(); calls += "put ${read().size}" }
     override suspend fun deleteAttachment(pid: String, id: Long) { net() }
@@ -81,6 +83,26 @@ class ModelesTest {
     @After fun reset() = Dispatchers.resetMain()
 
     private fun bill(id: Long) = Bill(id, "x", "", 10.0, 1_800_000_000, 1, listOf(1), 0, 0)
+
+    @Test fun saisieRefuseeMontreeCorrigeeOuAbandonnee() {
+        val depot = FakeDepot()
+        val vm = ProjectViewModel(depot, "p")
+        vm.refresh()
+        val gone = Refusal(1, Op.CREATE, bill(-3).copy(what = "Loyer", amount = 900.0), 422)
+        val other = Refusal(2, Op.PATCH, bill(8), 403)
+        depot.refusals += listOf(gone, other)
+        vm.refresh()
+        // L'écran sait laquelle : libellé et montant, pas seulement un nombre.
+        assertEquals(listOf("Loyer", "x"), vm.uiState.value.data?.refusals?.map { it.bill.what })
+        assertEquals(900.0, vm.uiState.value.data?.refusals?.first()?.bill?.amount ?: 0.0, 0.0)
+        // Abandonnée : elle disparaît, l'autre reste.
+        vm.dropRefusal(2)
+        assertEquals(listOf(1L), vm.uiState.value.data?.refusals?.map { it.seq })
+        // Corrigée : la dépense repart, et le refus ne se montre plus.
+        vm.correct(gone, listOf(gone.bill.copy(id = 0, amount = 90.0)), null)
+        assertEquals(emptyList<Refusal>(), vm.uiState.value.data?.refusals)
+        assertEquals(90.0, depot.bills.last().amount, 0.0)
+    }
 
     @Test fun listeDesProjets() {
         val depot = FakeDepot()

@@ -46,6 +46,7 @@ interface Depot {
     suspend fun trashBill(pid: String, id: Long)
     suspend fun restoreBill(pid: String, bill: Bill)
     suspend fun clearRefused(pid: String)
+    suspend fun dropRefusal(pid: String, seq: Long)
 
     suspend fun attachment(pid: String, id: Long, dir: File): Piece
     suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray)
@@ -105,6 +106,7 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun trashBill(pid: String, id: Long) = io { base.trashBill(pid, id); queued() }
     override suspend fun restoreBill(pid: String, bill: Bill) = io { base.restoreBill(pid, bill); queued() }
     override suspend fun clearRefused(pid: String) = io { base.clearRefused(pid) }
+    override suspend fun dropRefusal(pid: String, seq: Long) = io { base.dropRefusal(pid, seq) }
 
     override suspend fun attachment(pid: String, id: Long, dir: File) = io {
         dir.deleteRecursively()

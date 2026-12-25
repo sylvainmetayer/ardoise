@@ -120,8 +120,8 @@ interface Local {
     fun nextOp(pid: String): Op?
     /** L'opération est faite. Pour une création, bill remplace la dépense provisoire. */
     fun done(pid: String, op: Op, bill: Bill?)
-    /** Le serveur n'en veut pas : l'opération est retirée et comptée, pour le dire à la personne. */
-    fun refused(pid: String, op: Op)
+    /** Le serveur n'en veut pas (status : sa réponse) : l'opération est retirée, et la dépense gardée avec le refus pour que la personne la corrige ou l'abandonne. */
+    fun refused(pid: String, op: Op, status: Int)
     fun since(pid: String): Long?
     fun billIds(pid: String): Set<Long>
     fun applyPull(pid: String, answer: SyncAnswer)
@@ -167,7 +167,7 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
                 local.done(pid, op, null)
                 continue
             }
-            local.refused(pid, op)
+            local.refused(pid, op, e.status)
             refused = true
         }
     }

@@ -252,6 +252,10 @@
         <item quantity="one">%d entry is waiting for the network.</item>
         <item quantity="other">%d entries are waiting for the network.</item>
     </plurals>
+    <string name="refusal_head">In “%1$s”, the server refused:</string>
+    <string name="refusal_line">“%1$s”, %2$s (error %3$d)</string>
+    <string name="refusal_fix">Correct</string>
+    <string name="refusal_drop">Drop</string>
     <plurals name="refused">
         <item quantity="one">The server refused %d entry: it was cancelled.</item>
         <item quantity="other">The server refused %d entries: they were cancelled.</item>

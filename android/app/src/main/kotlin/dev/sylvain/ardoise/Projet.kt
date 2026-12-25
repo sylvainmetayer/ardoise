@@ -156,6 +156,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     var editing by rememberSaveable { mutableStateOf<Long?>(null) } // 0 : nouvelle dépense
     var copying by rememberSaveable { mutableStateOf(0L) } // la dépense que la nouvelle copie, 0 : aucune
     fun closeForm() { editing = null; copying = 0 }
+    var retry by remember { mutableStateOf<Refusal?>(null) } // la saisie refusée que la personne corrige
     var settling by remember { mutableStateOf<Transfer?>(null) }
     var opening by rememberSaveable { mutableStateOf<Opening?>(null) } // la catégorie touchée dans les stats : la liste s'ouvre déjà filtrée
     var listing by rememberSaveable { mutableStateOf(false) } // l'écran des dépenses répétées
@@ -221,6 +222,18 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             if (canWrite && editing == null) editing = 0
             addDone()
         }
+    }
+    val fixing = retry
+    if (d != null && fixing != null) {
+        BackHandler { retry = null }
+        val self = selfMember(d.members, me, guestMember)?.id ?: 0L
+        // Une création refusée repart en nouvelle dépense (identifiant 0) ; une modification garde sa dépense.
+        val bill = remember(fixing) { fixing.bill.let { if (fixing.kind == Op.CREATE) it.copy(id = 0) else it } }
+        BillForm(d, bill, null, self,
+            onSave = { bs, ticket -> retry = null; vm.correct(fixing, bs, ticket) },
+            onTrash = {},
+            onCancel = { retry = null })
+        return
     }
     val edited = editing
     if (d != null && edited != null) {
@@ -322,11 +335,23 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             if (busy) Loading()
             if (status != 0) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(status) }
             if (d == null) return@Column
-            if (d.refused > 0) {
+            if (d.refusals.isNotEmpty()) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(pluralStringResource(R.plurals.refused, d.refused, d.refused), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { vm.clearRefused()
-                    }) { Text(stringResource(R.string.ok)) }
+                    Text(stringResource(R.string.refusal_head, d.project.name), color = MaterialTheme.colorScheme.error)
+                    d.refusals.forEach { r ->
+                        Text(stringResource(R.string.refusal_line, r.bill.what, money(r.bill.amount, d.project.currency), r.status), color = MaterialTheme.colorScheme.error)
+                        Row {
+                            if (canWrite && r.kind != Op.DELETE) TextButton(onClick = { retry = r }) { Text(stringResource(R.string.refusal_fix)) }
+                            TextButton(onClick = { vm.dropRefusal(r.seq) }) { Text(stringResource(R.string.refusal_drop)) }
+                        }
+                    }
+                }
+            }
+            // Les refus d'avant la mise à jour, dont la saisie n'a pas été gardée.
+            if (d.refused > d.refusals.size) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(pluralStringResource(R.plurals.refused, d.refused - d.refusals.size, d.refused - d.refusals.size), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { vm.clearRefused() }) { Text(stringResource(R.string.ok)) }
                 }
             }
             if (shared != null) {
@@ -1197,7 +1222,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             Button(onClick = { save() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
-            if (bill != null && !d.project.deletionDisabled) {
+            if (bill != null && bill.id != 0L && !d.project.deletionDisabled) {
                 TextButton(onClick = onTrash) { Text(stringResource(R.string.form_trash), color = MaterialTheme.colorScheme.error) }
                 Text(stringResource(R.string.form_trash_help), style = MaterialTheme.typography.bodySmall)
             }

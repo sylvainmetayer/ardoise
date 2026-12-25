@@ -328,6 +328,20 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     fun trashBill(id: Long) = change { depot.trashBill(pid, id) }
     fun restoreBill(b: Bill) = change { depot.restoreBill(pid, b) }
 
+    /** La personne abandonne une saisie refusée. */
+    fun dropRefusal(seq: Long) {
+        viewModelScope.launch {
+            runCatching { depot.dropRefusal(pid, seq) }
+            show()
+        }
+    }
+
+    /** La saisie refusée est corrigée et renvoyée : l'ancienne ne se montre plus. */
+    fun correct(refusal: Refusal, bills: List<Bill>, ticket: File?) = change {
+        try { bills.forEach { depot.saveBill(pid, it, ticket) } } finally { ticket?.delete() }
+        depot.dropRefusal(pid, refusal.seq)
+    }
+
     fun clearRefused() {
         viewModelScope.launch {
             runCatching { depot.clearRefused(pid) }
