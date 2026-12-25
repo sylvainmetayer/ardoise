@@ -1,7 +1,8 @@
 name: Release
 
 # Un tag vX.Y.Z poussé publie une release GitHub avec les binaires (statiques,
-# sans cgo) et leurs sommes de contrôle.
+# sans cgo), leurs sommes de contrôle et leur attestation de provenance, et donne
+# à l'image déjà construite et testée par la CI ses étiquettes de version.
 on:
   push:
     tags: ["v*.*.*"]
@@ -14,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -39,8 +42,58 @@ jobs:
             fi
           done
           cd dist && sha256sum -- * > checksums.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: dist/*
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag dist/*
+
+  # Les étiquettes X.Y.Z, X.Y et latest sont posées sur l'image sha-<commit> que la CI a construite et
+  # contrôlée à la poussée sur main : même digest, rien n'est reconstruit. Le tag doit donc être posé sur un
+  # commit de main dont la CI a tourné (pas un commit qui ne touche que android/).
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ardoise
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # latest : la dernière version publiée (jamais main, jamais une préversion). X.Y est omis pour une préversion.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      - name: Étiquettes de version
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          src="$IMAGE:sha-${GITHUB_SHA::7}"
+          # La CI de la poussée sur main peut finir après le tag : attendre l'image jusqu'à 20 minutes.
+          for _ in $(seq 40); do docker buildx imagetools inspect "$src" >/dev/null 2>&1 && break; sleep 30; done
+          docker buildx imagetools inspect "$src" >/dev/null || { echo "::error::$src n'existe pas : la CI de ce commit n'a pas construit d'image"; exit 1; }
+          args=()
+          while read -r t; do [ -n "$t" ] && args+=(--tag "$t"); done <<<"$TAGS"
+          docker buildx imagetools create "${args[@]}" "$src"
+          echo "DIGEST=$(docker buildx imagetools inspect "$src" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_ENV"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true

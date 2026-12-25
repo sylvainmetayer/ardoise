@@ -66,7 +66,7 @@ docker run --rm -p 8080:8080 -v ardoise:/data ghcr.io/sylvainmetayer/ardoise:mai
   serve -db /data/ardoise.db -dev-user alice
 ```
 
-L'image est construite par la CI à chaque poussée sur `main`. Elle tourne sous l'uid 65532,
+L'image est construite par la CI à chaque poussée sur `main` (une étiquette de version lui ajoute ses numéros). Elle tourne sous l'uid 65532,
 sans shell ; la base vit dans le volume `/data`.
 
 **`-dev-user` supprime l'authentification** : quiconque atteint le port est `alice`. C'est
@@ -75,8 +75,10 @@ connexion ; pour un vrai usage, il faut un proxy d'authentification (sections su
 
 ## Installer avec Docker
 
-Image : `ghcr.io/sylvainmetayer/ardoise`, étiquette `main` (dernière construction de la
-branche principale) ou `sha-<commit>` pour en épingler une. Un volume, `/data`, porte la
+Image : `ghcr.io/sylvainmetayer/ardoise`. Épingler une version : `0.17.2` (exactement cette
+version) ou `0.17` (le dernier correctif de cette série) ; `latest` est la dernière version
+publiée ; `main` est la dernière construction de la branche principale, et `sha-<commit>`
+épingle une construction. Un volume, `/data`, porte la
 base SQLite ; le serveur écoute sur le port 8080. N'ouvrir le port qu'au proxy, et garder
 le volume sur un disque sauvegardé (l'uid 65532 doit pouvoir y écrire, `chown 65532` pour
 un dossier monté) :
@@ -84,10 +86,25 @@ un dossier monté) :
 ```sh
 docker run -d --name ardoise --restart unless-stopped \
   -p 127.0.0.1:8080:8080 -v ardoise:/data \
-  ghcr.io/sylvainmetayer/ardoise:main \
+  ghcr.io/sylvainmetayer/ardoise:0.17.2 \
   serve -db /data/ardoise.db -web-user-header Remote-User \
   -client-ip-header X-Forwarded-For -public-url https://ardoise.example
 ```
+
+**Mettre à jour et revenir en arrière.** Changer l'étiquette et recréer le conteneur ; le
+serveur met la base à niveau au démarrage (il ajoute des tables et des colonnes, il n'en retire
+ni n'en réécrit jamais). Il ne garde aucun numéro de schéma et ne refuse pas un serveur plus
+ancien : pour revenir, remettre l'étiquette précédente, rien d'autre. Un serveur plus ancien
+ignore ce qu'un plus récent a ajouté (budgets, saut de répétition, totaux de ticket...) : ces
+données n'y sont ni montrées ni mises à jour, et sont toujours dans le fichier à la mise à
+niveau suivante. Une base neuve faite par le code actuel s'est ouverte sans erreur avec la
+0.16.0 et la 0.1.0 (un essai, pas une garantie pour toute version ancienne). Avant une version
+dont les notes disent que la base change, **copier le volume `/data`** (base et `pieces/`)
+conteneur arrêté : c'est la seule façon sûre de revenir.
+
+Les versions et leurs binaires portent une attestation de provenance :
+`gh attestation verify <fichier> --repo sylvainmetayer/ardoise` (pour l'image :
+`gh attestation verify oci://ghcr.io/sylvainmetayer/ardoise:0.17.2 --repo sylvainmetayer/ardoise`).
 
 Donner une commande remplace celle de l'image : `-db /data/ardoise.db` est à répéter.
 Options de `serve` :
