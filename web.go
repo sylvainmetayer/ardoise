@@ -747,13 +747,16 @@ func listQuery(q string, picked url.Values, sel bool) url.Values {
 	return v
 }
 
+// pageOf lit ?page= : jamais négatif, et plafonné pour que page*pageSize ne déborde pas (une adresse écrite à la main faisait paniquer la page).
+func pageOf(r *http.Request) int64 {
+	pg, _ := strconv.ParseInt(r.URL.Query().Get("page"), 10, 64)
+	return min(max(pg, 0), 1<<30)
+}
+
 func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error {
 	pid := c.page.P.ID
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	pg, _ := strconv.ParseInt(r.URL.Query().Get("page"), 10, 64)
-	if pg < 0 {
-		pg = 0
-	}
+	pg := pageOf(r)
 	filter, picked := billFilterOf(r.URL.Query())
 	over := suiteOverlap(r, pg)
 	filter.Limit, filter.Offset = pageSize+over+1, pg*pageSize-over
@@ -1032,8 +1035,7 @@ func (s *server) webBalanceOf(w http.ResponseWriter, r *http.Request, c wctx) er
 	data.Paid, data.Given, data.Received = round2(data.Paid), round2(data.Given), round2(data.Received)
 	data.Share = round2(data.Paid + data.Given - data.Received - data.Balance)
 	data.Count = len(mine)
-	pg, _ := strconv.ParseInt(r.URL.Query().Get("page"), 10, 64)
-	pg = max(pg, 0)
+	pg := pageOf(r)
 	over := suiteOverlap(r, pg)
 	from := min(pg*pageSize-over, int64(len(mine)))
 	to := min(from+pageSize+over, int64(len(mine)))

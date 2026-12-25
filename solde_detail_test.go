@@ -96,3 +96,17 @@ func shownCents(page string) int {
 	}
 	return total
 }
+
+// Une adresse avec un numéro de page énorme (écrite à la main, ou un vieux favori) doit donner une page vide, pas une erreur.
+func TestHugePageNumber(t *testing.T) {
+	_, alice, ms := petiteSetup(t)
+	base := "/p/maison"
+	alice.post(base+"/ajouter", url.Values{"amount": {"10"}, "what": {"Pain"}, "payer": {itoa(ms[0].ID)}, "for": {itoa(ms[0].ID)}, "date": {"2026-12-01"}})
+	for _, page := range []string{"9223372036854775807", "184467440737095517"} {
+		for _, path := range []string{base + "/soldes/" + itoa(ms[0].ID), base} {
+			if rec := alice.do("GET", path+"?page="+page, nil); rec.Code != 200 {
+				t.Errorf("%s?page=%s : %d", path, page, rec.Code)
+			}
+		}
+	}
+}
