@@ -77,8 +77,7 @@ class Api(private val server: String, private val token: String? = null) : Remot
         call("PATCH", "${project(pid)}/members/$id", o.toString())
     }
 
-    /** id 0 : une nouvelle ligne. L'icône, que le téléphone ne montre pas, reste celle du serveur. */
-    /** icon nulle : inchangée (le serveur la garde). */
+    /** id 0 : une nouvelle ligne. icon nulle : inchangée, le serveur garde la sienne. */
     fun saveLabel(pid: String, kind: LabelKind, id: Long, name: String, icon: String?) {
         val body = JSONObject().put("name", name).apply { if (icon != null) put("icon", icon) }.toString()
         if (id == 0L) call("POST", "${project(pid)}/${kind.path}", body) else call("PATCH", "${project(pid)}/${kind.path}/$id", body)
