@@ -273,7 +273,8 @@ sert ensuite dans l'appli mobile à la prochaine connexion.
 
 Les appels partent des serveurs d'Anthropic, pas de l'appareil : Ardoise doit répondre depuis
 Internet sur le port 443, et `/api/v1/*` ne doit être ni derrière un écran de connexion ni limité à
-certains pays. Le jeton est gardé par Anthropic ; le supprimer dans « Mon compte » coupe l'accès.
+certains pays. Le jeton est gardé par Anthropic ; pour couper l'accès, le
+supprimer dans « Mon compte » d'Ardoise.
 Sur une offre Team ou Enterprise, tout le monde partage le jeton saisi : un connecteur par personne.
 Non essayé avec Ardoise de bout en bout (il faut une instance publique).
 
