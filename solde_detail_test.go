@@ -102,7 +102,7 @@ func TestHugePageNumber(t *testing.T) {
 	_, alice, ms := petiteSetup(t)
 	base := "/p/maison"
 	alice.post(base+"/ajouter", url.Values{"amount": {"10"}, "what": {"Pain"}, "payer": {itoa(ms[0].ID)}, "for": {itoa(ms[0].ID)}, "date": {"2026-12-01"}})
-	for _, page := range []string{"9223372036854775807", "184467440737095517"} {
+	for _, page := range []string{"9223372036854775807", "184467440737095517", "99999999999999999999", "-5"} {
 		for _, path := range []string{base + "/soldes/" + itoa(ms[0].ID), base} {
 			if rec := alice.do("GET", path+"?page="+page, nil); rec.Code != 200 {
 				t.Errorf("%s?page=%s : %d", path, page, rec.Code)
