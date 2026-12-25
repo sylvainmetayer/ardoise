@@ -270,7 +270,7 @@ it is available in the mobile app at the next login.
 
 Calls come from Anthropic's servers, not from the device: Ardoise must answer from the Internet on
 port 443, and `/api/v1/*` must be neither behind a sign-in wall nor limited to some countries. The
-token is kept by Anthropic; deleting it in "My account" cuts the access. On a Team or Enterprise
+token is kept by Anthropic; to cut the access, delete it in Ardoise's own "My account" page. On a Team or Enterprise
 plan everyone shares the token entered: one connector per person. Not tried end to end with
 Ardoise (it needs a public instance).
 
