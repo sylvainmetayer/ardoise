@@ -1451,6 +1451,9 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			}
 			continue
 		}
+		if f.Split != "pct" {
+			v = math.Round(v*100) / 100 // une part est un montant : au centime, sinon la somme des dépenses s'écarte du total saisi
+		}
 		parts[m.ID] = v
 		sum += v
 	}

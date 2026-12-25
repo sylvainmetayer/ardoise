@@ -758,3 +758,19 @@ func TestSimilarTicketTotal(t *testing.T) {
 		t.Errorf("parts à la corbeille : %q", got)
 	}
 }
+
+// Des parts écrites avec trois décimales ne font pas des dépenses au demi-centime : la saisie est refusée (ou arrondie), jamais gardée telle quelle.
+func TestSplitPartsAreWholeCents(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	a, b, c := itoa(ms[0].ID), itoa(ms[1].ID), itoa(ms[2].ID)
+	form := url.Values{"amount": {"10"}, "what": {"Pizza"}, "payer": {a}, "date": {"2026-12-09"}, "split": {"montants"},
+		"part-" + a: {"3,333"}, "part-" + b: {"3,333"}, "part-" + c: {"3,334"}}
+	if rec := alice.do("POST", "/p/maison/ajouter", form); rec.Code != http.StatusSeeOther && rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("réponse inattendue : %d", rec.Code)
+	}
+	for _, bill := range allBills(t, srv, "maison") {
+		if math.Abs(bill.Amount*100-math.Round(bill.Amount*100)) > 1e-9 {
+			t.Errorf("%s : %v n'est pas au centime", bill.What, bill.Amount)
+		}
+	}
+}
