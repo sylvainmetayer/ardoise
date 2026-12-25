@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -62,6 +63,29 @@ func TestWeeklyRepeatHasNoTargetDay(t *testing.T) {
 	for _, b := range allBills(t, srv, "maison") {
 		if b.RepeatDay != 0 {
 			t.Errorf("jour visé %d sur une dépense hebdomadaire du %s", b.RepeatDay, time.Unix(b.Timestamp, 0).Format("01-02"))
+		}
+	}
+}
+
+// Exporter puis réimporter un projet garde le jour visé : la loyer du 31, tombé le 30 avril, repart le 31 mai.
+func TestExportKeepsTheTargetDay(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	today := at("2027-01-31")
+	srv.now = func() int64 { return today }
+	a := itoa(ms[0].ID)
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"10"}, "what": {"Loyer"}, "payer": {a}, "for": {a}, "date": {"2027-01-31"}, "repeat": {"m"}})
+	today = at("2027-04-30")
+	if err := srv.runRepeats(); err != nil {
+		t.Fatal(err)
+	}
+	if rec := alice.upload(alice.do("GET", "/p/maison/export.json", nil).Body.Bytes()); rec.Code != http.StatusSeeOther {
+		t.Fatalf("import : %d %s", rec.Code, rec.Body)
+	}
+	for _, b := range allBills(t, srv, "maison-2") {
+		if b.Repeat == "m" {
+			if next, _ := nextRepeat(b); next.Format("01-02") != "05-31" {
+				t.Errorf("prochaine après import : %s, attendu 05-31", next.Format("01-02"))
+			}
 		}
 	}
 }
