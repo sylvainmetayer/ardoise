@@ -76,7 +76,7 @@ its own; for a real use, put it behind an authentication proxy (next sections).
 
 ## Install with Docker
 
-Image: `ghcr.io/sylvainmetayer/ardoise`. Pin a version: `0.17.2` (exactly that release) or
+Image: `ghcr.io/sylvainmetayer/ardoise`. Pin a version: `0.17.3` (exactly that release) or
 `0.17` (the latest fix of that line); `latest` is the latest release; `main` is the latest build of
 the main branch, and `sha-<commit>` pins one build. One volume, `/data`, holds the SQLite database; the server
 listens on port 8080. Bind the port to the proxy only, and keep the volume on a disk
@@ -85,7 +85,7 @@ that is backed up (uid 65532 must be able to write to it, `chown 65532` for a bi
 ```sh
 docker run -d --name ardoise --restart unless-stopped \
   -p 127.0.0.1:8080:8080 -v ardoise:/data \
-  ghcr.io/sylvainmetayer/ardoise:0.17.2 \
+  ghcr.io/sylvainmetayer/ardoise:0.17.3 \
   serve -db /data/ardoise.db -web-user-header Remote-User \
   -client-ip-header X-Forwarded-For -public-url https://ardoise.example
 ```
@@ -101,7 +101,7 @@ version whose notes say the database changes, **copy the `/data` volume** (datab
 with the container stopped: it is the only sure way back.
 
 Releases and binaries carry a provenance attestation: `gh attestation verify <file> --repo sylvainmetayer/ardoise`
-(for the image: `gh attestation verify oci://ghcr.io/sylvainmetayer/ardoise:0.17.2 --repo sylvainmetayer/ardoise`).
+(for the image: `gh attestation verify oci://ghcr.io/sylvainmetayer/ardoise:0.17.3 --repo sylvainmetayer/ardoise`).
 
 Giving a command replaces the image's default one, so `-db /data/ardoise.db` must be
 repeated. Options of `serve`:
