@@ -32,8 +32,8 @@ class Word(val cx: Float, val cy: Float, val ux: Float, val uy: Float, val h: Fl
 // Après lui, au plus la devise et la lettre du taux de TVA.
 private val PRICE = Regex("""^(.*?\S)\s+(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d{1,4}[.,]\d{2})\s*(?:€|EUR)?\s*(?:[A-Z]\.?)?$""")
 private val TOTAL = Regex("^t[o0c]tal", RegexOption.IGNORE_CASE)
-// Ni des articles ni le total à payer : sous-total, total hors taxes, lignes de TVA.
-private val ASIDE = Regex("""^(sous.?t[o0c]tal|t[o0c]tal\s*h\.?\s?t|t\.?v\.?a)""", RegexOption.IGNORE_CASE)
+// Ni des articles ni le total à payer : sous-total, total hors taxes, total des remises, des articles ou de TVA, lignes de TVA.
+private val ASIDE = Regex("""^(sous.?t[o0c]tal|t[o0c]tal\s*h\.?\s?t|t[o0c]tal\s*(des\s*)?(remises?|[eé]conomies?|articles?|t\.?v\.?a)|t\.?v\.?a)""", RegexOption.IGNORE_CASE)
 
 /**
  * Range les mots en lignes, de haut en bas. Chaque mot suit la ligne dont le dernier mot, prolongé selon son

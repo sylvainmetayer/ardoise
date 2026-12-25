@@ -4,6 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TicketTest {
+    // Un total de remises, d'articles ou de TVA n'est pas le total à payer : il ne ferme pas la lecture avec le mauvais montant.
+    @Test fun totauxAnnexes() {
+        val remises = ticketItems(listOf("PIZZA  12,50", "CAFE  2,00", "TOTAL REMISES  2,00", "TOTAL A PAYER  12,50"))
+        assertEquals(listOf("PIZZA" to "12.50", "CAFE" to "2.00"), remises.items)
+        assertEquals("12.50", remises.total)
+        val articles = ticketItems(listOf("PIZZA  12,50", "TOTAL ARTICLES  3", "TOTAL  12,50"))
+        assertEquals("12.50", articles.total)
+        assertEquals("12.50", ticketItems(listOf("PIZZA  12,50", "Total des remises  1,00", "Total TVA  2,08", "TOTAL  12,50")).total)
+    }
+
     @Test fun lignesEtArticles() {
         // Deux lignes penchées (pente 0,2) : libellé à gauche, prix à droite, 40 points plus bas pour la seconde.
         fun w(x: Float, y: Float, t: String) = Word(x, y + 0.2f * x, 0.98f, 0.196f, 20f, t)

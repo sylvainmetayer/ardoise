@@ -15,7 +15,7 @@ if (date) {
   date.addEventListener('keydown', e => { if (e.key !== 'Tab') picked = true })
 }
 const PRICE = /^(.*?\S)\s+(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d{1,4}[.,]\d{2})\s*(?:€|EUR)?\s*(?:[A-Z]\.?)?$/
-const TOTAL = /^t[o0c]tal/i, ASIDE = /^(sous.?t[o0c]tal|t[o0c]tal\s*h\.?\s?t|t\.?v\.?a)/i
+const TOTAL = /^t[o0c]tal/i, ASIDE = /^(sous.?t[o0c]tal|t[o0c]tal\s*h\.?\s?t|t[o0c]tal\s*(des\s*)?(remises?|[eé]conomies?|articles?|t\.?v\.?a)|t\.?v\.?a)/i
 function ticketLines(words) {
   if (!words.length) return []
   const a = words.map(w => Math.atan2(w.uy, w.ux)).sort((x, y) => x - y)[words.length >> 1], c = Math.cos(a), s = Math.sin(a), rows = []
