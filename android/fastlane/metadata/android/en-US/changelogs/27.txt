@@ -1,0 +1,3 @@
+• Fixed: an entry refused by the server while offline is now shown (label, amount, error) and can be corrected or dropped, instead of disappearing
+• Fixed: signing out warns about refused entries not yet handled
+• Fixed: receipt reading no longer takes a discount or item total, a unit price line (3 x 2.50) or a thousands space (1 234,56) for items or the total

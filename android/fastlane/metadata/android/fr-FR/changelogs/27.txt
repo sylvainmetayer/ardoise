@@ -1,0 +1,3 @@
+• Corrigé : une saisie hors ligne refusée par le serveur se montre maintenant (libellé, montant, erreur) et se corrige ou s’abandonne, au lieu de disparaître
+• Corrigé : la déconnexion prévient aussi des saisies refusées pas encore traitées
+• Corrigé : la lecture d’un ticket ne prend plus un total de remises ou d’articles, un prix à l’unité (3 x 2.50) ou des milliers à l’espace (1 234,56) pour des articles ou le total
