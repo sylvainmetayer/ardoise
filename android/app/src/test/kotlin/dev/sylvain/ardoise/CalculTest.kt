@@ -184,6 +184,8 @@ class CalculTest {
     @Test fun planSansMiettes() {
         val bal = balances(listOf(m(1, 1.0), m(2, 1.0), m(3, 1.0)), listOf(b(10.0, 1, 1, 2, 3)))
         assertEquals(listOf(Transfer(2, 1, 3.33), Transfer(3, 1, 3.33)), settlePlan(bal, listOf(1, 2, 3)).sortedBy { it.from })
+        // Une moitié exacte de centime monte aussi dans le plan : 0,125 donne 0,13.
+        assertEquals(listOf(Transfer(2, 1, 0.13)), settlePlan(mapOf(1L to 0.125, 2L to -0.125), listOf(1, 2)))
     }
 
     @Test fun filtres() {

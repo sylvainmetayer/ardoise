@@ -2,7 +2,6 @@ package dev.sylvain.ardoise
 
 import kotlin.math.abs
 import kotlin.math.min
-import kotlin.math.round
 
 data class Member(val id: Long, val name: String, val weight: Double, val activated: Boolean, val userId: String? = null)
 
@@ -132,7 +131,7 @@ fun settle(bal: Map<Long, Double>, order: List<Long>): List<Transfer> {
 
 /** Le plan montré : au centime, sans les miettes du calcul. */
 fun settlePlan(bal: Map<Long, Double>, order: List<Long>): List<Transfer> =
-    settle(bal, order).map { it.copy(amount = round(it.amount * 100) / 100) }.filter { it.amount >= 0.01 }
+    settle(bal, order).map { it.copy(amount = Math.round(it.amount * 100) / 100.0) }.filter { it.amount >= 0.01 }
 
 /** La part de chaque bénéficiaire d'une dépense, selon les mêmes poids que balances(). */
 fun shares(members: List<Member>, b: Bill): Map<Long, Double> {
