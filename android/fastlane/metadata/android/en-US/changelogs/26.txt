@@ -1,0 +1,2 @@
+• Fixed: an amount that falls on half a cent now rounds up, as on the website (1/8 gives 0.13)
+• Fixed: the settle-up plan rounds the same way

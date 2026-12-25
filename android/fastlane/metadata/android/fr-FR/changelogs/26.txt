@@ -1,0 +1,2 @@
+• Corrigé : un montant à demi-centime s’arrondit vers le haut, comme sur le site (1/8 donne 0,13)
+• Corrigé : le plan de remboursement arrondit de la même façon
