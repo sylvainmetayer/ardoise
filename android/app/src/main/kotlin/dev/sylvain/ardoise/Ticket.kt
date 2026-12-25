@@ -30,7 +30,7 @@ class Word(val cx: Float, val cy: Float, val ux: Float, val uy: Float, val h: Fl
 
 // Un prix en fin de ligne, séparé du libellé par un blanc : « 01.23.45.67.89 » ou « 12.05.26 » n'en sont pas.
 // Après lui, au plus la devise et la lettre du taux de TVA.
-private val PRICE = Regex("""^(.*?\S)\s+(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d{1,4}[.,]\d{2})\s*(?:€|EUR)?\s*(?:[A-Z]\.?)?$""")
+private val PRICE = Regex("""^(.*?\S)\s+(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+[.,]\d{2}|-?\d{1,4}[.,]\d{2})\s*(?:€|EUR)?\s*(?:[A-Z]\.?)?$""")
 private val TOTAL = Regex("^t[o0c]tal", RegexOption.IGNORE_CASE)
 // Ni des articles ni le total à payer : sous-total, total hors taxes, total des remises, des articles ou de TVA, lignes de TVA.
 private val ASIDE = Regex("""^(sous.?t[o0c]tal|t[o0c]tal\s*h\.?\s?t|t[o0c]tal\s*(des\s*)?(remises?|[eé]conomies?|articles?|t\.?v\.?a)|t\.?v\.?a)""", RegexOption.IGNORE_CASE)
@@ -98,8 +98,8 @@ fun ticketItems(lines: List<String>): Ticket {
         val line = raw.trim()
         if (ASIDE.containsMatchIn(line)) continue
         val m = PRICE.find(line)
-        // « 1.234,56 » : le dernier séparateur est la virgule des centimes, les autres rangent les milliers.
-        val price = m?.groupValues?.get(2)?.replace(',', '.')?.let { p -> p.substringBeforeLast('.').replace(".", "") + "." + p.substringAfterLast('.') }
+        // « 1.234,56 » ou « 1 234,56 » : le dernier séparateur est la virgule des centimes, les autres rangent les milliers.
+        val price = m?.groupValues?.get(2)?.replace(Regex("[ \u00a0\u202f]"), "")?.replace(',', '.')?.let { p -> p.substringBeforeLast('.').replace(".", "") + "." + p.substringAfterLast('.') }
         if (TOTAL.containsMatchIn(line)) return Ticket(out, price)
         if (m == null || price == null) continue
         val label = m.groupValues[1].trim()

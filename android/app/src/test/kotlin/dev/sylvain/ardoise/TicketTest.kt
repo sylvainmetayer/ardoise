@@ -14,6 +14,13 @@ class TicketTest {
         assertEquals("12.50", ticketItems(listOf("PIZZA  12,50", "Total des remises  1,00", "Total TVA  2,08", "TOTAL  12,50")).total)
     }
 
+    // Les milliers rangés par une espace (ou une insécable) : « 1 234,56 » vaut 1234,56, pas 234,56 sous le libellé « … 1 ».
+    @Test fun milliersALEspace() {
+        val t = ticketItems(listOf("TELE  1 234,56 €", "VELO  12\u202f345,00", "PIZZA 4  125,00", "TOTAL  13\u00a0704,56"))
+        assertEquals(listOf("TELE" to "1234.56", "VELO" to "12345.00", "PIZZA 4" to "125.00"), t.items)
+        assertEquals("13704.56", t.total)
+    }
+
     @Test fun lignesEtArticles() {
         // Deux lignes penchées (pente 0,2) : libellé à gauche, prix à droite, 40 points plus bas pour la seconde.
         fun w(x: Float, y: Float, t: String) = Word(x, y + 0.2f * x, 0.98f, 0.196f, 20f, t)

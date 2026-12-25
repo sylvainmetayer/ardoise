@@ -14,7 +14,7 @@ if (date) {
   for (const ev of ['input', 'change', 'pointerdown']) date.addEventListener(ev, () => { picked = true })
   date.addEventListener('keydown', e => { if (e.key !== 'Tab') picked = true })
 }
-const PRICE = /^(.*?\S)\s+(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d{1,4}[.,]\d{2})\s*(?:€|EUR)?\s*(?:[A-Z]\.?)?$/
+const PRICE = /^(.*?\S)\s+(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+[.,]\d{2}|-?\d{1,4}[.,]\d{2})\s*(?:€|EUR)?\s*(?:[A-Z]\.?)?$/
 const TOTAL = /^t[o0c]tal/i, ASIDE = /^(sous.?t[o0c]tal|t[o0c]tal\s*h\.?\s?t|t[o0c]tal\s*(des\s*)?(remises?|[eé]conomies?|articles?|t\.?v\.?a)|t\.?v\.?a)/i
 function ticketLines(words) {
   if (!words.length) return []
@@ -37,7 +37,7 @@ function ticketItems(lines) {
     if (ASIDE.test(line)) continue
     const m = PRICE.exec(line)
     let price = null
-    if (m) { const p = m[2].replace(',', '.'), i = p.lastIndexOf('.'); price = p.slice(0, i).replaceAll('.', '') + '.' + p.slice(i + 1) }
+    if (m) { const p = m[2].replace(/[ \u00a0\u202f]/g, '').replace(',', '.'), i = p.lastIndexOf('.'); price = p.slice(0, i).replaceAll('.', '') + '.' + p.slice(i + 1) }
     if (TOTAL.test(line)) return { items: out, total: price }
     if (!m) continue
     const label = m[1].trim()
