@@ -41,7 +41,7 @@ function ticketItems(lines) {
     if (TOTAL.test(line)) return { items: out, total: price }
     if (!m) continue
     const label = m[1].trim()
-    if (label.includes('@') || !/\p{L}/u.test(label)) continue
+    if (label.includes('@') || !/\p{L}/u.test(label) || /^\d+\s*[x×*]$/i.test(label)) continue
     if (+price <= 0 || label.endsWith('-')) continue
     out.push([label, price])
   }

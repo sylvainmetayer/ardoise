@@ -21,6 +21,13 @@ class TicketTest {
         assertEquals("13704.56", t.total)
     }
 
+    // « 3 x 2.50 » est le prix à l'unité de la ligne d'avant, pas un article « 3 x ».
+    @Test fun prixALUnite() {
+        val t = ticketItems(listOf("PIZZA  12,50", "3 x 2.50", "CAFE  1,00", "TOTAL  13,50"))
+        assertEquals(listOf("PIZZA" to "12.50", "CAFE" to "1.00"), t.items)
+        assertEquals(listOf("PIZZA" to "12.50", "3 x 2,50" to "7.50"), ticketItems(listOf("PIZZA  12,50", "3 x 2,50  7,50")).items)
+    }
+
     @Test fun lignesEtArticles() {
         // Deux lignes penchées (pente 0,2) : libellé à gauche, prix à droite, 40 points plus bas pour la seconde.
         fun w(x: Float, y: Float, t: String) = Word(x, y + 0.2f * x, 0.98f, 0.196f, 20f, t)

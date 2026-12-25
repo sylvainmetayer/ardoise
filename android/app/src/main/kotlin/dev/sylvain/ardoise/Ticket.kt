@@ -69,6 +69,7 @@ class Ticket(val items: List<Pair<String, String>>, val total: String?, val shop
 // Jour, mois, année (deux ou quatre chiffres) comme les écrit un ticket français, ou une date ISO ; pas le début d'un téléphone « 05.12.25.67.89 ».
 private val DATE = Regex("""(?<![\d./-])(?:(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2}))(?!\d|[./-]\d)""")
 // Le haut d'un ticket porte aussi une adresse, un téléphone, un site, des « clé : valeur » et l'en-tête des colonnes.
+private val UNIT_PRICE = Regex("""\d+\s*[x×*]""", RegexOption.IGNORE_CASE)
 private val NOT_SHOP = Regex(""":|\d{5}|\d\d[ .]\d\d[ .]\d\d|www\.|@|\b(t[ée]l|siret|siren|tva|rue|avenue|av\.|bd|boulevard|route|chemin|all[ée]e|ticket|caisse|merci|description|d[ée]signation|montant|qt[ée]\w*)\b""", RegexOption.IGNORE_CASE)
 // « ==== BIENVENUE A … » : ni le décor ni la formule d'accueil ne font partie du nom.
 private val WELCOME = Regex("""^[^\p{L}\p{N}]*(bienvenue\s+((chez|aux?|[aà]|dans)\s+)?)?|[^\p{L}\p{N}]+$""", RegexOption.IGNORE_CASE)
@@ -104,7 +105,8 @@ fun ticketItems(lines: List<String>): Ticket {
         if (m == null || price == null) continue
         val label = m.groupValues[1].trim()
         // « @ 4,00 » : le prix à l'unité d'une ligne déjà lue.
-        if ('@' in label || label.none { it.isLetter() }) continue
+        // « 3 x 2,50 » aussi : le prix à l'unité, avec la quantité pour seul libellé.
+        if ('@' in label || label.none { it.isLetter() } || UNIT_PRICE.matches(label)) continue
         // Une ligne à 0,00 ou une remise (« -0,50 », « - 0,50 ») n'est pas un article à partager : l'écart avec le total le dira.
         if (price.toDouble() <= 0 || label.endsWith('-')) continue
         out += label to price
