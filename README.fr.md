@@ -258,10 +258,24 @@ d'invité (la fin de son adresse). Ce que l'assistant lit (noms, libellés, comm
 montants) part chez l'entreprise qui le fait tourner. Pas de connexion OAuth : le
 client doit savoir envoyer un en-tête.
 
-C'est le cas de claude.ai, d'après [sa documentation](https://claude.com/docs/connectors/custom/add-unlisted)
-(pas encore essayé avec Ardoise) : ajouter un connecteur personnalisé avec l'adresse
-ci-dessus, puis un en-tête de requête `authorization` qui vaut `Bearer <jeton>`. Ardoise doit
-être joignable depuis Internet.
+C'est le cas des connecteurs personnalisés de claude.ai. D'après la documentation officielle, les
+« en-têtes de requête » sont offerts à toutes les offres (Free, Pro, Max, Ultra, Team, Enterprise) et
+`authorization` fait partie des noms acceptés d'emblée ([ajouter un
+connecteur](https://claude.com/docs/connectors/custom/add-unlisted), [authentification des
+connecteurs](https://claude.com/docs/connectors/building/authentication)). Le téléphone n'ajoute pas
+le connecteur (« Claude Desktop et le web restent le chemin principal ») : on l'ajoute sur le web, il
+sert ensuite dans l'appli mobile à la prochaine connexion.
+
+1. Sur claude.ai, « Personnaliser » > « Connecteurs » > « Ajouter un connecteur personnalisé » :
+   adresse `https://ardoise.example/api/v1/mcp`, connexion « Aucune » (ou « Pas de connexion »).
+2. Dans « En-têtes de requête » : nom `authorization`, valeur `Bearer <jeton>`, obligatoire. Le mot
+   `Bearer` et l'espace sont à écrire : Claude envoie la valeur telle quelle.
+
+Les appels partent des serveurs d'Anthropic, pas de l'appareil : Ardoise doit répondre depuis
+Internet sur le port 443, et `/api/v1/*` ne doit être ni derrière un écran de connexion ni limité à
+certains pays. Le jeton est gardé par Anthropic ; le supprimer dans « Mon compte » coupe l'accès.
+Sur une offre Team ou Enterprise, tout le monde partage le jeton saisi : un connecteur par personne.
+Non essayé avec Ardoise de bout en bout (il faut une instance publique).
 
 ## API
 
