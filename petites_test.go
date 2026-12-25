@@ -765,8 +765,20 @@ func TestSplitPartsAreWholeCents(t *testing.T) {
 	a, b, c := itoa(ms[0].ID), itoa(ms[1].ID), itoa(ms[2].ID)
 	form := url.Values{"amount": {"10"}, "what": {"Pizza"}, "payer": {a}, "date": {"2026-12-09"}, "split": {"montants"},
 		"part-" + a: {"3,333"}, "part-" + b: {"3,333"}, "part-" + c: {"3,334"}}
-	if rec := alice.do("POST", "/p/maison/ajouter", form); rec.Code != http.StatusSeeOther && rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("réponse inattendue : %d", rec.Code)
+	if rec := alice.do("POST", "/p/maison/ajouter", form); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("attendu un refus, reçu %d", rec.Code)
+	}
+	// Arrondies au centime, ces parts font 3,33 + 3,33 + 3,33 : refusé, rien n'est écrit.
+	if got := allBills(t, srv, "maison"); len(got) != 0 {
+		t.Fatalf("%d dépenses écrites", len(got))
+	}
+	// Ici les parts arrondies tombent juste : 3,33 + 3,33 = 6,66.
+	form.Set("amount", "6,66")
+	form.Set("part-"+a, "3,331")
+	form.Set("part-"+b, "3,329")
+	form.Del("part-" + c)
+	if rec := alice.do("POST", "/p/maison/ajouter", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("saisie arrondie refusée : %d", rec.Code)
 	}
 	for _, bill := range allBills(t, srv, "maison") {
 		if math.Abs(bill.Amount*100-math.Round(bill.Amount*100)) > 1e-9 {
