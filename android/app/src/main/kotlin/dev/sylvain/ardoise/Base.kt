@@ -171,8 +171,8 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     /** Les projets qui ont des modifications à envoyer. */
     fun waitingProjects(): List<String> = readableDatabase.rows("SELECT DISTINCT pid FROM outbox") { it.getString(0) }
 
-    /** Nombre de modifications pas encore envoyées, tous projets confondus. */
-    fun waitingCount(): Int = readableDatabase.rows("SELECT COUNT(*) FROM outbox WHERE $SHOWN") { it.getInt(0) }[0]
+    /** Nombre de modifications pas encore envoyées, et de saisies refusées pas encore corrigées ni abandonnées, tous projets confondus : ce qu'une déconnexion effacerait. */
+    fun waitingCount(): Int = readableDatabase.rows("SELECT (SELECT COUNT(*) FROM outbox WHERE $SHOWN) + (SELECT COUNT(*) FROM refusal)") { it.getInt(0) }[0]
 
     fun load(pid: String): ProjectData? {
         val db = readableDatabase
