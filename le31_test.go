@@ -47,3 +47,21 @@ func TestMonthlyRepeatKeepsThe31st(t *testing.T) {
 		}
 	}
 }
+
+// Seuls le mois et l'an gardent le jour visé : une dépense hebdomadaire qui change de mois n'en porte pas.
+func TestWeeklyRepeatHasNoTargetDay(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	today := at("2027-01-27")
+	srv.now = func() int64 { return today }
+	a := itoa(ms[0].ID)
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"10"}, "what": {"Cours"}, "payer": {a}, "for": {a}, "date": {"2027-01-27"}, "repeat": {"w"}})
+	today = at("2027-02-20")
+	if err := srv.runRepeats(); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range allBills(t, srv, "maison") {
+		if b.RepeatDay != 0 {
+			t.Errorf("jour visé %d sur une dépense hebdomadaire du %s", b.RepeatDay, time.Unix(b.Timestamp, 0).Format("01-02"))
+		}
+	}
+}

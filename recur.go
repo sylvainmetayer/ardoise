@@ -148,7 +148,8 @@ func (s *server) repeatBill(b Bill) error {
 		nb := b
 		nb.ID, nb.Timestamp, nb.LastChanged = 0, next.Unix(), now
 		nb.RepeatSkip = ""
-		if nb.RepeatDay = wantedDay(b); int64(next.Day()) >= nb.RepeatDay { // gardé seulement quand la date a reculé
+		// Gardé seulement quand la date a reculé, et pour le mois ou l'an : les autres pas ne s'en servent pas.
+		if nb.RepeatDay = wantedDay(b); (b.Repeat != "m" && b.Repeat != "y") || int64(next.Day()) >= nb.RepeatDay {
 			nb.RepeatDay = 0
 		}
 		nb.TicketTotal = 0 // l'occurrence ne vient pas du ticket
