@@ -347,6 +347,10 @@ func (s *Store) ImportProject(f *projectFile, uid string, now int64) (string, er
 		if b.RepeatUntil != nil && *b.RepeatUntil == "" {
 			b.RepeatUntil = nil
 		}
+		// Le jour visé n'a de sens que pour un rythme au mois ou à l'an, au-delà du jour de la date (comme recur.go l'écrit).
+		if (b.Repeat != "m" && b.Repeat != "y") || e.RepeatDay <= int64(time.Unix(b.Timestamp, 0).Day()) {
+			b.RepeatDay = 0
+		}
 		if e.RepeatAllActive {
 			b.RepeatAllActive = 1
 		}

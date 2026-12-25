@@ -81,11 +81,16 @@ func TestExportKeepsTheTargetDay(t *testing.T) {
 	if rec := alice.upload(alice.do("GET", "/p/maison/export.json", nil).Body.Bytes()); rec.Code != http.StatusSeeOther {
 		t.Fatalf("import : %d %s", rec.Code, rec.Body)
 	}
+	seen := 0
 	for _, b := range allBills(t, srv, "maison-2") {
 		if b.Repeat == "m" {
+			seen++
 			if next, _ := nextRepeat(b); next.Format("01-02") != "05-31" {
 				t.Errorf("prochaine après import : %s, attendu 05-31", next.Format("01-02"))
 			}
 		}
+	}
+	if seen != 1 {
+		t.Fatalf("%d dépenses répétées importées, attendu 1", seen)
 	}
 }
