@@ -75,7 +75,7 @@ connexion ; pour un vrai usage, il faut un proxy d'authentification (sections su
 
 ## Installer avec Docker
 
-Image : `ghcr.io/sylvainmetayer/ardoise`. Épingler une version : `0.17.2` (exactement cette
+Image : `ghcr.io/sylvainmetayer/ardoise`. Épingler une version : `0.17.3` (exactement cette
 version) ou `0.17` (le dernier correctif de cette série) ; `latest` est la dernière version
 publiée ; `main` est la dernière construction de la branche principale, et `sha-<commit>`
 épingle une construction. Un volume, `/data`, porte la
@@ -86,7 +86,7 @@ un dossier monté) :
 ```sh
 docker run -d --name ardoise --restart unless-stopped \
   -p 127.0.0.1:8080:8080 -v ardoise:/data \
-  ghcr.io/sylvainmetayer/ardoise:0.17.2 \
+  ghcr.io/sylvainmetayer/ardoise:0.17.3 \
   serve -db /data/ardoise.db -web-user-header Remote-User \
   -client-ip-header X-Forwarded-For -public-url https://ardoise.example
 ```
@@ -104,7 +104,7 @@ conteneur arrêté : c'est la seule façon sûre de revenir.
 
 Les versions et leurs binaires portent une attestation de provenance :
 `gh attestation verify <fichier> --repo sylvainmetayer/ardoise` (pour l'image :
-`gh attestation verify oci://ghcr.io/sylvainmetayer/ardoise:0.17.2 --repo sylvainmetayer/ardoise`).
+`gh attestation verify oci://ghcr.io/sylvainmetayer/ardoise:0.17.3 --repo sylvainmetayer/ardoise`).
 
 Donner une commande remplace celle de l'image : `-db /data/ardoise.db` est à répéter.
 Options de `serve` :
