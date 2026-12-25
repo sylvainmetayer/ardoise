@@ -1,0 +1,3 @@
+• Icons: change the icon of a category or payment method from the app
+• Repeats: an expense on the 31st goes back to the 31st after a shorter month
+• Fixed: the list no longer hides an expense after a deletion
