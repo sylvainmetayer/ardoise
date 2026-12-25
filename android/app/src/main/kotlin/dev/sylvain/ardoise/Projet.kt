@@ -130,7 +130,7 @@ fun signed(v: Double, currency: String) = (if (v >= 0.005) "+" else "") + money(
 
 /** Le montant saisi ou le résultat du calcul saisi, ou null s'il n'est pas un montant strictement positif. */
 fun parseAmount(text: String): Double? =
-    compute(text)?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it <= 1e9 }
+    compute(text)?.let { Math.round(it * 100) / 100.0 }?.takeIf { it > 0 && it <= 1e9 } // moitié vers le haut comme le serveur : round() de Kotlin arrondit au pair
 
 /** Les répétitions du serveur, dans l'ordre du site. */
 private val NO_REPEAT = setOf("n", "")
@@ -271,7 +271,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         val to = names[t.to] ?: "?"
         // Le montant proposé, à changer si une partie seulement est rendue.
         var typed by remember(t) { mutableStateOf(String.format(java.util.Locale.ROOT, "%.2f", t.amount).replace('.', ',')) }
-        val amount = compute(typed)?.let { round(it * 100) / 100 }?.takeIf { it > 0 && it < 1e9 }
+        val amount = parseAmount(typed)
         AlertDialog(
             onDismissRequest = { settling = null },
             title = { Text(stringResource(R.string.settle_title)) },

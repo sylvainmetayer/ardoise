@@ -172,6 +172,9 @@ class CalculTest {
         assertEquals(15.0, parseAmount("45 ÷ 3")!!, 1e-9)
         assertEquals(14.0, parseAmount("2+3×4")!!, 1e-9) // les produits d'abord
         assertEquals(6.67, parseAmount("20/3")!!, 1e-9)
+        // Une moitié exacte de centime monte, comme sur le site : 1/8 = 0,125 donne 0,13 et non 0,12.
+        assertEquals(0.13, parseAmount("1/8")!!, 1e-9)
+        assertEquals(0.63, parseAmount("5/8")!!, 1e-9)
         assertEquals(1.5, parseAmount("10−8,5")!!, 1e-9)
         java.util.Locale.setDefault(java.util.Locale.FRANCE)
         assertEquals("0,00 €", money(-0.001, "€"))
