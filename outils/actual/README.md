@@ -26,4 +26,4 @@ docker run --rm --env-file actual.env ghcr.io/sylvainmetayer/ardoise-actual:main
 - Le budget est téléchargé dans `/tmp` à chaque passage, puis effacé.
 - La version de `@actual-app/api` doit suivre celle du serveur : trop ancienne, elle refuse d'ouvrir le budget.
 
-Tests : `npm ci && npm test` (un budget inventé, sans serveur).
+Tests : `npm ci --ignore-scripts && npm test` (un budget inventé, sans serveur).
