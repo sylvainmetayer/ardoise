@@ -36,6 +36,7 @@ type actualRow struct {
 	Category, Icon  string
 	Already         string // le libellé de la dépense qui ressemble
 	Pick            bool
+	Undated         bool  // sans date dans TREK : décochée, un second envoi du fichier ne la reconnaîtrait pas
 	PayerID         int64 // à choisir par ligne pour TREK, dont le fichier ne dit pas qui a payé
 }
 
@@ -113,23 +114,42 @@ func readActual(data []byte) ([]actualRow, int, *importErr) {
 	return out, income, nil
 }
 
-// trekDays : les écritures de date de l'export, qui suivent la langue de TREK. La première qui lit tout le fichier l'emporte.
-// shortcut: un fichier américain sans jour après le 12 est lu jour/mois, à revoir si quelqu'un exporte en anglais.
-var trekDays = []string{"2006-01-02", "02/01/2006", "02.01.2006", "02-01-2006", "01/02/2006"}
+// trekDays : les écritures de date de l'export, qui suivent la langue de TREK, espaces et point final retirés.
+var trekDays = []string{"2006-01-02", "02/01/2006", "02.01.2006", "02-01-2006", "01/02/2006", "2006/01/02", "2006.01.02"}
 
+func trekDay(rec []string) string {
+	return strings.TrimSuffix(strings.ReplaceAll(cell(rec, 0), " ", ""), ".")
+}
+
+// trekLayout rend l'écriture qui lit toutes les dates. Quand jour/mois et mois/jour passent tous les deux, un voyage se
+// tient : l'écriture qui l'étale le moins est la bonne.
+// shortcut: une seule date au jour 12 ou avant est lue jour/mois, à revoir si quelqu'un exporte en anglais américain.
 func trekLayout(rows [][]string) string {
+	best, span := "", time.Duration(0)
 next:
 	for _, l := range trekDays {
+		var first, last time.Time
 		for _, rec := range rows {
-			if d := cell(rec, 0); d != "" {
-				if _, err := time.Parse(l, d); err != nil {
-					continue next
-				}
+			d := trekDay(rec)
+			if d == "" {
+				continue
+			}
+			t, err := time.Parse(l, d)
+			if err != nil || t.Year() > 2200 { // le calendrier thaï est en avance de 543 ans
+				continue next
+			}
+			if first.IsZero() || t.Before(first) {
+				first = t
+			}
+			if t.After(last) {
+				last = t
 			}
 		}
-		return l
+		if best == "" || last.Sub(first) < span {
+			best, span = l, last.Sub(first)
+		}
 	}
-	return ""
+	return best
 }
 
 // readTrek rend les dépenses d'un voyage de TREK, en euros, et le nombre de remboursements laissés de côté.
@@ -168,7 +188,7 @@ func readTrek(data []byte, today string) ([]actualRow, int, *importErr) {
 			return nil, 0, bad("Trop d’opérations d’un coup (300 au plus) : découpe le fichier.")
 		}
 		date := today // une dépense sans date dans TREK
-		if d := cell(rec, 0); d != "" {
+		if d := trekDay(rec); d != "" {
 			t, _ := time.Parse(layout, d) // déjà lue par trekLayout
 			date = t.Format("2006-01-02")
 			if _, ok := parseDay(date); !ok {
@@ -182,7 +202,7 @@ func readTrek(data []byte, today string) ([]actualRow, int, *importErr) {
 		if r := []rune(what); len(r) > actualWhatMax {
 			what = string(r[:actualWhatMax])
 		}
-		out = append(out, actualRow{N: len(out), What: what, Date: date, Amount: float64(cents) / 100, Category: actualText(cell(rec, cCat))})
+		out = append(out, actualRow{N: len(out), What: what, Date: date, Amount: float64(cents) / 100, Category: actualText(cell(rec, cCat)), Undated: trekDay(rec) == ""})
 	}
 	return out, refunds, nil
 }
@@ -312,7 +332,7 @@ func (s *server) webActualFile(w http.ResponseWriter, r *http.Request, c wctx) e
 		if d.Rows[i].What == "" {
 			d.Rows[i].What = c.page.T("Opération")
 		}
-		d.Rows[i].Pick, d.Rows[i].PayerID = d.Rows[i].Already == "", d.PayerID
+		d.Rows[i].Pick, d.Rows[i].PayerID = d.Rows[i].Already == "" && !d.Rows[i].Undated, d.PayerID
 	}
 	return s.render(w, http.StatusOK, "actual.html", d)
 }
