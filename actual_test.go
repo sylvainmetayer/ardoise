@@ -1,0 +1,126 @@
+package main
+
+import (
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+const actualCSV = "\xef\xbb\xbfAccount,Date,Payee,Notes,Category_Group,Category,Amount,Split_Amount,Cleared\n" +
+	"Courant,2026-12-20,Biocoop,#ardoise,Vie,COURSES,-42.5,0,Cleared\n" +
+	"Courant,2026-12-21,Marché,(SPLIT INTO 2) #ardoise,,,0,-30,Cleared\n" +
+	"Courant,2026-12-21,,(SPLIT 1 OF 2) fromage #ardoise,Vie,Inconnue,-20,0,Cleared\n" +
+	"Courant,2026-12-21,'-Bar-,(SPLIT 2 OF 2) ,Vie,,-10,0,Cleared\n" +
+	"Courant,2026-12-22,Café,,Vie,,-3,0,Cleared\n" +
+	"Courant,2026-12-22,Café,,Vie,,-3,0,Cleared\n" +
+	"Courant,2026-12-23,Employeur,,,,1000,0,Cleared\n"
+
+func (b browser) actualFile(path, data string) *httptest.ResponseRecorder {
+	b.t.Helper()
+	body, ct := multipartBody(b.t, "export.csv", []byte(data))
+	req := httptest.NewRequest("POST", path, body)
+	req.Header.Set("Content-Type", ct)
+	req.Header.Set("Remote-User", b.user)
+	rec := httptest.NewRecorder()
+	b.h.ServeHTTP(rec, req)
+	return rec
+}
+
+// actualForm relit le formulaire de tri tel que le navigateur le renverrait.
+func actualForm(t *testing.T, body string) url.Values {
+	t.Helper()
+	f := url.Values{}
+	for _, m := range regexp.MustCompile(`<input[^>]*>`).FindAllString(body, -1) {
+		name, val := regexp.MustCompile(` name="([^"]*)"`).FindStringSubmatch(m), regexp.MustCompile(` value="([^"]*)"`).FindStringSubmatch(m)
+		if name == nil || val == nil || strings.Contains(m, "checkbox") && !strings.Contains(m, " checked") {
+			continue
+		}
+		f.Add(name[1], val[1])
+	}
+	if m := regexp.MustCompile(`<option value="(\d+)" selected>`).FindStringSubmatch(body); m != nil {
+		f.Set("payer", m[1])
+	}
+	return f
+}
+
+func TestActual(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	h := srv.routes()
+	alice := browser{t, h, "alice"}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	base := "/p/maison"
+	alice.post(base+"/membres", url.Values{"id": {"0"}, "name": {"Zoé"}, "weight": {"1"}, "activated": {"1"}})
+	if !strings.Contains(alice.page(base+"/reglages"), base+"/actual") {
+		t.Error("pas de lien dans les réglages")
+	}
+
+	rec := alice.actualFile(base+"/actual", actualCSV)
+	f := actualForm(t, rec.Body.String())
+	if rec.Code != 200 || len(f["what"]) != 5 || len(f["pick"]) != 5 {
+		t.Fatalf("tri : %d, %v", rec.Code, f)
+	}
+	if got := strings.Join(f["what"], "|"); got != "Biocoop|fromage|-Bar-|Café|Café" {
+		t.Errorf("libellés : %s", got)
+	}
+	if f.Get("cat") == "0" || f["cat"][1] != "0" || !strings.Contains(rec.Body.String(), "1 rentrée d’argent") {
+		t.Errorf("catégories ou rentrées : %v", f["cat"])
+	}
+
+	// Une opération décochée n'entre pas ; le même envoi deux fois n'ajoute rien de plus.
+	f["pick"] = []string{"0", "1", "2", "3"}
+	for range 2 {
+		if rec := alice.do("POST", base+"/actual/ajouter", f); rec.Code != 303 {
+			t.Fatalf("ajout : %d %s", rec.Code, rec.Body)
+		}
+	}
+	bal, bills := balancesOf(t, srv, "maison")
+	if len(bills) != 4 || bal["alice"] != 37.75 || bal["Zoé"] != -37.75 {
+		t.Fatalf("%d dépenses, soldes %v", len(bills), bal)
+	}
+
+	// Le même fichier : tout est signalé et décoché, sauf le second café, laissé de côté au premier envoi.
+	f = actualForm(t, alice.actualFile(base+"/actual", actualCSV).Body.String())
+	if got := strings.Join(f["pick"], ","); got != "4" {
+		t.Errorf("cochées au second passage : %s", got)
+	}
+
+	// Refus : rien de coché, libellé vide, payeur d'ailleurs, montant falsifié, catégorie d'un autre projet (ignorée).
+	for name, c := range map[string]struct {
+		k    string
+		v    []string
+		code int
+	}{
+		"rien de coché": {"pick", nil, 422}, "libellé vide": {"what", []string{"a", "b", "c", "d", " "}, 422}, "payeur": {"payer", []string{"9999"}, 422},
+		"montant": {"amount", []string{"1", "1", "1", "1", "-5"}, 400}, "date": {"date", []string{"x", "x", "x", "x", "x"}, 400}, "lignes": {"cat", []string{"0"}, 400},
+	} {
+		g := url.Values{}
+		for k, v := range f {
+			g[k] = v
+		}
+		g[c.k] = c.v
+		if rec := alice.do("POST", base+"/actual/ajouter", g); rec.Code != c.code {
+			t.Errorf("%s : %d au lieu de %d", name, rec.Code, c.code)
+		}
+	}
+	if _, bills := balancesOf(t, srv, "maison"); len(bills) != 4 {
+		t.Errorf("un envoi refusé a écrit : %d dépenses", len(bills))
+	}
+
+	for name, c := range map[string]string{"autre fichier": "a,b\n1,2\n", "montant": "Date,Payee,Amount\n2026-12-20,x,douze\n", "date": "Date,Payee,Amount\n20/12/2026,x,-1\n",
+		"vide": "Date,Payee,Amount\n", "trop": "Date,Payee,Amount\n" + strings.Repeat("2026-12-20,x,-1\n", actualMax+1)} {
+		if rec := alice.actualFile(base+"/actual", c); rec.Code != 422 {
+			t.Errorf("%s : %d", name, rec.Code)
+		}
+	}
+	// Quelqu'un sans accès au projet, et la démonstration.
+	if rec := (browser{t, h, "bob"}).actualFile(base+"/actual", actualCSV); rec.Code != 404 {
+		t.Errorf("sans accès : %d", rec.Code)
+	}
+	srv.demo = true
+	if rec := alice.actualFile(base+"/actual", actualCSV); rec.Code != 403 {
+		t.Errorf("démonstration : %d", rec.Code)
+	}
+}

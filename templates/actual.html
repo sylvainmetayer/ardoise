@@ -1,0 +1,31 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Ajouter depuis Actual Budget"}}</h1></div>
+{{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
+{{if .Rows}}
+<form class="stack" method="post" action="{{.Base}}/actual/ajouter">
+  <input type="hidden" name="idem" value="{{.Idem}}"><input type="hidden" name="income" value="{{.Income}}">
+  <p>{{.T "Coche les opérations à ajouter. Chacune sera partagée entre toutes les personnes actives du projet ; les autres personnes verront le libellé."}}</p>
+  {{if .Income}}<p class="small muted">{{if eq .Income 1}}{{.T "1 rentrée d’argent n’est pas reprise."}}{{else}}{{.Tf "%d rentrées d’argent ne sont pas reprises." .Income}}{{end}}</p>{{end}}
+  <div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
+    {{if not .PayerID}}<option value=""></option>{{end}}
+    {{range .Payers}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
+  </select></div>
+  <ul class="rows">
+    {{range .Rows}}<li><div class="row pick">
+      <input type="checkbox" name="pick" value="{{.N}}" aria-label="{{$.Tf "Ajouter : %s" .What}}"{{if .Pick}} checked{{end}}>
+      <span class="row-icon" aria-hidden="true">{{.Icon}}</span>
+      <span class="row-what"><input class="input" name="what" value="{{.What}}" maxlength="300" autocomplete="off" aria-label="{{$.T "Libellé"}}"></span><span class="row-amount">{{money .Amount}}</span>
+      <span class="row-meta">{{.Day}}{{if .Category}} · {{.Category}}{{end}}{{if .Already}} · <strong>{{$.Tf "Peut-être déjà saisie : %s" .Already}}</strong>{{end}}</span>
+      <input type="hidden" name="date" value="{{.Date}}"><input type="hidden" name="amount" value="{{printf "%.2f" .Amount}}"><input type="hidden" name="cat" value="{{.CategoryID}}">
+    </div></li>{{end}}
+  </ul>
+  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Ajouter les opérations cochées"}}</button><a class="btn btn-quiet" href="{{.Base}}/actual">{{.T "Annuler"}}</a></div>
+</form>
+{{else}}
+<form class="stack" method="post" action="{{.Base}}/actual" enctype="multipart/form-data">
+  <p>{{.T "Dans Actual, filtre tes opérations (un compte, une catégorie, un mot-clé comme #ardoise dans la note), puis exporte-les. Dépose le fichier ici : tu choisiras quoi ajouter."}}</p>
+  <div class="field"><label for="file">{{.T "Fichier exporté d’Actual (.csv)"}}</label><input class="input" id="file" name="file" type="file" accept=".csv,text/csv" required></div>
+  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Lire le fichier"}}</button><a class="btn btn-quiet" href="{{.Base}}/reglages">{{.T "Annuler"}}</a></div>
+</form>
+{{end}}
+{{template "foot" .}}

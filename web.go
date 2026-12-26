@@ -145,7 +145,7 @@ func (p page) Cur(tab string) template.HTMLAttr {
 // notices : les messages de réussite que ?ok= peut afficher. Une valeur absente de la liste n'affiche rien,
 // et jamais un texte venu de l'adresse.
 var notices = map[string]string{
-	"created": "Projet créé.", "added": "Dépense enregistrée.", "added-nopiece": "Dépense enregistrée, mais sa pièce jointe n’a pas pu l’être : ouvre la dépense pour la joindre.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "trashed": "Dépense mise à la corbeille.",
+	"created": "Projet créé.", "added": "Dépense enregistrée.", "added-nopiece": "Dépense enregistrée, mais sa pièce jointe n’a pas pu l’être : ouvre la dépense pour la joindre.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "added-many": "Dépenses ajoutées.", "trashed": "Dépense mise à la corbeille.",
 	"settled": "Remboursement noté.", "member-added": "Personne ajoutée.", "member-saved": "Personne enregistrée.",
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
@@ -419,6 +419,9 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(post, "/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
 	both(post, "/d/{bid}/repetition", levelParticipant, s.webRepeatAct)
 	both(post, "/lot", levelParticipant, s.webBulk)
+	get("/p/{pid}/actual", levelParticipant, s.webActual) // comptes seulement : pas de route /i/
+	post("/p/{pid}/actual", levelParticipant, s.webActualFile)
+	post("/p/{pid}/actual/ajouter", levelParticipant, s.webActualAdd)
 	both(get, pieceSuffix, levelViewer, s.webPiece)
 	both(post, pieceSuffix, levelParticipant, s.webAttach)
 	both(post, pieceSuffix+"/supprimer", levelParticipant, s.webDetach)

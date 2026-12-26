@@ -36,37 +36,11 @@ func decodeUpload(data []byte, filename string) (*projectFile, *importErr) {
 	if t := bytes.TrimSpace(data); len(t) > 0 && t[0] == '{' {
 		return decodeProject(bytes.NewReader(t))
 	}
-	r := csv.NewReader(bytes.NewReader(data)) // LazyQuotes reste à false
-	r.FieldsPerRecord = -1
-	var rows [][]string
-	var lines []int
-	for {
-		rec, err := r.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			var pe *csv.ParseError
-			if errors.As(err, &pe) {
-				return nil, bad("Fichier CSV illisible, à corriger près de : %s", ligne(pe.Line))
-			}
-			return nil, bad("Fichier CSV illisible, à corriger près de : %s", "?")
-		}
-		if len(rows) >= maxCSVRows || len(rec) > maxCSVCols {
-			return nil, bad("Fichier CSV trop volumineux (limites : 20 000 lignes, 210 colonnes).")
-		}
-		line, _ := r.FieldPos(0)
-		rows, lines = append(rows, rec), append(lines, line)
-	}
-	if len(rows) == 0 {
-		return nil, bad("Format de fichier non reconnu. Formats acceptés : export JSON d’Ardoise, CSV de IHateMoney, CSV de Splitwise.")
-	}
-	head := make([]string, len(rows[0]))
-	for i, h := range rows[0] {
-		head[i] = strings.ToLower(strings.TrimSpace(h))
+	head, rows, lines, ierr := readCSV(data)
+	if ierr != nil {
+		return nil, ierr
 	}
 	var f *projectFile
-	var ierr *importErr
 	switch {
 	case len(head) > 5 && strings.Join(head[:5], ",") == "date,description,category,cost,currency":
 		f, ierr = fromSplitwise(rows[0], rows[1:], lines[1:])
@@ -83,6 +57,38 @@ func decodeUpload(data []byte, filename string) (*projectFile, *importErr) {
 		return nil, e
 	}
 	return f, nil
+}
+
+// readCSV rend l'en-tête en minuscules, toutes les lignes (l'en-tête d'origine compris) et leur numéro dans le fichier.
+func readCSV(data []byte) (head []string, rows [][]string, lines []int, ierr *importErr) {
+	r := csv.NewReader(bytes.NewReader(data)) // LazyQuotes reste à false
+	r.FieldsPerRecord = -1
+	for {
+		rec, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			var pe *csv.ParseError
+			if errors.As(err, &pe) {
+				return nil, nil, nil, bad("Fichier CSV illisible, à corriger près de : %s", ligne(pe.Line))
+			}
+			return nil, nil, nil, bad("Fichier CSV illisible, à corriger près de : %s", "?")
+		}
+		if len(rows) >= maxCSVRows || len(rec) > maxCSVCols {
+			return nil, nil, nil, bad("Fichier CSV trop volumineux (limites : 20 000 lignes, 210 colonnes).")
+		}
+		line, _ := r.FieldPos(0)
+		rows, lines = append(rows, rec), append(lines, line)
+	}
+	if len(rows) == 0 {
+		return nil, nil, nil, bad("Format de fichier non reconnu. Formats acceptés : export JSON d’Ardoise, CSV de IHateMoney, CSV de Splitwise.")
+	}
+	head = make([]string, len(rows[0]))
+	for i, h := range rows[0] {
+		head[i] = strings.ToLower(strings.TrimSpace(h))
+	}
+	return head, rows, lines, nil
 }
 
 func indexOf(l []string, s string) int {
