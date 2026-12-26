@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +65,21 @@ func TestExportKeepsTicketTotal(t *testing.T) {
 	}
 	if got := allBills(t, srv, "maison-2"); len(got) != 1 || got[0].TicketTotal != 42.5 {
 		t.Errorf("total du ticket après import : %+v", got)
+	}
+}
+
+// MoneyBuster ne limite pas le libellé : l'export d'un tel projet doit revenir.
+func TestExportKeepsLongLabel(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	what := strings.Repeat("a", 1000)
+	b := Bill{ProjectID: "maison", What: what, Amount: 5, Timestamp: 1_800_000_000, PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: 1}
+	if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := alice.upload(alice.do("GET", "/p/maison/export.json", nil).Body.Bytes()); rec.Code != http.StatusSeeOther {
+		t.Fatalf("import : %d %s", rec.Code, rec.Body)
+	}
+	if got := allBills(t, srv, "maison-2"); len(got) != 1 || got[0].What != what {
+		t.Errorf("libellé après import : %d dépenses", len(got))
 	}
 }
