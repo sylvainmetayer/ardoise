@@ -1,0 +1,13 @@
+{
+  "name": "ardoise-a11y",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Contrôle d'accessibilité des pages du serveur (pa11y-ci : axe et HTML_CodeSniffer, WCAG 2 AA)",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "test": "node check.mjs"
+  },
+  "engines": { "node": ">=24" },
+  "devDependencies": { "pa11y-ci": "^4.1.0" }
+}
