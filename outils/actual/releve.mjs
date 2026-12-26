@@ -26,7 +26,7 @@ export async function tagged(since) {
     .filter(t => t.amount < 0 && !ids.has(t.parent_id))
     .map(t => ({
       id: t.id,
-      what: text(t['payee.name'] || t.notes.replace(/#[\p{L}\p{N}_-]+/gu, '') || t.imported_payee),
+      what: text(t['payee.name'] || t.notes.replace(/#[\p{L}\p{N}_-]+/gu, '').trim() || t.imported_payee),
       date: t.date,
       amount: -t.amount / 100,
       category: text(t['category.name']),

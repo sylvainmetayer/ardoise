@@ -86,8 +86,62 @@ func TestInbox(t *testing.T) {
 		t.Errorf("tout décocher : %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 
+	// Une dépense, jamais deux : page restée ouverte bien après l'oubli des clés de double envoi.
+	send(pw, `{"items":[{"id":"d","what":"Pain","date":"2026-12-23","amount":2}]}`)
+	f = actualForm(t, alice.page(base+"/actual"))
+	alice.do("POST", base+"/actual/ajouter", f)
+	if _, err := srv.st.db.Exec(`DELETE FROM idempotency`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := alice.do("POST", base+"/actual/ajouter", f); !strings.Contains(rec.Header().Get("Location"), "ok=sorted-before") {
+		t.Errorf("page restée ouverte : %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if _, bills := balancesOf(t, srv, "maison"); len(bills) != 2 {
+		t.Errorf("%d dépenses au lieu de 2", len(bills))
+	}
+	// Enregistrement en échec : l'opération attend toujours.
+	send(pw, `{"items":[{"id":"e","what":"Lait","date":"2026-12-23","amount":7}]}`)
+	f = actualForm(t, alice.page(base+"/actual"))
+	if _, err := srv.st.db.Exec(`CREATE TRIGGER panne BEFORE INSERT ON bills BEGIN SELECT RAISE(ABORT, 'panne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := alice.do("POST", base+"/actual/ajouter", f); rec.Code != 500 {
+		t.Errorf("panne : %d", rec.Code)
+	}
+	if _, err := srv.st.db.Exec(`DROP TRIGGER panne`); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := srv.st.InboxCount("maison", "alice"); n != 1 {
+		t.Errorf("opération perdue par une panne : %d", n)
+	}
+	// Projet supprimé puis recréé sous le même nom : la même opération redevient une dépense.
+	if err := srv.st.DeleteProject("maison"); err != nil {
+		t.Fatal(err)
+	}
+	alice.post("/projets", url.Values{"name": {"Maison"}})
+	alice.post(base+"/membres", url.Values{"id": {"0"}, "name": {"bob"}, "weight": {"1"}, "activated": {"1"}})
+	send(pw, two)
+	alice.do("POST", base+"/actual/ajouter", actualForm(t, alice.page(base+"/actual")))
+	if _, bills := balancesOf(t, srv, "maison"); len(bills) != 2 {
+		t.Errorf("projet recréé : %d dépenses au lieu de 2", len(bills))
+	}
+	// Un dépôt plein, aux textes longs, passe puis se trie d'un coup.
+	var big []string
+	for i := range actualMax {
+		big = append(big, `{"id":"g`+itoa(int64(i))+`","date":"2026-12-20","amount":999999999.99,"what":"`+strings.Repeat("é", actualWhatMax)+`"}`)
+	}
+	if code, got := send(pw, `{"items":[`+strings.Join(big, ",")+`]}`); code != 200 || got["waiting"] != float64(actualMax) {
+		t.Errorf("dépôt plein : %d %v", code, got)
+	}
+	f = actualForm(t, alice.page(base+"/actual"))
+	f.Del("pick")
+	if rec := alice.do("POST", base+"/actual/ajouter", f); rec.Code != 303 {
+		t.Errorf("tri d’un dépôt plein : %d", rec.Code)
+	}
+
 	for name, body := range map[string]string{
-		"vide": `{"items":[]}`, "sans id": `{"items":[{"date":"2026-12-20","amount":1}]}`, "date": `{"items":[{"id":"x","date":"20/12/2026","amount":1}]}`,
+		"trop grand": `{"items":[{"id":"x","date":"2026-12-20","amount":1000000000}]}`,
+		"vide":       `{"items":[]}`, "sans id": `{"items":[{"date":"2026-12-20","amount":1}]}`, "date": `{"items":[{"id":"x","date":"20/12/2026","amount":1}]}`,
 		"montant": `{"items":[{"id":"x","date":"2026-12-20","amount":-1}]}`, "zéro": `{"items":[{"id":"x","date":"2026-12-20","amount":0.001}]}`,
 		"libellé": `{"items":[{"id":"x","date":"2026-12-20","amount":1,"what":"` + strings.Repeat("é", actualWhatMax+1) + `"}]}`,
 	} {

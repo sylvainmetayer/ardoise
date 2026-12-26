@@ -418,15 +418,6 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 	if !okPayer {
 		return fail(c.page.T("Choisis qui a payé."))
 	}
-	// Tout l'écran est trié : ce qui n'est pas coché ne sera plus proposé.
-	sorted := func(code string) error {
-		if d.Inbox {
-			if err := s.st.InboxDone(pid, c.uid, d.Rows); err != nil {
-				return err
-			}
-		}
-		return done(w, r, c.page.Base, code)
-	}
 	var bills []*Bill
 	var billOwers [][]int64
 	var keys []string
@@ -442,14 +433,18 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 			CategoryID: row.CategoryID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now})
 		billOwers = append(billOwers, owers)
 		// Une clé par opération, sans le libellé ni les cases : un retour arrière corrigé puis renvoyé n'ajoute que le reste.
-		idem := url.Values{"idem": {d.Idem}, "n": {strconv.Itoa(row.N)}, "date": {row.Date}, "amount": {strconv.FormatFloat(row.Amount, 'f', 2, 64)}}
-		if d.Inbox { // la même opération ouverte dans deux onglets ne compte qu'une fois
-			idem = url.Values{"inbox": {row.Ext}}
-		}
-		keys = append(keys, idemKey(pid, c.uid, idem))
+		keys = append(keys, idemKey(pid, c.uid, url.Values{"idem": {d.Idem}, "n": {strconv.Itoa(row.N)}, "date": {row.Date}, "amount": {strconv.FormatFloat(row.Amount, 'f', 2, 64)}}))
 	}
-	if len(bills) == 0 && d.Inbox {
-		return sorted("sorted")
+	if d.Inbox { // sans les clés ci-dessous : l'état de chaque opération, lu dans la même transaction, suffit
+		picked := len(bills)
+		bills, err := s.st.SortInbox(pid, c.uid, d.Rows, bills, owers)
+		if err != nil {
+			return err
+		}
+		if len(bills) == 0 {
+			return done(w, r, c.page.Base, map[bool]string{true: "sorted", false: "sorted-before"}[picked == 0])
+		}
+		return s.actualAdded(w, r, c, bills)
 	}
 	if len(bills) == 0 {
 		return fail(c.page.T("Coche au moins une opération."))
@@ -473,11 +468,16 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 	}
 	bills = fresh
 	if len(bills) == 0 { // double envoi du même formulaire : les dépenses y sont déjà
-		return sorted("added-many")
+		return done(w, r, c.page.Base, "added-many")
 	}
 	if err := s.st.SaveBills(bills, billOwers[:len(bills)]); err != nil { // mêmes personnes pour toutes
 		return release(err)
 	}
+	return s.actualAdded(w, r, c, bills)
+}
+
+// actualAdded note les dépenses ajoutées au journal, prévient et revient à la liste.
+func (s *server) actualAdded(w http.ResponseWriter, r *http.Request, c wctx, bills []*Bill) error {
 	for _, b := range bills {
 		s.record(c.page.P, c.actor, "add", billLine(*b), b.ID, false)
 		s.checkBudget(c.page.P, *b)
@@ -488,5 +488,5 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 	} else {
 		s.push(c.page.P, page{Lang: s.ntfyLang}.Tf("%s a ajouté %d dépenses dans %s", c.actor, len(bills), c.page.P.Name))
 	}
-	return sorted("added-many")
+	return done(w, r, c.page.Base, "added-many")
 }

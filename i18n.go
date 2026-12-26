@@ -11,7 +11,7 @@ var en = map[string]string{
 	"Les pièces jointes sont désactivées sur ce serveur de démonstration.":                                                                         "Attachments are turned off on this demonstration server.",
 	"L’import de fichier est désactivé sur ce serveur de démonstration.":                                                                           "File import is turned off on this demonstration server.",
 	// Dépenses venues d'Actual Budget ou de TREK.
-	"1 opération à trier": "1 transaction to sort", "%d opérations à trier": "%d transactions to sort", "Opérations à trier dans %s : %d": "Transactions to sort in %s: %d",
+	"1 opération à trier": "1 transaction to sort", "%d opérations à trier": "%d transactions to sort", "Ces opérations étaient déjà triées.": "These transactions were already sorted.",
 	"Tri terminé, rien n’a été ajouté.": "Sorted, nothing was added.", "Lire plutôt un fichier": "Read a file instead",
 	"Les opérations décochées ne seront plus proposées.": "Unticked transactions will not be offered again.",
 	"Payé par %s": "Paid by %s", "Les dates de ce fichier ne sont pas lisibles.": "The dates in this file cannot be read.",

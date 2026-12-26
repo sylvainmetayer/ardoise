@@ -16,7 +16,11 @@ import (
 
 // readJSON lit le corps d'une demande. Faux : la réponse est déjà écrite.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, apiBodyMax))
+	return readJSONMax(w, r, v, apiBodyMax)
+}
+
+func readJSONMax(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		var big *http.MaxBytesError
