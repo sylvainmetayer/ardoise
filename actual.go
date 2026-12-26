@@ -1,8 +1,9 @@
 package main
 
-// Dépenses venues d'Actual Budget : la personne filtre ses opérations dans Actual, dépose l'export CSV, coche celles
+// Dépenses venues d'Actual Budget ou d'un voyage de TREK : la personne dépose l'export CSV et coche les opérations
 // à ajouter au projet. Rien n'est gardé entre les deux envois : le formulaire de tri porte les opérations.
-// Colonnes de l'export : loot-core/src/server/transactions/export/export-to-csv.ts (Account, Date, Payee, Notes,
+// Colonnes de TREK : buildCostsCsv, client/src/components/Budget/costsModel.ts (en-tête toujours en anglais).
+// Colonnes d'Actual : loot-core/src/server/transactions/export/export-to-csv.ts (Account, Date, Payee, Notes,
 // Category, Amount… ; une opération découpée a une ligne mère à 0 puis une ligne par part).
 
 import (
@@ -35,6 +36,7 @@ type actualRow struct {
 	Category, Icon  string
 	Already         string // le libellé de la dépense qui ressemble
 	Pick            bool
+	PayerID         int64 // à choisir par ligne pour TREK, dont le fichier ne dit pas qui a payé
 }
 
 type actualPage struct {
@@ -42,6 +44,7 @@ type actualPage struct {
 	Error, Idem string
 	Rows        []actualRow
 	Income      int
+	Trek        bool
 	PayerID     int64
 	Payers      []Member
 }
@@ -59,7 +62,7 @@ func readActual(data []byte) ([]actualRow, int, *importErr) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, 0, bad("Aucune opération sortante dans ce fichier.")
 	}
-	head, rows, lines, ierr := readCSV(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
+	head, rows, lines, ierr := readCSV(data, ',')
 	if ierr != nil {
 		return nil, 0, ierr
 	}
@@ -108,6 +111,80 @@ func readActual(data []byte) ([]actualRow, int, *importErr) {
 		out = append(out, actualRow{N: len(out), What: what, Date: date, Amount: float64(-cents) / 100, Category: actualText(cell(rec, cCat))})
 	}
 	return out, income, nil
+}
+
+// trekDays : les écritures de date de l'export, qui suivent la langue de TREK. La première qui lit tout le fichier l'emporte.
+// shortcut: un fichier américain sans jour après le 12 est lu jour/mois, à revoir si quelqu'un exporte en anglais.
+var trekDays = []string{"2006-01-02", "02/01/2006", "02.01.2006", "02-01-2006", "01/02/2006"}
+
+func trekLayout(rows [][]string) string {
+next:
+	for _, l := range trekDays {
+		for _, rec := range rows {
+			if d := cell(rec, 0); d != "" {
+				if _, err := time.Parse(l, d); err != nil {
+					continue next
+				}
+			}
+		}
+		return l
+	}
+	return ""
+}
+
+// readTrek rend les dépenses d'un voyage de TREK, en euros, et le nombre de remboursements laissés de côté.
+func readTrek(data []byte, today string) ([]actualRow, int, *importErr) {
+	head, rows, lines, ierr := readCSV(data, ';')
+	if ierr != nil {
+		return nil, 0, ierr
+	}
+	// Montant dans la monnaie affichée : la dernière colonne « Amount (…) ». Ardoise compte en euros.
+	cName, cCat, cAmount := indexOf(head, "name"), indexOf(head, "category"), len(head)-2
+	if cName < 0 || cAmount < 0 || !strings.HasPrefix(head[cAmount], "amount (") {
+		return nil, 0, bad("Ce fichier ne vient ni d’Actual Budget ni de TREK.")
+	}
+	if head[cAmount] != "amount (eur)" {
+		return nil, 0, bad("Ce voyage n’est pas affiché en euros : choisis l’euro dans l’onglet Coûts de TREK, puis exporte de nouveau.")
+	}
+	layout := trekLayout(rows[1:])
+	if layout == "" {
+		return nil, 0, bad("Les dates de ce fichier ne sont pas lisibles.")
+	}
+	var out []actualRow
+	refunds := 0
+	for i, rec := range rows[1:] {
+		line := ligne(lines[i+1])
+		cents, ok := parseCents(cell(rec, cAmount))
+		if !ok {
+			return nil, 0, bad("Montant illisible, à corriger près de : %s", line)
+		}
+		if cents < 0 {
+			refunds++
+		}
+		if cents <= 0 {
+			continue
+		}
+		if len(out) == actualMax {
+			return nil, 0, bad("Trop d’opérations d’un coup (300 au plus) : découpe le fichier.")
+		}
+		date := today // une dépense sans date dans TREK
+		if d := cell(rec, 0); d != "" {
+			t, _ := time.Parse(layout, d) // déjà lue par trekLayout
+			date = t.Format("2006-01-02")
+			if _, ok := parseDay(date); !ok {
+				return nil, 0, bad("Date illisible, à corriger près de : %s", line)
+			}
+		}
+		what := actualText(cell(rec, cName))
+		if !utf8.ValidString(what) {
+			return nil, 0, bad("Libellé ou nom invalide ou trop long, à corriger près de : %s", line)
+		}
+		if r := []rune(what); len(r) > actualWhatMax {
+			what = string(r[:actualWhatMax])
+		}
+		out = append(out, actualRow{N: len(out), What: what, Date: date, Amount: float64(cents) / 100, Category: actualText(cell(rec, cCat))})
+	}
+	return out, refunds, nil
 }
 
 // fillActual ajoute ce que le projet sait : jour affiché, catégorie du même nom, dépense qui ressemble.
@@ -171,7 +248,7 @@ func (s *server) fillActual(c wctx, d *actualPage) error {
 
 func (s *server) actualPage(c wctx) *actualPage {
 	d := &actualPage{page: c.page, Idem: newIdem()}
-	d.Title, d.Tab, d.Sub = c.page.T("Ajouter depuis Actual Budget"), "reglages", true
+	d.Title, d.Tab, d.Sub = c.page.T("Ajouter depuis Actual Budget ou TREK"), "reglages", true
 	for _, m := range c.members {
 		if m.Activated {
 			d.Payers = append(d.Payers, m)
@@ -212,7 +289,15 @@ func (s *server) webActualFile(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err != nil {
 		return err
 	}
-	rows, income, ierr := readActual(data)
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	var rows []actualRow
+	var income int
+	var ierr *importErr
+	if d.Trek = bytes.HasPrefix(data, []byte("Date;Name;")); d.Trek {
+		rows, income, ierr = readTrek(data, time.Unix(s.now(), 0).Format("2006-01-02"))
+	} else {
+		rows, income, ierr = readActual(data)
+	}
 	if ierr != nil {
 		return refuse(http.StatusUnprocessableEntity, ierr)
 	}
@@ -227,7 +312,7 @@ func (s *server) webActualFile(w http.ResponseWriter, r *http.Request, c wctx) e
 		if d.Rows[i].What == "" {
 			d.Rows[i].What = c.page.T("Opération")
 		}
-		d.Rows[i].Pick = d.Rows[i].Already == ""
+		d.Rows[i].Pick, d.Rows[i].PayerID = d.Rows[i].Already == "", d.PayerID
 	}
 	return s.render(w, http.StatusOK, "actual.html", d)
 }
@@ -246,12 +331,13 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		picked[v] = true
 	}
 	n := len(f["what"])
-	if n == 0 || n > actualMax || len(f["date"]) != n || len(f["amount"]) != n || len(f["cat"]) != n || !validIdem(f.Get("idem")) {
+	if n == 0 || n > actualMax || len(f["date"]) != n || len(f["amount"]) != n || len(f["cat"]) != n || len(f["who"]) != 0 && len(f["who"]) != n || !validIdem(f.Get("idem")) {
 		return broken()
 	}
 	d.Idem = f.Get("idem")
 	d.PayerID, _ = strconv.ParseInt(f.Get("payer"), 10, 64)
 	d.Income, _ = strconv.Atoi(f.Get("income"))
+	d.Trek = len(f["who"]) > 0
 	for i := range n {
 		cents, ok := parseCents(f["amount"][i])
 		_, okDay := parseDay(f["date"][i])
@@ -259,7 +345,11 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		if !ok || cents <= 0 || !okDay || err != nil || cat < 0 || !utf8.ValidString(f["what"][i]) {
 			return broken()
 		}
-		d.Rows = append(d.Rows, actualRow{N: i, What: strings.TrimSpace(f["what"][i]), Date: f["date"][i], Amount: float64(cents) / 100, CategoryID: cat, Pick: picked[strconv.Itoa(i)]})
+		payer := d.PayerID
+		if d.Trek {
+			payer, _ = strconv.ParseInt(f["who"][i], 10, 64)
+		}
+		d.Rows = append(d.Rows, actualRow{N: i, PayerID: payer, What: strings.TrimSpace(f["what"][i]), Date: f["date"][i], Amount: float64(cents) / 100, CategoryID: cat, Pick: picked[strconv.Itoa(i)]})
 	}
 	if err := s.fillActual(c, d); err != nil {
 		return err
@@ -269,13 +359,19 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		return s.render(w, http.StatusUnprocessableEntity, "actual.html", d)
 	}
 	var owers []int64
-	okPayer := false
+	active := map[int64]bool{}
 	for _, m := range d.Payers {
 		owers = append(owers, m.ID)
-		okPayer = okPayer || m.ID == d.PayerID
+		active[m.ID] = true
+	}
+	okPayer := true
+	for i := range d.Rows {
+		if row := &d.Rows[i]; !active[row.PayerID] {
+			row.PayerID, d.PayerID = 0, 0 // sinon le navigateur présélectionnerait la première personne
+			okPayer = okPayer && !row.Pick
+		}
 	}
 	if !okPayer {
-		d.PayerID = 0 // sinon le navigateur présélectionnerait la première personne
 		return fail(c.page.T("Choisis qui a payé."))
 	}
 	var bills []*Bill
@@ -289,7 +385,7 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 			return fail(c.page.T("Écris un libellé (300 caractères au plus) pour chaque opération cochée."))
 		}
 		ts, _ := parseDay(row.Date)
-		bills = append(bills, &Bill{ProjectID: pid, What: row.What, Amount: math.Round(row.Amount*100) / 100, Timestamp: ts, PayerID: d.PayerID,
+		bills = append(bills, &Bill{ProjectID: pid, What: row.What, Amount: math.Round(row.Amount*100) / 100, Timestamp: ts, PayerID: row.PayerID,
 			CategoryID: row.CategoryID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now})
 		billOwers = append(billOwers, owers)
 		// Une clé par opération, sans le libellé ni les cases : un retour arrière corrigé puis renvoyé n'ajoute que le reste.

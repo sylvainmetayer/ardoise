@@ -184,7 +184,7 @@
     <a class="btn" href="{{.Base}}/corbeille">{{.T "Corbeille"}}</a>
     <a class="btn" href="{{.Base}}/repetees">{{.T "Dépenses répétées"}}</a>
     <a class="btn" href="{{.Base}}/journal">{{.T "Journal"}}</a>
-    {{if and (.Can 2) (not .Guest) (not .Demo)}}<a class="btn" href="{{.Base}}/actual">{{.T "Ajouter depuis Actual Budget"}}</a>{{end}}
+    {{if and (.Can 2) (not .Guest) (not .Demo)}}<a class="btn" href="{{.Base}}/actual">{{.T "Ajouter depuis Actual Budget ou TREK"}}</a>{{end}}
     <a class="btn" href="{{.Base}}/export.csv">{{.T "Exporter en CSV"}}</a>
     {{if .Can 4}}<a class="btn" href="{{.Base}}/export.json" download>{{.T "Exporter le projet (JSON)"}}</a>{{end}}
   </div>

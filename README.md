@@ -141,10 +141,11 @@ balances are exact but the original expense lines are not kept. The conversion i
 balances recomputed by Ardoise differ from the file's. The formats were written from the
 public sources of both tools, not tested on a real export.
 
-**Actual Budget**: "Add from Actual Budget", in a project's settings, reads the CSV export of the transactions filtered in
+**Actual Budget**: "Add from Actual Budget or TREK", in a project's settings, reads the CSV export of the transactions filtered in
 Actual and lists them to pick from. Only the ticked outgoing transactions become expenses, paid by one person and
 shared between all active people; those that look like an expense already entered are flagged and unticked. The format was
-written from Actual's sources, not tested on a real export.
+written from Actual's sources, not tested on a real export. The CSV export of a [TREK](https://github.com/liketrek/TREK) trip's costs, shown in
+euros, goes through the same screen; it does not say who paid, so the payer is picked on each line.
 
 ## Behind an authentication proxy
 

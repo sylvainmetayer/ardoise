@@ -144,10 +144,12 @@ les soldes sont exacts, pas les lignes d'origine. La conversion est refusée si 
 recalculés par Ardoise diffèrent de ceux du fichier. Les formats viennent des sources publiques
 des deux outils, sans essai sur un vrai export.
 
-**Actual Budget** : « Ajouter depuis Actual Budget », dans les réglages d'un projet, lit l'export CSV des opérations
+**Actual Budget** : « Ajouter depuis Actual Budget ou TREK », dans les réglages d'un projet, lit l'export CSV des opérations
 filtrées d'Actual et les liste pour choisir. Seules les sorties d'argent cochées deviennent des dépenses, payées par une
 seule personne et partagées entre toutes les personnes actives ; celles qui ressemblent à une dépense déjà saisie sont
-signalées et décochées. Le format vient des sources d'Actual, sans essai sur un vrai export.
+signalées et décochées. Le format vient des sources d'Actual, sans essai sur un vrai export. L'export CSV
+des coûts d'un voyage [TREK](https://github.com/liketrek/TREK), affiché en euros, passe par le même écran ; il ne dit pas
+qui a payé, la personne se choisit donc sur chaque ligne.
 
 ## Derrière un proxy d'authentification
 
