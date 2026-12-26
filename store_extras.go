@@ -63,7 +63,7 @@ var addedColumns = []string{
 }
 
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(schema2); err != nil {
+	if _, err := s.db.Exec(schema2 + schemaInbox); err != nil {
 		return err
 	}
 	for _, q := range addedColumns {

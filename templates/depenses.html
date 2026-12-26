@@ -10,6 +10,7 @@
 {{if .Me}}<div class="board">
   <a class="board-line" href="{{.Base}}/soldes"><span>{{.MineWord}}</span><span class="board-fig {{.MineClass}}">{{signed .Mine}}</span></a>
 </div>{{end}}
+{{if .ToSort}}<p><a href="{{.Base}}/actual">{{if eq .ToSort 1}}{{.T "1 opération à trier"}}{{else}}{{.Tf "%d opérations à trier" .ToSort}}{{end}}</a></p>{{end}}
 {{if .Fresh}}<p>{{if eq .Fresh 1}}{{.T "1 dépense ajoutée ou modifiée depuis ta dernière visite"}}{{else}}{{.Tf "%d dépenses ajoutées ou modifiées depuis ta dernière visite" .Fresh}}{{end}}</p>{{end}}
 <form class="stack" method="get" action="{{.Base}}" role="search">
   {{if .Select}}<input type="hidden" name="sel" value="1">{{end}}
