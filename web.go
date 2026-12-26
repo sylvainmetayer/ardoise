@@ -145,7 +145,7 @@ func (p page) Cur(tab string) template.HTMLAttr {
 // notices : les messages de réussite que ?ok= peut afficher. Une valeur absente de la liste n'affiche rien,
 // et jamais un texte venu de l'adresse.
 var notices = map[string]string{
-	"created": "Projet créé.", "added": "Dépense enregistrée.", "added-nopiece": "Dépense enregistrée, mais sa pièce jointe n’a pas pu l’être : ouvre la dépense pour la joindre.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "added-many": "Dépenses ajoutées.", "sorted": "Tri terminé, rien n’a été ajouté.", "trashed": "Dépense mise à la corbeille.",
+	"created": "Projet créé.", "added": "Dépense enregistrée.", "added-nopiece": "Dépense enregistrée, mais sa pièce jointe n’a pas pu l’être : ouvre la dépense pour la joindre.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "added-many": "Dépenses ajoutées.", "sorted": "Tri terminé, rien n’a été ajouté.", "sorted-before": "Ces opérations étaient déjà triées.", "trashed": "Dépense mise à la corbeille.",
 	"settled": "Remboursement noté.", "member-added": "Personne ajoutée.", "member-saved": "Personne enregistrée.",
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",

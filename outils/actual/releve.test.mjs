@@ -25,6 +25,7 @@ before(async () => {
       { date: '2026-12-23', amount: -5000, payee_name: 'Entière', notes: '#ardoise', subtransactions: [
         { amount: -2000, notes: '#ardoise' }, { amount: -3000 }] },
       { date: '2026-12-24', amount: -700, notes: '#ardoise  boulangerie' },
+      { date: '2026-12-25', amount: -300, imported_payee: 'CB METRO', notes: '#ardoise #courses' },
     ]);
   });
 });
@@ -42,8 +43,9 @@ test('seules les sorties marquées et récentes sont relevées, une fois chacune
     ['Partie', '2026-12-22', 10, ''],
     ['Entière', '2026-12-23', 50, ''],
     ['boulangerie', '2026-12-24', 7, ''],
+    ['CB METRO', '2026-12-25', 3, ''],
   ]);
-  assert.equal(new Set(rows.map(r => r.id)).size, 4);
+  assert.equal(new Set(rows.map(r => r.id)).size, 5);
 });
 
 test('le dépôt part par paquets, avec le jeton, et une erreur se voit', async () => {

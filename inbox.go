@@ -80,13 +80,36 @@ func (s *Store) Inbox(projectID, uid string) ([]actualRow, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) InboxDone(projectID, uid string, rows []actualRow) error {
-	for _, row := range rows {
-		if _, err := s.db.Exec(`UPDATE inbox SET done=1, what='', category='' WHERE project_id=? AND user_id=? AND ext_id=?`, projectID, uid, row.Ext); err != nil {
-			return err
-		}
+// SortInbox trie tout l'écran en une transaction et rend les dépenses créées. bills : celles des lignes cochées, dans l'ordre.
+// Une opération déjà triée ailleurs (autre onglet, double envoi) ne crée rien ; une ligne décochée ne sera plus proposée.
+func (s *Store) SortInbox(projectID, uid string, rows []actualRow, bills []*Bill, owers []int64) ([]*Bill, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	defer tx.Rollback()
+	var added []*Bill
+	for _, row := range rows {
+		res, err := tx.Exec(`UPDATE inbox SET done=1, what='', category='' WHERE project_id=? AND user_id=? AND ext_id=? AND done=0`, projectID, uid, row.Ext)
+		if err != nil {
+			return nil, err
+		}
+		if !row.Pick {
+			continue
+		}
+		b := bills[0]
+		bills = bills[1:]
+		if n, err := res.RowsAffected(); err != nil {
+			return nil, err
+		} else if n == 0 {
+			continue
+		}
+		if err := saveBill(tx, b, owers); err != nil {
+			return nil, err
+		}
+		added = append(added, b)
+	}
+	return added, tx.Commit()
 }
 
 func (s *server) apiInbox(w http.ResponseWriter, r *http.Request, c apiCtx) error {
@@ -101,7 +124,7 @@ func (s *server) apiInbox(w http.ResponseWriter, r *http.Request, c apiCtx) erro
 	var in struct {
 		Items []inboxItem `json:"items"`
 	}
-	if !readJSON(w, r, &in) {
+	if !readJSONMax(w, r, &in, 1<<20) { // 300 opérations aux textes longs
 		return nil
 	}
 	refuse := func(msg string) error {
@@ -115,7 +138,7 @@ func (s *server) apiInbox(w http.ResponseWriter, r *http.Request, c apiCtx) erro
 		it := &in.Items[i]
 		it.What = strings.TrimSpace(it.What)
 		_, okDay := parseDay(it.Date)
-		if it.ID == "" || len(it.ID) > 100 || !okDay || !(it.Amount >= 0.01 && it.Amount <= 1e9) ||
+		if it.ID == "" || len(it.ID) > 100 || !okDay || !(it.Amount >= 0.01 && it.Amount < 1e9) ||
 			utf8.RuneCountInString(it.What) > actualWhatMax || utf8.RuneCountInString(it.Category) > actualWhatMax {
 			return refuse("each transaction needs an id (100 bytes at most), a date (YYYY-MM-DD), an amount above zero, and texts of 300 characters at most")
 		}
@@ -128,9 +151,7 @@ func (s *server) apiInbox(w http.ResponseWriter, r *http.Request, c apiCtx) erro
 	if err != nil {
 		return err
 	}
-	if added > 0 {
-		s.push(&p, page{Lang: s.ntfyLang}.Tf("Opérations à trier dans %s : %d", p.Name, waiting))
-	}
+	// Pas de notification : le sujet ntfy est commun au foyer, ces opérations ne sont qu'à ce compte.
 	writeJSON(w, http.StatusOK, map[string]int{"added": added, "waiting": waiting})
 	return nil
 }

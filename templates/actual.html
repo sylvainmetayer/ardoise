@@ -8,7 +8,7 @@
   <p>{{.T "Coche les opérations à ajouter. Chacune sera partagée entre toutes les personnes actives du projet ; les autres personnes verront le libellé. Décoche aussi les virements entre tes comptes."}}</p>
   {{if .Inbox}}<p>{{.T "Les opérations décochées ne seront plus proposées."}} <a href="{{.Base}}/actual?fichier=1">{{.T "Lire plutôt un fichier"}}</a></p>{{end}}
   {{if .Income}}<p class="small muted">{{if eq .Income 1}}{{.T "1 rentrée d’argent n’est pas reprise."}}{{else}}{{.Tf "%d rentrées d’argent ne sont pas reprises." .Income}}{{end}}</p>{{end}}
-  {{if .Trek}}<p>{{.T "TREK ne dit ni qui a payé, ni si c’est déjà payé : vérifie la personne proposée sur chaque ligne et décoche les dépenses seulement prévues."}}</p>{{else}}<div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
+  {{if .Trek}}<p>{{.T "TREK ne dit ni qui a payé, ni si c’est déjà payé : vérifie la personne proposée sur chaque ligne et décoche les dépenses seulement prévues."}}</p>{{else}}<div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer"{{if not .Inbox}} required{{end}}>
     {{if not .PayerID}}<option value=""></option>{{end}}
     {{range .Payers}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
   </select></div>{{end}}
