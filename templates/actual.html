@@ -1,5 +1,5 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.T "Ajouter depuis Actual Budget"}}</h1></div>
+<div class="page-head"><h1>{{.Title}}</h1></div>
 {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
 {{if .Rows}}
 <form class="stack" method="post" action="{{.Base}}/actual/ajouter">
@@ -7,16 +7,20 @@
   <input type="hidden" name="idem" value="{{.Idem}}"><input type="hidden" name="income" value="{{.Income}}">
   <p>{{.T "Coche les opérations à ajouter. Chacune sera partagée entre toutes les personnes actives du projet ; les autres personnes verront le libellé. Décoche aussi les virements entre tes comptes."}}</p>
   {{if .Income}}<p class="small muted">{{if eq .Income 1}}{{.T "1 rentrée d’argent n’est pas reprise."}}{{else}}{{.Tf "%d rentrées d’argent ne sont pas reprises." .Income}}{{end}}</p>{{end}}
-  <div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
+  {{if .Trek}}<p>{{.T "TREK ne dit pas qui a payé : vérifie la personne proposée sur chaque ligne."}}</p>{{else}}<div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
     {{if not .PayerID}}<option value=""></option>{{end}}
     {{range .Payers}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
-  </select></div>
+  </select></div>{{end}}
   <ul class="rows">
     {{range .Rows}}<li><div class="row pick">
       <input type="checkbox" name="pick" id="pick-{{.N}}" value="{{.N}}" aria-label="{{$.Tf "Ajouter : %s" .What}}" aria-describedby="meta-{{.N}}"{{if .Pick}} checked{{end}}>
       <span class="row-icon" aria-hidden="true">{{.Icon}}</span>
       <span class="row-what"><input class="input" name="what" value="{{.What}}" maxlength="300" autocomplete="off" aria-label="{{$.T "Libellé"}}" aria-describedby="meta-{{.N}}"></span><label class="row-amount" for="pick-{{.N}}">{{money .Amount}}</label>
       <label class="row-meta" id="meta-{{.N}}" for="pick-{{.N}}">{{.Day}}{{if .Category}} · {{.Category}}{{end}}{{if .Already}} · <strong>{{$.Tf "Peut-être déjà saisie : %s" .Already}}</strong>{{end}}</label>
+      {{if $.Trek}}{{$who := .PayerID}}<select class="select row-who" name="who" aria-label="{{$.T "Payé par"}}" aria-describedby="meta-{{.N}}">
+        {{if not $who}}<option value=""></option>{{end}}
+        {{range $.Payers}}<option value="{{.ID}}"{{if eq .ID $who}} selected{{end}}>{{$.Tf "Payé par %s" .Name}}</option>{{end}}
+      </select>{{end}}
       <input type="hidden" name="date" value="{{.Date}}"><input type="hidden" name="amount" value="{{printf "%.2f" .Amount}}"><input type="hidden" name="cat" value="{{.CategoryID}}">
     </div></li>{{end}}
   </ul>
@@ -25,7 +29,8 @@
 {{else}}
 <form class="stack" method="post" action="{{.Base}}/actual" enctype="multipart/form-data">
   <p>{{.T "Dans Actual, filtre tes opérations (un compte, une catégorie, un mot-clé comme #ardoise dans la note), puis exporte-les. Dépose le fichier ici : tu choisiras quoi ajouter."}}</p>
-  <div class="field"><label for="file">{{.T "Fichier exporté d’Actual (.csv)"}}</label><input class="input" id="file" name="file" type="file" accept=".csv,text/csv" required></div>
+  <p>{{.T "Pour un voyage TREK, dépose l’export CSV de son onglet Coûts."}}</p>
+  <div class="field"><label for="file">{{.T "Fichier exporté (.csv)"}}</label><input class="input" id="file" name="file" type="file" accept=".csv,text/csv" required></div>
   <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Lire le fichier"}}</button><a class="btn btn-quiet" href="{{.Base}}/reglages">{{.T "Annuler"}}</a></div>
 </form>
 {{end}}

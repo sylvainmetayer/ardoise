@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
@@ -138,6 +139,47 @@ func TestActual(t *testing.T) {
 			t.Errorf("%s : %d", name, rec.Code)
 		}
 	}
+	// TREK : payeur par ligne, remboursement laissé de côté, dates dans la langue de TREK, dépense sans date.
+	alice.post("/projets", url.Values{"name": {"Voyage"}})
+	alice.post("/p/voyage/membres", url.Values{"id": {"0"}, "name": {"Zoé"}, "weight": {"1"}, "activated": {"1"}})
+	const trekHead = "\xef\xbb\xbfDate;Name;Category;Amount;Currency;Amount (EUR);Note\r\n"
+	ms, _ := srv.st.Members("voyage", 0)
+	if len(ms) != 2 || ms[1].Name != "Zoé" {
+		t.Fatalf("membres du voyage : %+v", ms)
+	}
+	trek := alice.actualFile("/p/voyage/actual", trekHead+";Assurance;Autre;10.00;EUR;10.00;\r\n03/08/2026;\"Dîner; tapas\";Repas;1200.00;SEK;108.40;\r\n"+
+		"14/08/2026;Musée;Activités;20.00;EUR;20.00;\r\n15/08/2026;Retour;Autre;-5.00;EUR;-5.00;\r\n")
+	tf := actualForm(t, trek.Body.String())
+	if len(tf["what"]) != 3 || tf["what"][1] != "Dîner; tapas" || tf["amount"][1] != "108.40" || tf["date"][1] != "2026-08-03" || strings.Count(trek.Body.String(), `name="who"`) != 3 {
+		t.Fatalf("tri TREK : %d %v", trek.Code, tf)
+	}
+	zoe := itoa(ms[1].ID)
+	tf["who"] = []string{itoa(ms[0].ID), zoe, "9999"}
+	if rec := alice.do("POST", "/p/voyage/actual/ajouter", tf); rec.Code != 422 {
+		t.Errorf("payeur inconnu sur une ligne : %d", rec.Code)
+	}
+	tf["who"] = []string{itoa(ms[0].ID), zoe}
+	if rec := alice.do("POST", "/p/voyage/actual/ajouter", tf); rec.Code != 400 {
+		t.Errorf("un payeur manque : %d", rec.Code)
+	}
+	tf["who"] = []string{itoa(ms[0].ID), zoe, zoe}
+	if rec := alice.do("POST", "/p/voyage/actual/ajouter", tf); rec.Code != 303 {
+		t.Fatalf("ajout TREK : %d", rec.Code)
+	}
+	if bal, bills := balancesOf(t, srv, "voyage"); len(bills) != 3 || math.Abs(bal["Zoé"]-59.2) > 0.001 {
+		t.Errorf("TREK : %d dépenses, soldes %v", len(bills), bal)
+	}
+	for name, data := range map[string]string{
+		"autre monnaie": "Date;Name;Category;Amount;Currency;Amount (USD);Note\n01/08/2026;x;y;1;USD;1;\n",
+		"date":          trekHead + "3 août;x;y;1;EUR;1;\n",
+		"montant":       trekHead + "03/08/2026;x;y;1;EUR;un;\n",
+		"colonnes":      "Date;Name;x\n",
+	} {
+		if rec := alice.actualFile("/p/voyage/actual", data); rec.Code != 422 {
+			t.Errorf("TREK, %s : %d", name, rec.Code)
+		}
+	}
+
 	// Quelqu'un sans accès au projet, et la démonstration.
 	if rec := (browser{t, h, "bob"}).actualFile(base+"/actual", actualCSV); rec.Code != 404 {
 		t.Errorf("sans accès : %d", rec.Code)

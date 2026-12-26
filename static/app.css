@@ -101,6 +101,7 @@ details.more > div { display: grid; gap: var(--space-md); padding-bottom: var(--
 div.row.pick { cursor: default; } /* le libellé y est un champ : seuls la case, la date et le montant cochent */
 .row.pick label { cursor: pointer; }
 .row.pick > input { grid-row: span 2; align-self: center; width: 24px; height: 24px; margin: 0 var(--space-xs) 0 0; }
+.row.pick > .row-who { grid-column: 3 / -1; margin-top: var(--space-2xs); }
 .row.pick:has(input:checked) { background: var(--color-paper-2); }
 .lot { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); padding: var(--space-md); }
 .lot > legend { font-weight: 600; padding: 0 var(--space-xs); }

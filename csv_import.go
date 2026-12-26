@@ -36,7 +36,7 @@ func decodeUpload(data []byte, filename string) (*projectFile, *importErr) {
 	if t := bytes.TrimSpace(data); len(t) > 0 && t[0] == '{' {
 		return decodeProject(bytes.NewReader(t))
 	}
-	head, rows, lines, ierr := readCSV(data)
+	head, rows, lines, ierr := readCSV(data, ',')
 	if ierr != nil {
 		return nil, ierr
 	}
@@ -60,9 +60,9 @@ func decodeUpload(data []byte, filename string) (*projectFile, *importErr) {
 }
 
 // readCSV rend l'en-tête en minuscules, toutes les lignes (l'en-tête d'origine compris) et leur numéro dans le fichier.
-func readCSV(data []byte) (head []string, rows [][]string, lines []int, ierr *importErr) {
+func readCSV(data []byte, comma rune) (head []string, rows [][]string, lines []int, ierr *importErr) {
 	r := csv.NewReader(bytes.NewReader(data)) // LazyQuotes reste à false
-	r.FieldsPerRecord = -1
+	r.Comma, r.FieldsPerRecord = comma, -1
 	for {
 		rec, err := r.Read()
 		if err == io.EOF {
