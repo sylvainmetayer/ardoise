@@ -243,7 +243,7 @@ func fromIHateMoney(head []string, rows [][]string, lines []int) (*projectFile, 
 			return nil, e
 		}
 		what := cell(rec, cWhat)
-		if !okText(what, maxText) {
+		if !okText(what, maxBillWhat) {
 			return nil, bad("Libellé ou nom invalide ou trop long, à corriger près de : %s", ligne(line))
 		}
 		b := exportBill{What: what, Amount: float64(cents) / 100, Timestamp: ts, PayerID: member(payer, 1)}
@@ -331,7 +331,7 @@ func fromSplitwise(head []string, rows [][]string, lines []int) (*projectFile, *
 		if e := cur.add(cell(rec, 4), line); e != nil {
 			return nil, e
 		}
-		if !okText(desc, maxText) {
+		if !okText(desc, maxBillWhat) {
 			return nil, bad("Libellé ou nom invalide ou trop long, à corriger près de : %s", ligne(line))
 		}
 		bal := make([]int64, len(names))

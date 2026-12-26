@@ -230,7 +230,7 @@ func TestProjectImportRefusals(t *testing.T) {
 		"champ inconnu":          strings.Replace(good, `"bills"`, `"shares":[],"bills"`, 1),
 		"données en trop":        good + good,
 		"nom vide":               strings.Replace(good, `"name":"X"`, `"name":" "`, 1),
-		"libellé trop long":      strings.Replace(good, `"what":"w"`, `"what":"`+strings.Repeat("a", 300)+`"`, 1),
+		"libellé trop long":      strings.Replace(good, `"what":"w"`, `"what":"`+strings.Repeat("a", 5001)+`"`, 1),
 		"répétition":             strings.Replace(good, `"category_id":0`, `"category_id":0,"repeat":"zz"`, 1),
 	}
 	for name, body := range cases {

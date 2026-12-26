@@ -31,6 +31,7 @@ const (
 	maxImportOwers   = 200000
 	maxText          = 200  // noms, libellés, devise
 	maxComment       = 5000 // commentaire de dépense
+	maxBillWhat      = 5000 // libellé de dépense : MoneyBuster n'a pas de limite, un export doit pouvoir revenir
 )
 
 type exportLabel struct {
@@ -235,7 +236,7 @@ func validateProject(f *projectFile) *importErr {
 			_, perr := time.Parse("2006-01-02", *b.RepeatUntil)
 			okUntil = perr == nil
 		}
-		if !okText(b.What, maxText) || !okText(b.Comment, maxComment) || math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) ||
+		if !okText(b.What, maxBillWhat) || !okText(b.Comment, maxComment) || math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) ||
 			math.Abs(b.Amount) >= 1e9 || b.Timestamp < 0 || b.Timestamp > 4102444800 || !okRepeat || !okPM || !okUntil || !validSkip(b.RepeatSkip) ||
 			!(b.TicketTotal >= 0 && b.TicketTotal < 1e9) || // écrit ainsi, NaN est refusé aussi
 			b.RepeatFreq < 0 || b.RepeatFreq > 1000 || b.RepeatDay < 0 || b.RepeatDay > 31 || len(b.OwerIDs) > maxImportMembers {
