@@ -76,6 +76,8 @@ func TestActual(t *testing.T) {
 			t.Fatalf("ajout : %d %s", rec.Code, rec.Body)
 		}
 	}
+	// Retour arrière, libellé corrigé, une case de plus : seule l'opération nouvelle s'ajoute.
+	first := f
 	bal, bills := balancesOf(t, srv, "maison")
 	if len(bills) != 4 || bal["alice"] != 37.75 || bal["Zoé"] != -37.75 {
 		t.Fatalf("%d dépenses, soldes %v", len(bills), bal)
@@ -109,7 +111,28 @@ func TestActual(t *testing.T) {
 		t.Errorf("un envoi refusé a écrit : %d dépenses", len(bills))
 	}
 
-	for name, c := range map[string]string{"autre fichier": "a,b\n1,2\n", "montant": "Date,Payee,Amount\n2026-12-20,x,douze\n", "date": "Date,Payee,Amount\n20/12/2026,x,-1\n",
+	first["pick"], first["what"][0] = []string{"0", "1", "2", "3", "4"}, "Biocoop du marché"
+	if rec := alice.do("POST", base+"/actual/ajouter", first); rec.Code != 303 {
+		t.Fatalf("renvoi : %d", rec.Code)
+	}
+	if _, bills := balancesOf(t, srv, "maison"); len(bills) != 5 {
+		t.Errorf("après un retour arrière : %d dépenses au lieu de 5", len(bills))
+	}
+
+	// La dépense du même jour l'emporte sur la fenêtre de quatre jours, quel que soit l'ordre du fichier.
+	alice.post(base+"/ajouter", url.Values{"amount": {"7"}, "what": {"Pain"}, "payer": {f.Get("payer")}, "for": {f.Get("payer")}, "date": {"2026-11-16"}})
+	g := actualForm(t, alice.actualFile(base+"/actual", "Date,Payee,Amount\n2026-11-19,Pain,-7\n2026-11-16,Pain,-7\n").Body.String())
+	if got := strings.Join(g["pick"], ","); got != "0" {
+		t.Errorf("même jour d'abord : cochées %s", got)
+	}
+
+	// Mère d'une opération découpée, gardée seule par le filtre d'Actual : elle porte le total.
+	g = actualForm(t, alice.actualFile(base+"/actual", "Date,Payee,Notes,Amount,Split_Amount\n2026-11-02,,(SPLIT INTO undefined) Marché #ardoise,0,-30\n").Body.String())
+	if g.Get("what") != "Marché" || g.Get("amount") != "30.00" {
+		t.Errorf("mère seule : %v", g)
+	}
+
+	for name, c := range map[string]string{"vraiment vide": "", "autre fichier": "a,b\n1,2\n", "montant": "Date,Payee,Amount\n2026-12-20,x,douze\n", "date": "Date,Payee,Amount\n20/12/2026,x,-1\n",
 		"vide": "Date,Payee,Amount\n", "trop": "Date,Payee,Amount\n" + strings.Repeat("2026-12-20,x,-1\n", actualMax+1)} {
 		if rec := alice.actualFile(base+"/actual", c); rec.Code != 422 {
 			t.Errorf("%s : %d", name, rec.Code)

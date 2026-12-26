@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -24,7 +25,7 @@ const (
 )
 
 // actualNoise : le préfixe d'une opération découpée et les mots-clés, que la note porte en plus de son texte.
-var actualNoise = regexp.MustCompile(`^\(SPLIT (INTO \d+|\d+ OF \d+)\) ?|(^|\s)#[^\s#]+`)
+var actualNoise = regexp.MustCompile(`^\(SPLIT (INTO \w+|\d+ OF \d+)\) ?|(^|\s)#[^\s#]+`)
 
 type actualRow struct {
 	N               int
@@ -55,11 +56,15 @@ func actualText(s string) string {
 
 // readActual rend les sorties d'argent du fichier et le nombre de rentrées laissées de côté.
 func readActual(data []byte) ([]actualRow, int, *importErr) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, 0, bad("Aucune opération sortante dans ce fichier.")
+	}
 	head, rows, lines, ierr := readCSV(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	if ierr != nil {
 		return nil, 0, ierr
 	}
 	cDate, cPayee, cNotes, cCat, cAmount := indexOf(head, "date"), indexOf(head, "payee"), indexOf(head, "notes"), indexOf(head, "category"), indexOf(head, "amount")
+	cSplit := indexOf(head, "split_amount")
 	if cDate < 0 || cPayee < 0 || cAmount < 0 {
 		return nil, 0, bad("Ce fichier ne vient pas d’Actual Budget : il manque la date, le bénéficiaire ou le montant.")
 	}
@@ -67,7 +72,12 @@ func readActual(data []byte) ([]actualRow, int, *importErr) {
 	income := 0
 	for i, rec := range rows[1:] {
 		line := ligne(lines[i+1])
-		cents, ok := parseCents(cell(rec, cAmount))
+		amount := cell(rec, cAmount)
+		// Le filtre d'Actual a gardé la mère sans ses parts : leur nombre est alors « undefined », et la mère porte le total.
+		if cSplit >= 0 && strings.HasPrefix(cell(rec, cNotes), "(SPLIT INTO undefined)") {
+			amount = cell(rec, cSplit)
+		}
+		cents, ok := parseCents(amount)
 		if !ok {
 			return nil, 0, bad("Montant illisible, à corriger près de : %s", line)
 		}
@@ -107,7 +117,6 @@ func (s *server) fillActual(c wctx, d *actualPage) error {
 		return err
 	}
 	now := time.Unix(s.now(), 0)
-	used := map[int64]bool{} // une dépense saisie ne couvre qu'une opération : deux cafés au même prix sont deux dépenses
 	for i := range d.Rows {
 		row := &d.Rows[i]
 		// L'export d'un compte entier écrit « Groupe: Catégorie », celui d'un filtre la catégorie seule.
@@ -134,15 +143,26 @@ func (s *server) fillActual(c wctx, d *actualPage) error {
 			return err
 		}
 		row.Day = dayLabel(c.page, day.Add(12*time.Hour), now)
-		// La banque date souvent l'opération après l'achat : de quatre jours avant à un jour après.
-		found, err := s.st.SimilarBills(c.page.P.ID, row.Amount, day.AddDate(0, 0, -4).Unix(), day.AddDate(0, 0, 2).Unix())
-		if err != nil {
-			return err
-		}
-		for _, b := range found {
-			if !used[b.ID] {
-				used[b.ID], row.Already = true, b.What
-				break
+	}
+	// Une dépense saisie ne couvre qu'une opération : deux cafés au même prix sont deux dépenses. Le même jour passe
+	// d'abord pour toutes les lignes, puis la banque : elle date souvent l'opération après l'achat, jusqu'à quatre jours.
+	used := map[int64]bool{}
+	for _, days := range [][2]int{{0, 1}, {-4, 2}} {
+		for i := range d.Rows {
+			row := &d.Rows[i]
+			if row.Already != "" {
+				continue
+			}
+			day, _ := time.ParseInLocation("2006-01-02", row.Date, time.Local) // déjà lue plus haut
+			found, err := s.st.SimilarBills(c.page.P.ID, row.Amount, day.AddDate(0, 0, days[0]).Unix(), day.AddDate(0, 0, days[1]).Unix())
+			if err != nil {
+				return err
+			}
+			for _, b := range found {
+				if !used[b.ID] {
+					used[b.ID], row.Already = true, b.What
+					break
+				}
 			}
 		}
 	}
@@ -255,10 +275,12 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		okPayer = okPayer || m.ID == d.PayerID
 	}
 	if !okPayer {
+		d.PayerID = 0 // sinon le navigateur présélectionnerait la première personne
 		return fail(c.page.T("Choisis qui a payé."))
 	}
 	var bills []*Bill
 	var billOwers [][]int64
+	var keys []string
 	for _, row := range d.Rows {
 		if !row.Pick {
 			continue
@@ -270,19 +292,35 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		bills = append(bills, &Bill{ProjectID: pid, What: row.What, Amount: math.Round(row.Amount*100) / 100, Timestamp: ts, PayerID: d.PayerID,
 			CategoryID: row.CategoryID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now})
 		billOwers = append(billOwers, owers)
+		// Une clé par opération, sans le libellé ni les cases : un retour arrière corrigé puis renvoyé n'ajoute que le reste.
+		keys = append(keys, idemKey(pid, c.uid, url.Values{"idem": {d.Idem}, "n": {strconv.Itoa(row.N)}, "date": {row.Date}, "amount": {strconv.FormatFloat(row.Amount, 'f', 2, 64)}}))
 	}
 	if len(bills) == 0 {
 		return fail(c.page.T("Coche au moins une opération."))
 	}
-	idem := idemKey(pid, c.uid, f)
-	if fresh, err := s.st.IdemClaim(idem, pid, now); err != nil {
+	var claimed []string
+	release := func(err error) error {
+		for _, k := range claimed {
+			s.st.IdemRelease(k)
+		}
 		return err
-	} else if !fresh { // double envoi du même formulaire : les dépenses y sont déjà
+	}
+	var fresh []*Bill
+	for i, k := range keys {
+		ok, err := s.st.IdemClaim(k, pid, now)
+		if err != nil {
+			return release(err)
+		}
+		if ok {
+			claimed, fresh = append(claimed, k), append(fresh, bills[i])
+		}
+	}
+	bills = fresh
+	if len(bills) == 0 { // double envoi du même formulaire : les dépenses y sont déjà
 		return done(w, r, c.page.Base, "added-many")
 	}
-	if err := s.st.SaveBills(bills, billOwers); err != nil {
-		s.st.IdemRelease(idem)
-		return err
+	if err := s.st.SaveBills(bills, billOwers[:len(bills)]); err != nil { // mêmes personnes pour toutes
+		return release(err)
 	}
 	for _, b := range bills {
 		s.record(c.page.P, c.actor, "add", billLine(*b), b.ID, false)
