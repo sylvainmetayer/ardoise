@@ -39,6 +39,8 @@ func TestYearReview(t *testing.T) {
 	wants(t, body, `<span class="board-fig">`+money(140), "Même période en 2025", money(80), "75 % de plus")
 	wants(t, body, `<th scope="col" class="num">En 2025</th>`, `<th scope="row">janvier 2026</th><td class="num">`+money(100)+`</td><td class="num">`+money(60)+`</td>`,
 		`<th scope="row">mars 2026</th><td class="num">`+money(40)+`</td><td class="num">`+money(20)+`</td>`)
+	// Les mois d'avant l'année, vus dans le tableau : pas de comparaison, donc une case vide et non « 0 ».
+	wants(t, body, `<th scope="row">décembre 2025</th><td class="num">`+money(0)+`</td><td class="num"></td>`)
 	// Par personne : payé et dû, cette année puis l'an passé (alice 100 / 90, Zoé 40 / 50 ; avant : 20 / 50, 60 / 30).
 	wants(t, page("periode=annee&vue=personnes"), "En 2025 : a payé "+money(20)+", sa part "+money(50), "En 2025 : a payé "+money(60)+", sa part "+money(30))
 	// Une année entière se compare à l'année entière d'avant.

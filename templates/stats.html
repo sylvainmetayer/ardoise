@@ -44,7 +44,7 @@
   <summary>{{if .ByYear}}{{.T "Les montants, année par année"}}{{else}}{{.T "Les montants, mois par mois"}}{{end}}</summary>
   <table class="table">
     <thead><tr><th scope="col">{{.T "Période"}}</th><th scope="col" class="num">{{.T "Montant"}}</th>{{if and .PrevYear (not .ByYear)}}<th scope="col" class="num">{{.Tf "En %d" .PrevYear}}</th>{{end}}</tr></thead>
-    <tbody>{{range .Cols}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Total}}</td>{{if and $.PrevYear (not $.ByYear)}}<td class="num">{{money .Prev}}</td>{{end}}</tr>{{end}}</tbody>
+    <tbody>{{range .Cols}}<tr><th scope="row">{{.Name}}</th><td class="num">{{money .Total}}</td>{{if and $.PrevYear (not $.ByYear)}}<td class="num">{{if .On}}{{money .Prev}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
   </table>
 </details>
 </div>
