@@ -26,6 +26,16 @@ CREATE TABLE IF NOT EXISTS app_passwords(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL);
+-- Connexion OAuth du serveur MCP (oauth.go) : clients enregistrés, et un accès par assistant connecté (jetons hachés).
+CREATE TABLE IF NOT EXISTS oauth_clients(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, redirect_uris TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_grants(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  client_id TEXT NOT NULL, client_name TEXT NOT NULL, write INTEGER NOT NULL, resource TEXT NOT NULL,
+  access_hash TEXT NOT NULL UNIQUE, access_exp INTEGER NOT NULL,
+  refresh_hash TEXT NOT NULL UNIQUE, prev_refresh_hash TEXT NOT NULL DEFAULT '', refresh_exp INTEGER NOT NULL,
+  created INTEGER NOT NULL, last_used INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS projects(
   id TEXT PRIMARY KEY, name TEXT NOT NULL, user_id TEXT, currency_name TEXT,
   archived_ts INTEGER, deletion_disabled INTEGER NOT NULL DEFAULT 0,

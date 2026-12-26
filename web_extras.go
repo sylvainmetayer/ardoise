@@ -1063,7 +1063,14 @@ func (s *server) accountPage(w http.ResponseWriter, c wctx, token string) error 
 		page
 		User, Token, Server string
 		Rows                []row
-	}{page: c.page, User: c.uid, Token: token, Server: s.publicURL}
+		OAuth               bool             // la connexion OAuth du serveur MCP est en service
+		Assistants          []map[string]any // les assistants connectés par OAuth
+	}{page: c.page, User: c.uid, Token: token, Server: s.publicURL, OAuth: s.oauth}
+	if s.oauth {
+		if data.Assistants, err = s.oauthRows(c.uid); err != nil {
+			return err
+		}
+	}
 	data.Title = c.page.T("Mon compte")
 	for _, p := range pws {
 		data.Rows = append(data.Rows, row{p.ID, p.Label, time.Unix(p.Created, 0).Format("02/01/2006")})

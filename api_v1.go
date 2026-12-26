@@ -21,8 +21,9 @@ const (
 
 // apiCtx : qui appelle. Un compte (uid) ou un invité (share).
 type apiCtx struct {
-	uid   string
-	share *Share
+	uid      string
+	share    *Share
+	readOnly bool // accès OAuth accordé en lecture seule
 }
 
 func apiError(w http.ResponseWriter, status int, msg string) {
@@ -49,7 +50,11 @@ func (s *server) api(h func(w http.ResponseWriter, r *http.Request, c apiCtx) er
 			return
 		}
 		deny := func(msg string) {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="Ardoise"`)
+			ch := `Bearer realm="Ardoise"`
+			if s.oauth { // où trouver comment se connecter (RFC 9728) ; sans cela, un connecteur ne sait pas démarrer
+				ch += `, resource_metadata="` + s.publicURL + `/.well-known/oauth-protected-resource` + apiV1 + `/mcp"`
+			}
+			w.Header().Set("WWW-Authenticate", ch)
 			apiError(w, http.StatusUnauthorized, msg)
 		}
 		// Le nom du schéma s'écrit en toute casse (RFC 7235).
@@ -59,6 +64,27 @@ func (s *server) api(h func(w http.ResponseWriter, r *http.Request, c apiCtx) er
 			return
 		}
 		var c apiCtx
+		if s.oauth && strings.HasPrefix(token, oauthAccessPrefix) {
+			g, err := s.st.OAuthAccess(token, now)
+			switch {
+			case errors.Is(err, errExpired):
+				deny("this token has expired, refresh it")
+			case errors.Is(err, errNotFound):
+				s.fails.fail(ip, now)
+				deny("invalid token")
+			case err != nil:
+				serverError(w, err)
+			// Le jeton n'est valable que pour la ressource qu'il nomme, et celle-ci n'est que le serveur MCP.
+			case g.Resource != s.oauthResource() || r.URL.Path != apiV1+"/mcp":
+				deny("this token is not valid for this resource")
+			default:
+				c.uid, c.readOnly = g.UserID, !g.Write
+				if err := h(w, r, c); err != nil {
+					serverError(w, err)
+				}
+			}
+			return
+		}
 		uid, err := s.st.AppPasswordUser(token)
 		switch {
 		case err == nil:
@@ -94,7 +120,11 @@ func (s *server) api(h func(w http.ResponseWriter, r *http.Request, c apiCtx) er
 // level rend le niveau d'accès de l'appelant sur un projet, 0 s'il n'en a pas.
 func (s *server) apiLevel(c apiCtx, pid string) (int, error) {
 	if c.share == nil {
-		return s.st.AccessLevel(c.uid, pid)
+		level, err := s.st.AccessLevel(c.uid, pid)
+		if c.readOnly {
+			level = min(level, levelViewer)
+		}
+		return level, err
 	}
 	if c.share.ProjectID != pid {
 		return 0, nil
@@ -127,6 +157,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/links/{lid}", s.api(s.apiDeleteLink))
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/budgets", s.api(s.apiBudgets))
 	mux.HandleFunc("PUT "+apiV1+"/projects/{pid}/budgets", s.api(s.apiSetBudgets))
+	s.oauthRoutes(mux)
 	mux.HandleFunc("GET "+apiV1+"/auth", s.apiAuthInfo)
 	mux.HandleFunc("POST "+apiV1+"/auth/oidc", s.apiAuthOIDC)
 	mux.HandleFunc("POST "+apiV1+"/auth/code", s.apiAuthCode)

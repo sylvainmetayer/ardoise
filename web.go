@@ -150,7 +150,7 @@ var notices = map[string]string{
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
 	"restored": "Dépense restaurée.", "purged": "Dépense supprimée pour de bon.", "emptied": "Corbeille vidée.",
-	"password-removed": "Mot de passe d’appli retiré.", "imported": "Projet importé.",
+	"password-removed": "Mot de passe d’appli retiré.", "assistant-removed": "Accès de l’assistant retiré.", "imported": "Projet importé.",
 	"remind": "Rappel enregistré.", "moved": "Dépense déplacée ici.",
 	"attached": "Pièce jointe enregistrée.", "detached": "Pièce jointe retirée.",
 	"repeat-stopped": "Répétition arrêtée.", "repeat-skipped": "Prochaine date sautée.", "repeat-unskipped": "La date sautée est remise.",
@@ -454,6 +454,11 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	get("/compte", 0, s.webAccount)
 	get("/compte/appli", 0, s.webAppLogin)
 	post("/compte/appli", 0, s.webAppLoginDone)
+	if s.oauth {
+		get("/compte/autoriser", 0, s.webOAuthAsk)
+		post("/compte/autoriser", 0, s.webOAuthDone)
+		post("/compte/assistants/{id}/supprimer", 0, s.webOAuthRemove)
+	}
 	post("/langue", 0, s.webSetLang)
 	post("/compte/mots-de-passe", 0, s.webNewAppPassword)
 	post("/compte/mots-de-passe/{id}/supprimer", 0, s.webDeleteAppPassword)

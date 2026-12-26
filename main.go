@@ -44,6 +44,7 @@ func main() {
 		publicURL := fs.String("public-url", "", "adresse d'Ardoise vue du dehors, pour les liens d'invité et de notification")
 		oidcIssuer := fs.String("oidc-issuer", "", "fournisseur OpenID Connect pour la connexion de l'appli (ex. https://id.example) ; avec -oidc-client-id")
 		oidcClient := fs.String("oidc-client-id", "", "identifiant du client public (PKCE, sans secret) déclaré chez ce fournisseur ; son nom d'utilisateur est le compte Ardoise")
+		mcpOAuth := fs.Bool("mcp-oauth", false, "connexion OAuth du serveur MCP, pour les connecteurs de claude.ai ; demande -public-url (https://hôte, sans chemin)")
 		tz := fs.String("tz", "Europe/Paris", "fuseau des dates affichées et saisies")
 		ocrDir := fs.String("ocr-dir", "", "dossier du moteur et des modèles de lecture de ticket (l'image Docker les porte dans /ocr) : le site lit alors la photo d'un ticket dans le navigateur")
 		demo := fs.Bool("demo", false, "serveur de démonstration ouvert à tous : refuse les pièces jointes et l'import de fichier, pour ne rien héberger ni remplir le disque")
@@ -74,6 +75,15 @@ func main() {
 			if err := checkIssuer(*oidcIssuer); err != nil {
 				log.Fatal(err)
 			}
+		}
+		if *mcpOAuth {
+			if *demo {
+				log.Fatal("-mcp-oauth et -demo ne vont pas ensemble : la démonstration est ouverte à tous")
+			}
+			if err := checkOAuthURL(srv.publicURL); err != nil {
+				log.Fatal(err)
+			}
+			srv.oauth = true
 		}
 		srv.oidc = newOIDC(*oidcIssuer, *oidcClient)
 		st.sweepPieces()

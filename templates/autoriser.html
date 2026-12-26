@@ -1,0 +1,32 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.T "Autoriser un assistant"}}</h1></div>
+{{if .Bad}}
+<p class="notice" role="alert">{{.T "Cette demande de connexion n’est pas valable. Relance la connexion depuis l’assistant."}}</p>
+{{else if .Back}}
+<div class="notice notice-ok" role="status">
+  <p>{{.T "Retour vers l’assistant…"}}</p>
+  <p><a class="btn btn-primary" href="{{.Link}}">{{.T "Continuer"}}</a></p>
+</div>
+{{else}}
+<form class="stack" method="post" action="/compte/autoriser">
+  <input type="hidden" name="response_type" value="code">
+  <input type="hidden" name="client_id" value="{{.ClientID}}">
+  <input type="hidden" name="redirect_uri" value="{{.RedirectURI}}">
+  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="code_challenge" value="{{.Challenge}}">
+  <input type="hidden" name="code_challenge_method" value="S256">
+  <input type="hidden" name="resource" value="{{.Resource}}">
+  <p>{{.Tf "« %s » demande l’accès au compte %s dans Ardoise." .ClientName .User}}</p>
+  <p class="small muted">{{.Tf "Ce nom est donné par l’assistant lui-même. Après ton choix, tu reviens sur : %s" .Host}}</p>
+  <p>{{.T "Il pourra lire tes projets, leurs dépenses et leurs soldes, sans rien modifier ni supprimer."}}</p>
+  <fieldset class="stack">
+    <legend>{{.T "Saisie de dépenses"}}</legend>
+    <label><input type="radio" name="access" value="write" checked> {{.T "Il peut aussi ajouter des dépenses"}}</label>
+    <label><input type="radio" name="access" value="read"> {{.T "Lecture seule"}}</label>
+  </fieldset>
+  <p class="small muted">{{.T "Ce que l’assistant lit part chez l’entreprise qui l’exploite. Tu peux retirer son accès à tout moment depuis Mon compte. Ne continue que si tu viens de lancer cette connexion."}}</p>
+  <p><button class="btn btn-primary" type="submit" name="decision" value="allow">{{.T "Autoriser"}}</button>
+  <button class="btn" type="submit" name="decision" value="deny">{{.T "Refuser"}}</button></p>
+</form>
+{{end}}
+{{template "foot" .}}
