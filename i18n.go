@@ -212,7 +212,7 @@ var en = map[string]string{
 	"Toutes les deux semaines": "Every two weeks", "Le 1er et le 15 du mois": "On the 1st and 15th of the month",
 	"Chaque mois": "Every month", "Chaque année": "Every year", "Les 12 derniers mois": "The last 12 months",
 	"Ce mois-ci": "This month", "Cette année": "This year", "Tout le projet": "The whole project",
-	"Année %d": "Year %d", "Même période en %d": "Same period in %d", "%d %% de plus": "%d%% more", "%d %% de moins": "%d%% less",
+	"Année %d": "Year %d", "Même période en %d": "Same period in %d", "En %d": "In %d", "En %d : a payé %s, sa part %s": "In %d: paid %s, share %s", "%d %% de plus": "%d%% more", "%d %% de moins": "%d%% less",
 	"Plus grosses dépenses":     "Largest expenses",
 	"Lire la photo d’un ticket": "Read a receipt photo",
 	"La photo est lue dans ce navigateur et ne quitte pas l’appareil.":                                                                                                    "The photo is read in this browser and does not leave the device.",
