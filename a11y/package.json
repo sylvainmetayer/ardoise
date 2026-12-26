@@ -9,5 +9,5 @@
     "test": "node check.mjs"
   },
   "engines": { "node": ">=24" },
-  "devDependencies": { "pa11y-ci": "^4.1.0" }
+  "devDependencies": { "pa11y-ci": "^5.0.0" }
 }
