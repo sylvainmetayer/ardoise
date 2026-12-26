@@ -188,6 +188,7 @@ body { min-height: 100dvh; }
 .duo { display: grid; row-gap: var(--space-2xs); padding: var(--space-sm) 0; }
 .duo h3 { grid-column: 1 / -1; }
 .duo .num { text-align: right; }
+.duo .row-meta { grid-column: 1 / -1; }
 .duo .bar:last-of-type rect { fill: var(--color-control-edge); }
 .notice-ok { border-color: var(--color-ink); color: var(--color-ink); font-weight: 400; display: grid; gap: var(--space-xs); }
 .trash { padding: var(--space-xs) 0 var(--space-sm); gap: var(--space-xs); }

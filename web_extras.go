@@ -416,9 +416,10 @@ func statRows(totals map[string]float64, order []string) []statRow {
 // statCol : une colonne du graphique, un mois ou une année, qui ouvre les stats de cette période.
 type statCol struct {
 	Name, Short, URL string
-	Total            float64
-	Pct              int  // hauteur sur 100, par rapport à la plus haute
-	On               bool // dans la période affichée
+	Total, Prev      float64 // Prev : le même mois un an plus tôt, rempli pour le bilan d'une année
+	Idx              int     // année*12 + mois
+	Pct              int     // hauteur sur 100, par rapport à la plus haute
+	On               bool    // dans la période affichée
 }
 
 // monthTitle : « octobre 2026 ».
@@ -485,7 +486,7 @@ func statCols(pg page, bills []Bill, from, to, now time.Time, link func(url.Valu
 		t := day(i/12, time.Month(i%12+1), 1)
 		name := monthTitle(pg, t)
 		_, size := utf8.DecodeRuneInString(name)
-		cols = append(cols, statCol{Name: name, Short: strings.ToUpper(name[:size]), Total: totals[i], On: i >= a && i <= z,
+		cols = append(cols, statCol{Name: name, Short: strings.ToUpper(name[:size]), Total: totals[i], Idx: i, On: i >= a && i <= z,
 			URL: link(url.Values{"periode": {"dates"}, "du": {t.Format("2006-01-02")}, "au": {t.AddDate(0, 1, -1).Format("2006-01-02")}})})
 	}
 	var top float64
@@ -697,9 +698,24 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		return a.Value != "none" && (b.Value == "none" || fold(a.Label) < fold(b.Label) || fold(a.Label) == fold(b.Label) && a.Value < b.Value)
 	})
 	paid, owed := map[int64]float64{}, map[int64]float64{}
+	// share répartit une dépense entre ses débiteurs, au poids de chacun.
+	share := func(b Bill, into map[int64]float64) {
+		var weights float64
+		for _, id := range b.OwerIDs {
+			if m, ok := idx[id]; ok {
+				weights += weightOf(m)
+			}
+		}
+		for _, id := range b.OwerIDs {
+			if m, ok := idx[id]; ok {
+				into[id] += b.Amount * weightOf(m) / weights
+			}
+		}
+	}
 	catIDs := map[string]map[int64]bool{}                                                     // les catégories qui portent un même nom : la ligne ne mène à la liste que s'il n'y en a qu'une
 	byCat, byPM, thisMonth := map[string]float64{}, map[string]float64{}, map[int64]float64{} // thisMonth : par catégorie, pour les plafonds
 	var total, prevTotal float64
+	prevMonth, prevPaid, prevOwed := map[int]float64{}, map[int64]float64{}, map[int64]float64{}
 	prevCat, years := map[string]float64{}, map[int]bool{year: year != 0 && year < now.Year()} // l'année demandée reste dans la liste, même vide
 	var top []Bill
 	count := 0
@@ -722,6 +738,9 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			}
 			prevTotal += b.Amount
 			prevCat[cat] += b.Amount
+			prevMonth[t.Year()*12+int(t.Month())-1] += b.Amount
+			prevPaid[b.PayerID] += b.Amount
+			share(b, prevOwed)
 		}
 		if t.Before(from) || t.After(to) {
 			continue
@@ -730,17 +749,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		top = append(top, b)
 		total += b.Amount
 		paid[b.PayerID] += b.Amount
-		var weights float64
-		for _, id := range b.OwerIDs {
-			if m, ok := idx[id]; ok {
-				weights += weightOf(m)
-			}
-		}
-		for _, id := range b.OwerIDs {
-			if m, ok := idx[id]; ok {
-				owed[id] += b.Amount * weightOf(m) / weights
-			}
-		}
+		share(b, owed)
 		cat := labels["categories"][b.CategoryID]
 		if cat == "" {
 			cat = none
@@ -757,9 +766,10 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		byPM[pm] += b.Amount
 	}
 	type memberStat struct {
-		Name              string
-		Paid, Share       float64
-		PaidPct, SharePct int // barres à la même échelle, celle du plus gros montant
+		Name                string
+		Paid, Share         float64
+		PrevPaid, PrevShare float64
+		PaidPct, SharePct   int // barres à la même échelle, celle du plus gros montant
 	}
 	type statLink struct {
 		Label, URL string
@@ -875,7 +885,8 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	data.Title, data.Tab = c.page.T("Statistiques"), "stats"
 	data.Cols, data.ByYear = statCols(c.page, bills, from, to, now, func(v url.Values) string { return link(v, view) })
-	for _, col := range data.Cols {
+	for i, col := range data.Cols {
+		data.Cols[i].Prev = prevMonth[col.Idx-12]
 		data.Partial = data.Partial || !col.On
 	}
 	if len(data.ByCat) > 8 {
@@ -961,9 +972,9 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 		most = max(most, paid[m.ID], owed[m.ID])
 	}
 	for _, m := range c.members {
-		if paid[m.ID] >= cent || owed[m.ID] >= cent {
+		if paid[m.ID] >= cent || owed[m.ID] >= cent || prevPaid[m.ID] >= cent || prevOwed[m.ID] >= cent {
 			pct := func(v float64) int { return int(max(v, 0)/most*100 + 0.5) }
-			data.Members = append(data.Members, memberStat{m.Name, paid[m.ID], owed[m.ID], pct(paid[m.ID]), pct(owed[m.ID])})
+			data.Members = append(data.Members, memberStat{m.Name, paid[m.ID], owed[m.ID], prevPaid[m.ID], prevOwed[m.ID], pct(paid[m.ID]), pct(owed[m.ID])})
 		}
 	}
 	return s.render(w, http.StatusOK, "stats.html", data)
