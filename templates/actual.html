@@ -3,8 +3,9 @@
 {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
 {{if .Rows}}
 <form class="stack" method="post" action="{{.Base}}/actual/ajouter">
+  {{/* Bouton par défaut inactif : « Entrée » dans un libellé n'envoie pas le lot avant la fin du tri. */}}<button type="submit" disabled hidden></button>
   <input type="hidden" name="idem" value="{{.Idem}}"><input type="hidden" name="income" value="{{.Income}}">
-  <p>{{.T "Coche les opérations à ajouter. Chacune sera partagée entre toutes les personnes actives du projet ; les autres personnes verront le libellé."}}</p>
+  <p>{{.T "Coche les opérations à ajouter. Chacune sera partagée entre toutes les personnes actives du projet ; les autres personnes verront le libellé. Décoche aussi les virements entre tes comptes."}}</p>
   {{if .Income}}<p class="small muted">{{if eq .Income 1}}{{.T "1 rentrée d’argent n’est pas reprise."}}{{else}}{{.Tf "%d rentrées d’argent ne sont pas reprises." .Income}}{{end}}</p>{{end}}
   <div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
     {{if not .PayerID}}<option value=""></option>{{end}}
@@ -12,10 +13,10 @@
   </select></div>
   <ul class="rows">
     {{range .Rows}}<li><div class="row pick">
-      <input type="checkbox" name="pick" value="{{.N}}" aria-label="{{$.Tf "Ajouter : %s" .What}}"{{if .Pick}} checked{{end}}>
+      <input type="checkbox" name="pick" id="pick-{{.N}}" value="{{.N}}" aria-label="{{$.Tf "Ajouter : %s" .What}}" aria-describedby="meta-{{.N}}"{{if .Pick}} checked{{end}}>
       <span class="row-icon" aria-hidden="true">{{.Icon}}</span>
-      <span class="row-what"><input class="input" name="what" value="{{.What}}" maxlength="300" autocomplete="off" aria-label="{{$.T "Libellé"}}"></span><span class="row-amount">{{money .Amount}}</span>
-      <span class="row-meta">{{.Day}}{{if .Category}} · {{.Category}}{{end}}{{if .Already}} · <strong>{{$.Tf "Peut-être déjà saisie : %s" .Already}}</strong>{{end}}</span>
+      <span class="row-what"><input class="input" name="what" value="{{.What}}" maxlength="300" autocomplete="off" aria-label="{{$.T "Libellé"}}" aria-describedby="meta-{{.N}}"></span><label class="row-amount" for="pick-{{.N}}">{{money .Amount}}</label>
+      <label class="row-meta" id="meta-{{.N}}" for="pick-{{.N}}">{{.Day}}{{if .Category}} · {{.Category}}{{end}}{{if .Already}} · <strong>{{$.Tf "Peut-être déjà saisie : %s" .Already}}</strong>{{end}}</label>
       <input type="hidden" name="date" value="{{.Date}}"><input type="hidden" name="amount" value="{{printf "%.2f" .Amount}}"><input type="hidden" name="cat" value="{{.CategoryID}}">
     </div></li>{{end}}
   </ul>
