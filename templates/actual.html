@@ -7,7 +7,7 @@
   <input type="hidden" name="idem" value="{{.Idem}}"><input type="hidden" name="income" value="{{.Income}}">
   <p>{{.T "Coche les opérations à ajouter. Chacune sera partagée entre toutes les personnes actives du projet ; les autres personnes verront le libellé. Décoche aussi les virements entre tes comptes."}}</p>
   {{if .Income}}<p class="small muted">{{if eq .Income 1}}{{.T "1 rentrée d’argent n’est pas reprise."}}{{else}}{{.Tf "%d rentrées d’argent ne sont pas reprises." .Income}}{{end}}</p>{{end}}
-  {{if .Trek}}<p>{{.T "TREK ne dit pas qui a payé : vérifie la personne proposée sur chaque ligne."}}</p>{{else}}<div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
+  {{if .Trek}}<p>{{.T "TREK ne dit ni qui a payé, ni si c’est déjà payé : vérifie la personne proposée sur chaque ligne et décoche les dépenses seulement prévues."}}</p>{{else}}<div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
     {{if not .PayerID}}<option value=""></option>{{end}}
     {{range .Payers}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
   </select></div>{{end}}
@@ -16,8 +16,8 @@
       <input type="checkbox" name="pick" id="pick-{{.N}}" value="{{.N}}" aria-label="{{$.Tf "Ajouter : %s" .What}}" aria-describedby="meta-{{.N}}"{{if .Pick}} checked{{end}}>
       <span class="row-icon" aria-hidden="true">{{.Icon}}</span>
       <span class="row-what"><input class="input" name="what" value="{{.What}}" maxlength="300" autocomplete="off" aria-label="{{$.T "Libellé"}}" aria-describedby="meta-{{.N}}"></span><label class="row-amount" for="pick-{{.N}}">{{money .Amount}}</label>
-      <label class="row-meta" id="meta-{{.N}}" for="pick-{{.N}}">{{.Day}}{{if .Category}} · {{.Category}}{{end}}{{if .Already}} · <strong>{{$.Tf "Peut-être déjà saisie : %s" .Already}}</strong>{{end}}</label>
-      {{if $.Trek}}{{$who := .PayerID}}<select class="select row-who" name="who" aria-label="{{$.T "Payé par"}}" aria-describedby="meta-{{.N}}">
+      <label class="row-meta" id="meta-{{.N}}" for="pick-{{.N}}">{{.Day}}{{if .Category}} · {{.Category}}{{end}}{{if .Undated}} · {{$.T "sans date dans TREK"}}{{end}}{{if .Already}} · <strong>{{$.Tf "Peut-être déjà saisie : %s" .Already}}</strong>{{end}}</label>
+      {{if $.Trek}}{{$who := .PayerID}}<select class="select row-who" name="who" aria-label="{{$.Tf "Payé par, pour : %s" .What}}" aria-describedby="meta-{{.N}}">
         {{if not $who}}<option value=""></option>{{end}}
         {{range $.Payers}}<option value="{{.ID}}"{{if eq .ID $who}} selected{{end}}>{{$.Tf "Payé par %s" .Name}}</option>{{end}}
       </select>{{end}}

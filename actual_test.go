@@ -162,7 +162,10 @@ func TestActual(t *testing.T) {
 	if rec := alice.do("POST", "/p/voyage/actual/ajouter", tf); rec.Code != 400 {
 		t.Errorf("un payeur manque : %d", rec.Code)
 	}
-	tf["who"] = []string{itoa(ms[0].ID), zoe, zoe}
+	if len(tf["pick"]) != 2 {
+		t.Errorf("une dépense sans date doit arriver décochée : %v", tf["pick"])
+	}
+	tf["who"], tf["pick"] = []string{itoa(ms[0].ID), zoe, zoe}, []string{"0", "1", "2"}
 	if rec := alice.do("POST", "/p/voyage/actual/ajouter", tf); rec.Code != 303 {
 		t.Fatalf("ajout TREK : %d", rec.Code)
 	}
@@ -177,6 +180,20 @@ func TestActual(t *testing.T) {
 	} {
 		if rec := alice.actualFile("/p/voyage/actual", data); rec.Code != 422 {
 			t.Errorf("TREK, %s : %d", name, rec.Code)
+		}
+	}
+
+	for days, want := range map[string]string{
+		"03/08/2026 14/08/2026": "2026-08-03", "08/03/2026 08/12/2026": "2026-08-03", "08/03/2026 08/14/2026": "2026-08-03",
+		"2026/08/03 2026/08/14": "2026-08-03", "2026.08.03. 2026.08.14.": "2026-08-03", "3.8.2026": "", "03/08/2569": "",
+	} {
+		body := trekHead
+		for _, d := range strings.Fields(days) {
+			body += strings.ReplaceAll(d, ".", ". ") + ";x;y;1;EUR;1;\n"
+		}
+		rows, _, ierr := readTrek([]byte(strings.TrimPrefix(body, "\xef\xbb\xbf")), "2026-12-26")
+		if (ierr != nil) != (want == "") || ierr == nil && rows[0].Date != want {
+			t.Errorf("dates %s : %v %v", days, rows, ierr)
 		}
 	}
 
