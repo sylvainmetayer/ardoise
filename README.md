@@ -253,8 +253,8 @@ claude mcp add --transport http ardoise https://ardoise.example/api/v1/mcp \
 The token is an app password from the "My account" page: it opens every project of the
 account. To open a single project, read-only if you wish, use the token of a guest link
 instead (the end of its address). What the assistant reads (names, labels, comments,
-amounts) goes to the company that runs it. There is no OAuth sign-in: the
-client must be able to send a header.
+amounts) goes to the company that runs it. By default there is no OAuth sign-in: the
+client sends a header (see below for the OAuth option).
 
 claude.ai custom connectors work this way. According to the official documentation, request headers
 are offered on every plan (Free, Pro, Max, Ultra, Team, Enterprise) and `authorization` is among the
@@ -273,6 +273,31 @@ port 443, and `/api/v1/*` must be neither behind a sign-in wall nor limited to s
 token is kept by Anthropic; to cut the access, delete it in Ardoise's own "My account" page. On a Team or Enterprise
 plan everyone shares the token entered: one connector per person. Not tried end to end with
 Ardoise (it needs a public instance).
+
+### Sign-in by OAuth (optional)
+
+Instead of a header, a client can sign in the way the MCP authorization specification describes
+(protected resource metadata, RFC 9728; authorization server metadata, RFC 8414; dynamic client
+registration, RFC 7591; PKCE `S256`; `resource` parameter, RFC 8707). It is off by default:
+start the server with `-mcp-oauth` and `-public-url https://ardoise.example` (the address seen from
+outside, no path, https). Then in claude.ai add the connector with the address
+`https://ardoise.example/api/v1/mcp` and leave its sign-in on OAuth: "Connect" opens the consent page
+(`/compte/autoriser`), where you choose read only or read and add, and the assistant then
+shows in "My account" under "Connected assistants", where "Remove" cuts its access at once.
+
+- The consent page is a page of the site, so it stays behind the authentication proxy. These must reach
+  Ardoise **without** the proxy's sign-in: `/api/v1/*` (already the case for the app),
+  `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/*`, and
+  `/.well-known/oauth-authorization-server`.
+- Return addresses are limited to `https://claude.ai/api/mcp/auth_callback` and `http://localhost`,
+  `127.0.0.1` or `[::1]` with a port (Claude Code, test tools). Public clients only, no secret; a
+  client registered by anyone can only ever send the person back to one of these addresses.
+- The access token lasts one hour, the refresh token 90 days, replaced at each refresh: replaying an
+  old one cuts the access (it was copied). Both are kept hashed. A token is only valid on
+  `/api/v1/mcp`, for the resource it was issued for. At most 20 accesses per account.
+- Registrations and failed exchanges are limited to ten per ten minutes and per address.
+- The manual token above keeps working. No Client ID Metadata Document: the server would have to
+  fetch an address chosen by the caller.
 
 ## API
 

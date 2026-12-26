@@ -54,13 +54,16 @@ type server struct {
 	// ntfyURL : adresse complète du sujet ntfy ; publicURL : adresse d'Ardoise vue du dehors, pour les liens.
 	ntfyURL, ntfyToken, publicURL string
 	fails                         *limiter
+	oauthLim                      *limiter // enregistrements et échanges de jeton OAuth, par adresse
+	oauth                         bool     // connexion OAuth du serveur MCP (-mcp-oauth, oauth.go)
+	oauthCodes                    oauthCodes
 	demo                          bool   // serveur de démonstration ouvert à tous : ni pièce jointe ni import de fichier
 	demoMax                       int64  // taille de la base au-delà de laquelle la démonstration refuse d'écrire
 	ntfyLang                      string // langue des notifications : elles n'ont pas de lecteur connu, donc pas de langue de page
 }
 
 func newServer(st *Store) *server {
-	return &server{st: st, now: func() int64 { return time.Now().Unix() }, fails: &limiter{hits: map[string][]int64{}}}
+	return &server{st: st, now: func() int64 { return time.Now().Unix() }, fails: &limiter{hits: map[string][]int64{}}, oauthLim: &limiter{hits: map[string][]int64{}}}
 }
 
 // limiter bloque une adresse après trop d'échecs d'authentification : ces routes sont

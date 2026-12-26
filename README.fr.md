@@ -255,8 +255,8 @@ claude mcp add --transport http ardoise https://ardoise.example/api/v1/mcp \
 Le jeton est un mot de passe d'appli créé dans « Mon compte » : il ouvre tous les projets du
 compte. Pour n'ouvrir qu'un projet, en lecture seule si on veut, prendre le jeton d'un lien
 d'invité (la fin de son adresse). Ce que l'assistant lit (noms, libellés, commentaires,
-montants) part chez l'entreprise qui le fait tourner. Pas de connexion OAuth : le
-client doit savoir envoyer un en-tête.
+montants) part chez l'entreprise qui le fait tourner. Par défaut, pas de connexion OAuth : le
+client envoie un en-tête (l'option OAuth est plus bas).
 
 C'est le cas des connecteurs personnalisés de claude.ai. D'après la documentation officielle, les
 « en-têtes de requête » sont offerts à toutes les offres (Free, Pro, Max, Ultra, Team, Enterprise) et
@@ -277,6 +277,32 @@ certains pays. Le jeton est gardé par Anthropic ; pour couper l'accès, le
 supprimer dans « Mon compte » d'Ardoise.
 Sur une offre Team ou Enterprise, tout le monde partage le jeton saisi : un connecteur par personne.
 Non essayé avec Ardoise de bout en bout (il faut une instance publique).
+
+### Connexion par OAuth (facultatif)
+
+Au lieu d'un en-tête, un client peut se connecter comme le décrit la spécification d'autorisation de
+MCP (métadonnées de la ressource protégée, RFC 9728 ; métadonnées du serveur d'autorisation, RFC 8414 ;
+enregistrement dynamique du client, RFC 7591 ; PKCE `S256` ; paramètre `resource`, RFC 8707). C'est
+éteint par défaut : lancer le serveur avec `-mcp-oauth` et `-public-url https://ardoise.example`
+(l'adresse vue du dehors, sans chemin, en https). Dans claude.ai, ajouter ensuite le connecteur avec
+l'adresse `https://ardoise.example/api/v1/mcp` et laisser sa connexion sur OAuth : « Connecter » ouvre
+la page d'accord (`/compte/autoriser`), où l'on choisit lecture seule ou lecture et saisie, puis
+l'assistant apparaît dans « Mon compte », sous « Assistants connectés », où « Retirer » coupe son
+accès tout de suite.
+
+- La page d'accord est une page du site : elle reste derrière le proxy d'authentification. Doivent en
+  revanche joindre Ardoise **sans** l'écran de connexion du proxy : `/api/v1/*` (déjà le cas pour
+  l'appli), `/.well-known/oauth-protected-resource` et `/.well-known/oauth-protected-resource/*`,
+  et `/.well-known/oauth-authorization-server`.
+- Les adresses de retour sont limitées à `https://claude.ai/api/mcp/auth_callback` et à `http://localhost`,
+  `127.0.0.1` ou `[::1]` avec un port (Claude Code, outils d'essai). Clients publics seulement, sans
+  secret : un client enregistré par n'importe qui ne peut renvoyer la personne que vers l'une de ces adresses.
+- Le jeton d'accès dure une heure, le jeton de renouvellement 90 jours, remplacé à chaque
+  renouvellement : en rejouer un ancien coupe l'accès (il a été copié). Les deux sont gardés hachés. Un
+  jeton ne vaut que sur `/api/v1/mcp`, pour la ressource à laquelle il a été émis. 20 accès au plus par compte.
+- Enregistrements et échanges refusés : dix par dix minutes et par adresse.
+- Le jeton manuel ci-dessus marche toujours. Pas de document de métadonnées du client (CIMD) : le serveur
+  devrait aller chercher une adresse choisie par l'appelant.
 
 ## API
 

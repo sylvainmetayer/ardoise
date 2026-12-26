@@ -3,6 +3,17 @@ package main
 // en : la traduction anglaise, indexée par la phrase française écrite dans le code et les gabarits.
 // Une phrase absente reste en français ; TestEnglishCoverage échoue si une phrase des gabarits manque.
 var en = map[string]string{
+	// Connexion OAuth du serveur MCP (#67).
+	"Autoriser un assistant": "Allow an assistant", "Cette demande de connexion n’est pas valable. Relance la connexion depuis l’assistant.": "This connection request is not valid. Start the connection again from the assistant.",
+	"Retour vers l’assistant…":                                                                     "Going back to the assistant…",
+	"« %s » demande l’accès au compte %s dans Ardoise.":                                            "“%s” asks for access to the account %s in Ardoise.",
+	"Ce nom est donné par l’assistant lui-même. Après ton choix, tu reviens sur : %s":              "The assistant chose this name itself. After your choice, you go back to: %s",
+	"Il pourra lire tes projets, leurs dépenses et leurs soldes, sans rien modifier ni supprimer.": "It will be able to read your projects, their expenses and balances, without changing or deleting anything.",
+	"Saisie de dépenses": "Entering expenses", "Il peut aussi ajouter des dépenses": "It may also add expenses", "Lecture seule": "Read only",
+	"Ce que l’assistant lit part chez l’entreprise qui l’exploite. Tu peux retirer son accès à tout moment depuis Mon compte. Ne continue que si tu viens de lancer cette connexion.": "What the assistant reads goes to the company that runs it. You can remove its access at any time from My account. Only continue if you just started this connection.",
+	"Autoriser": "Allow", "Refuser": "Decline", "Accès de l’assistant retiré.": "Assistant access removed.",
+	"Assistants connectés": "Connected assistants", "Un assistant (Claude par exemple) connecté à ton compte par le serveur MCP. En retirer un coupe son accès tout de suite ; il faudra le reconnecter pour qu’il revienne.": "An assistant (Claude, for example) connected to your account through the MCP server. Removing one cuts its access at once; you will have to connect it again to bring it back.",
+	"lecture et saisie": "read and enter", "lecture seule": "read only", "connecté le": "connected on", "dernier usage le": "last used on", "Aucun assistant connecté.": "No assistant connected.",
 	// Section « À propos ».
 	"À propos": "About", "Le site d’Ardoise": "The Ardoise website", "Code source sur GitHub": "Source code on GitHub", "Écrit par": "Written by",
 	"Ardoise partage les dépenses d’un foyer, d’un voyage ou d’un événement et montre qui doit quoi à qui. Logiciel libre, sous licence AGPL-3.0.": "Ardoise shares the expenses of a household, a trip or an event and shows who owes what to whom. Free software, under the AGPL-3.0 licence.",

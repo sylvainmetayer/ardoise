@@ -21,6 +21,18 @@
     <button class="btn btn-primary" type="submit">{{.T "Créer un mot de passe"}}</button>
   </form>
 </section>
+{{if .OAuth}}
+<section class="stack">
+  <h2>{{.T "Assistants connectés"}}</h2>
+  <p class="small muted">{{.T "Un assistant (Claude par exemple) connecté à ton compte par le serveur MCP. En retirer un coupe son accès tout de suite ; il faudra le reconnecter pour qu’il revienne."}}</p>
+  {{if .Assistants}}<ul class="rows">
+    {{range .Assistants}}<li class="settle">
+      <span>{{.Name}} <span class="small muted">{{if .Write}}{{$.T "lecture et saisie"}}{{else}}{{$.T "lecture seule"}}{{end}} · {{$.T "connecté le"}} {{.Created}}{{if .Used}} · {{$.T "dernier usage le"}} {{.Used}}{{end}}</span></span>
+      <form method="post" action="/compte/assistants/{{.ID}}/supprimer"><button class="btn" type="submit" aria-label="{{$.T "Retirer"}} {{.Name}}">{{$.T "Retirer"}}</button></form>
+    </li>{{end}}
+  </ul>{{else}}<p class="small">{{.T "Aucun assistant connecté."}}</p>{{end}}
+</section>
+{{end}}
 {{template "display" .}}
 {{template "about" .}}
 {{template "foot" .}}
