@@ -116,7 +116,7 @@ jobs:
           node-version-file: site/.node-version
           cache: npm
           cache-dependency-path: outils/actual/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts # comme dans l'image
         working-directory: outils/actual
       - run: npm test
         working-directory: outils/actual
