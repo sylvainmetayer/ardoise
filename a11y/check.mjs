@@ -7,7 +7,7 @@
 // et passe chaque page à pa11y-ci. Le navigateur est PUPPETEER_EXECUTABLE_PATH (CI : google-chrome).
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -65,14 +65,26 @@ const config = {
 writeFileSync(join(dir, 'pa11yci.json'), JSON.stringify(config));
 
 const server = spawn(bin, ['serve', '-db', db, '-addr', `127.0.0.1:${port}`, '-demo', '-dev-user', 'demo'], { stdio: 'inherit' });
-const pa11yCi = createRequire(import.meta.url).resolve('pa11y-ci/bin/pa11y-ci.js');
-// Le serveur met un instant à écouter : pa11y-ci l'attend.
-for (let i = 0; i < 50; i++) {
-  if (await fetch(`${base}/status.php`).then(r => r.ok, () => false)) break;
-  await new Promise(r => setTimeout(r, 200));
-}
-const pa11y = spawn(process.execPath, [pa11yCi, '--config', join(dir, 'pa11yci.json')], { stdio: 'inherit' });
-pa11y.on('exit', code => {
+let serverDied = false;
+server.on('exit', () => { serverDied = true; });
+const stop = code => {
   server.kill();
-  process.exitCode = code ?? 1;
-});
+  rmSync(dir, { recursive: true, force: true });
+  process.exitCode = code;
+};
+const pa11yCi = createRequire(import.meta.url).resolve('pa11y-ci/bin/pa11y-ci.js');
+// Le serveur met un instant à écouter : on l'attend, et on échoue s'il ne répond pas (sinon pa11y-ci
+// testerait un port vide, ou un autre programme sur ce port).
+let up = false;
+for (let i = 0; i < 50 && !serverDied && !up; i++) {
+  up = await fetch(`${base}/status.php`).then(r => r.ok, () => false);
+  if (!up) await new Promise(r => setTimeout(r, 200));
+}
+if (!up || serverDied) {
+  console.error(`Le serveur n'a pas démarré sur ${base}`);
+  stop(1);
+} else {
+  const pa11y = spawn(process.execPath, [pa11yCi, '--config', join(dir, 'pa11yci.json')], { stdio: 'inherit' });
+  pa11y.on('error', err => { console.error(err); stop(1); });
+  pa11y.on('exit', code => stop(code ?? 1));
+}
