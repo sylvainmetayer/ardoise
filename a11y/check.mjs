@@ -33,7 +33,7 @@ execFileSync(bin, ['import-project', '-db', db, 'demo', join(dir, 'seed.json')],
 
 // Une page par route de lecture ; /p/1 est le projet importé, /compte et /projets n'en dépendent pas.
 const pages = ['/projets', '/compte', '/hors-ligne', '/p/1', '/p/1/soldes', '/p/1/soldes/1', '/p/1/ajouter', '/p/1/d/1',
-  '/p/1/stats', '/p/1/journal', '/p/1/reglages', '/p/1/corbeille', '/p/1/repetees'];
+  '/p/1/stats', '/p/1/journal', '/p/1/reglages', '/p/1/corbeille', '/p/1/repetees', '/p/1/actual'];
 const urls = [];
 for (const path of pages) {
   urls.push(`${base}${path}`);

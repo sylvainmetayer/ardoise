@@ -1,0 +1,298 @@
+package main
+
+// Dépenses venues d'Actual Budget : la personne filtre ses opérations dans Actual, dépose l'export CSV, coche celles
+// à ajouter au projet. Rien n'est gardé entre les deux envois : le formulaire de tri porte les opérations.
+// Colonnes de l'export : loot-core/src/server/transactions/export/export-to-csv.ts (Account, Date, Payee, Notes,
+// Category, Amount… ; une opération découpée a une ligne mère à 0 puis une ligne par part).
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"math"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	actualMax     = 300 // opérations par envoi
+	actualWhatMax = 300 // comme la saisie d'une dépense
+)
+
+// actualNoise : le préfixe d'une opération découpée et les mots-clés, que la note porte en plus de son texte.
+var actualNoise = regexp.MustCompile(`^\(SPLIT (INTO \d+|\d+ OF \d+)\) ?|(^|\s)#[^\s#]+`)
+
+type actualRow struct {
+	N               int
+	What, Date, Day string // Date : AAAA-MM-JJ ; Day : le jour affiché
+	Amount          float64
+	CategoryID      int64
+	Category, Icon  string
+	Already         string // le libellé de la dépense qui ressemble
+	Pick            bool
+}
+
+type actualPage struct {
+	page
+	Error, Idem string
+	Rows        []actualRow
+	Income      int
+	PayerID     int64
+	Payers      []Member
+}
+
+// actualText retire l'apostrophe qu'Actual met devant un texte qu'un tableur prendrait pour une formule.
+func actualText(s string) string {
+	if len(s) > 1 && s[0] == '\'' && strings.ContainsRune("=+-@", rune(s[1])) {
+		s = s[1:]
+	}
+	return strings.TrimSpace(s)
+}
+
+// readActual rend les sorties d'argent du fichier et le nombre de rentrées laissées de côté.
+func readActual(data []byte) ([]actualRow, int, *importErr) {
+	head, rows, lines, ierr := readCSV(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
+	if ierr != nil {
+		return nil, 0, ierr
+	}
+	cDate, cPayee, cNotes, cCat, cAmount := indexOf(head, "date"), indexOf(head, "payee"), indexOf(head, "notes"), indexOf(head, "category"), indexOf(head, "amount")
+	if cDate < 0 || cPayee < 0 || cAmount < 0 {
+		return nil, 0, bad("Ce fichier ne vient pas d’Actual Budget : il manque la date, le bénéficiaire ou le montant.")
+	}
+	var out []actualRow
+	income := 0
+	for i, rec := range rows[1:] {
+		line := ligne(lines[i+1])
+		cents, ok := parseCents(cell(rec, cAmount))
+		if !ok {
+			return nil, 0, bad("Montant illisible, à corriger près de : %s", line)
+		}
+		if cents == 0 { // la ligne mère d'une opération découpée : ses parts suivent
+			continue
+		}
+		if cents > 0 {
+			income++
+			continue
+		}
+		date := cell(rec, cDate)
+		if _, ok := parseDay(date); !ok {
+			return nil, 0, bad("Date illisible, à corriger près de : %s", line)
+		}
+		if len(out) == actualMax {
+			return nil, 0, bad("Trop d’opérations d’un coup (300 au plus) : resserre le filtre dans Actual.")
+		}
+		what := actualText(cell(rec, cPayee))
+		if what == "" {
+			what = strings.TrimSpace(actualNoise.ReplaceAllString(actualText(cell(rec, cNotes)), ""))
+		}
+		if !utf8.ValidString(what) {
+			return nil, 0, bad("Libellé ou nom invalide ou trop long, à corriger près de : %s", line)
+		}
+		if r := []rune(what); len(r) > actualWhatMax {
+			what = string(r[:actualWhatMax])
+		}
+		out = append(out, actualRow{N: len(out), What: what, Date: date, Amount: float64(-cents) / 100, Category: actualText(cell(rec, cCat))})
+	}
+	return out, income, nil
+}
+
+// fillActual ajoute ce que le projet sait : jour affiché, catégorie du même nom, dépense qui ressemble.
+func (s *server) fillActual(c wctx, d *actualPage) error {
+	cats, err := s.st.Labels(c.page.P.ID, "categories", "a")
+	if err != nil {
+		return err
+	}
+	now := time.Unix(s.now(), 0)
+	used := map[int64]bool{} // une dépense saisie ne couvre qu'une opération : deux cafés au même prix sont deux dépenses
+	for i := range d.Rows {
+		row := &d.Rows[i]
+		// L'export d'un compte entier écrit « Groupe: Catégorie », celui d'un filtre la catégorie seule.
+		name := row.Category
+		short := name
+		if j := strings.LastIndex(name, ": "); j >= 0 {
+			short = name[j+2:]
+		}
+		row.Category = ""
+		for _, l := range cats {
+			if l.Name != nil && (l.ID == row.CategoryID || row.CategoryID == 0 && name != "" && (norm(*l.Name) == norm(name) || norm(*l.Name) == norm(short))) {
+				row.CategoryID, row.Category = l.ID, *l.Name
+				if l.Icon != nil {
+					row.Icon = *l.Icon
+				}
+				break
+			}
+		}
+		if row.Category == "" {
+			row.CategoryID = 0
+		}
+		day, err := time.ParseInLocation("2006-01-02", row.Date, time.Local)
+		if err != nil {
+			return err
+		}
+		row.Day = dayLabel(c.page, day.Add(12*time.Hour), now)
+		// La banque date souvent l'opération après l'achat : de quatre jours avant à un jour après.
+		found, err := s.st.SimilarBills(c.page.P.ID, row.Amount, day.AddDate(0, 0, -4).Unix(), day.AddDate(0, 0, 2).Unix())
+		if err != nil {
+			return err
+		}
+		for _, b := range found {
+			if !used[b.ID] {
+				used[b.ID], row.Already = true, b.What
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func (s *server) actualPage(c wctx) *actualPage {
+	d := &actualPage{page: c.page, Idem: newIdem()}
+	d.Title, d.Tab, d.Sub = c.page.T("Ajouter depuis Actual Budget"), "reglages", true
+	for _, m := range c.members {
+		if m.Activated {
+			d.Payers = append(d.Payers, m)
+		}
+	}
+	if c.page.Me != nil && c.page.Me.Activated {
+		d.PayerID = c.page.Me.ID
+	}
+	return d
+}
+
+func (s *server) webActual(w http.ResponseWriter, r *http.Request, c wctx) error {
+	return s.render(w, http.StatusOK, "actual.html", s.actualPage(c))
+}
+
+func (s *server) webActualFile(w http.ResponseWriter, r *http.Request, c wctx) error {
+	d := s.actualPage(c)
+	refuse := func(status int, e *importErr) error {
+		d.Error = c.page.T(e.format)
+		if strings.Contains(e.format, "%s") {
+			d.Error = c.page.Tf(e.format, e.arg)
+		}
+		return s.render(w, status, "actual.html", d)
+	}
+	if s.demo {
+		return refuse(http.StatusForbidden, bad("L’import de fichier est désactivé sur ce serveur de démonstration."))
+	}
+	file, _, err := r.FormFile("file") // le corps est borné à 1 Mo par web()
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return refuse(http.StatusRequestEntityTooLarge, bad("Le fichier dépasse la taille permise (1 Mo)."))
+		}
+		return refuse(http.StatusUnprocessableEntity, bad("Aucun fichier reçu."))
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return err
+	}
+	rows, income, ierr := readActual(data)
+	if ierr != nil {
+		return refuse(http.StatusUnprocessableEntity, ierr)
+	}
+	if len(rows) == 0 {
+		return refuse(http.StatusUnprocessableEntity, bad("Aucune opération sortante dans ce fichier."))
+	}
+	d.Rows, d.Income = rows, income
+	if err := s.fillActual(c, d); err != nil {
+		return err
+	}
+	for i := range d.Rows {
+		if d.Rows[i].What == "" {
+			d.Rows[i].What = c.page.T("Opération")
+		}
+		d.Rows[i].Pick = d.Rows[i].Already == ""
+	}
+	return s.render(w, http.StatusOK, "actual.html", d)
+}
+
+func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) error {
+	broken := func() error {
+		s.errorPage(w, c.page, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
+		return nil
+	}
+	if err := r.ParseForm(); err != nil {
+		return broken()
+	}
+	f, d, pid, now := r.PostForm, s.actualPage(c), c.page.P.ID, s.now()
+	picked := map[string]bool{}
+	for _, v := range f["pick"] {
+		picked[v] = true
+	}
+	n := len(f["what"])
+	if n == 0 || n > actualMax || len(f["date"]) != n || len(f["amount"]) != n || len(f["cat"]) != n || !validIdem(f.Get("idem")) {
+		return broken()
+	}
+	d.Idem = f.Get("idem")
+	d.PayerID, _ = strconv.ParseInt(f.Get("payer"), 10, 64)
+	d.Income, _ = strconv.Atoi(f.Get("income"))
+	for i := range n {
+		cents, ok := parseCents(f["amount"][i])
+		_, okDay := parseDay(f["date"][i])
+		cat, err := strconv.ParseInt(f["cat"][i], 10, 64)
+		if !ok || cents <= 0 || !okDay || err != nil || cat < 0 || !utf8.ValidString(f["what"][i]) {
+			return broken()
+		}
+		d.Rows = append(d.Rows, actualRow{N: i, What: strings.TrimSpace(f["what"][i]), Date: f["date"][i], Amount: float64(cents) / 100, CategoryID: cat, Pick: picked[strconv.Itoa(i)]})
+	}
+	if err := s.fillActual(c, d); err != nil {
+		return err
+	}
+	fail := func(msg string) error {
+		d.Error = msg
+		return s.render(w, http.StatusUnprocessableEntity, "actual.html", d)
+	}
+	var owers []int64
+	okPayer := false
+	for _, m := range d.Payers {
+		owers = append(owers, m.ID)
+		okPayer = okPayer || m.ID == d.PayerID
+	}
+	if !okPayer {
+		return fail(c.page.T("Choisis qui a payé."))
+	}
+	var bills []*Bill
+	var billOwers [][]int64
+	for _, row := range d.Rows {
+		if !row.Pick {
+			continue
+		}
+		if row.What == "" || utf8.RuneCountInString(row.What) > actualWhatMax {
+			return fail(c.page.T("Écris un libellé (300 caractères au plus) pour chaque opération cochée."))
+		}
+		ts, _ := parseDay(row.Date)
+		bills = append(bills, &Bill{ProjectID: pid, What: row.What, Amount: math.Round(row.Amount*100) / 100, Timestamp: ts, PayerID: d.PayerID,
+			CategoryID: row.CategoryID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now})
+		billOwers = append(billOwers, owers)
+	}
+	if len(bills) == 0 {
+		return fail(c.page.T("Coche au moins une opération."))
+	}
+	idem := idemKey(pid, c.uid, f)
+	if fresh, err := s.st.IdemClaim(idem, pid, now); err != nil {
+		return err
+	} else if !fresh { // double envoi du même formulaire : les dépenses y sont déjà
+		return done(w, r, c.page.Base, "added-many")
+	}
+	if err := s.st.SaveBills(bills, billOwers); err != nil {
+		s.st.IdemRelease(idem)
+		return err
+	}
+	for _, b := range bills {
+		s.record(c.page.P, c.actor, "add", billLine(*b), b.ID, false)
+		s.checkBudget(c.page.P, *b)
+	}
+	// Une seule notification pour tout l'envoi.
+	if len(bills) == 1 {
+		s.notify(c.page.P, c.actor, "add")
+	} else {
+		s.push(c.page.P, page{Lang: s.ntfyLang}.Tf("%s a ajouté %d dépenses dans %s", c.actor, len(bills), c.page.P.Name))
+	}
+	return done(w, r, c.page.Base, "added-many")
+}
