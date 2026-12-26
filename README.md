@@ -146,6 +146,8 @@ Actual and lists them to pick from. Only the ticked outgoing transactions become
 shared between all active people; those that look like an expense already entered are flagged and unticked. The format was
 written from Actual's sources, not tested on a real export. The CSV export of a [TREK](https://github.com/liketrek/TREK) trip's costs, shown in
 euros, goes through the same screen; it does not say who paid, so the payer is picked on each line.
+[`outils/actual`](outils/actual/README.md) does it without a file: it reads the transactions tagged `#ardoise` in Actual and leaves them
+to sort in the same screen (`POST /api/v1/projects/{pid}/inbox`).
 
 ## Behind an authentication proxy
 

@@ -458,6 +458,56 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/inbox:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    post:
+      summary: Leave transactions for the account to sort
+      description: |
+        For a program that reads a bank or budget tool. Nothing becomes an expense until the account owning the
+        token ticks it on the web, in the project's list; nobody else sees these transactions. Sending the same
+        `id` again updates a transaction that still waits and changes nothing on a sorted one.
+        A guest link token gets a 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 300
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, date, amount]
+                    properties:
+                      id: { type: string, minLength: 1, maxLength: 100, description: The transaction's id in the sending tool. }
+                      what: { type: string, maxLength: 300 }
+                      date: { type: string, format: date }
+                      amount: { type: number, minimum: 0.01, description: "What was paid, in euros, positive." }
+                      category: { type: string, maxLength: 300, description: "Matched by name to a category of the project." }
+      responses:
+        "200":
+          description: How many are new, and how many wait to be sorted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added, waiting]
+                properties:
+                  added: { type: integer }
+                  waiting: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /projects/{pid}/sync:
     get:
       summary: The state of a project, or what changed since the last call

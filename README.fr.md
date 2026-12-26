@@ -150,6 +150,8 @@ seule personne et partagées entre toutes les personnes actives ; celles qui res
 signalées et décochées. Le format vient des sources d'Actual, sans essai sur un vrai export. L'export CSV
 des coûts d'un voyage [TREK](https://github.com/liketrek/TREK), affiché en euros, passe par le même écran ; il ne dit pas
 qui a payé, la personne se choisit donc sur chaque ligne.
+[`outils/actual`](outils/actual/README.md) le fait sans fichier : il relève les opérations marquées `#ardoise` dans Actual et
+les dépose à trier dans le même écran (`POST /api/v1/projects/{pid}/inbox`).
 
 ## Derrière un proxy d'authentification
 

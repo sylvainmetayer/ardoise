@@ -30,6 +30,7 @@ var actualNoise = regexp.MustCompile(`^\(SPLIT (INTO \w+|\d+ OF \d+)\) ?|(^|\s)#
 
 type actualRow struct {
 	N               int
+	Ext             string // identifiant d'une opération déposée par l'API
 	What, Date, Day string // Date : AAAA-MM-JJ ; Day : le jour affiché
 	Amount          float64
 	CategoryID      int64
@@ -46,6 +47,7 @@ type actualPage struct {
 	Rows        []actualRow
 	Income      int
 	Trek        bool
+	Inbox       bool // déposées par l'API (inbox.go), pas lues dans un fichier
 	PayerID     int64
 	Payers      []Member
 }
@@ -281,7 +283,20 @@ func (s *server) actualPage(c wctx) *actualPage {
 }
 
 func (s *server) webActual(w http.ResponseWriter, r *http.Request, c wctx) error {
-	return s.render(w, http.StatusOK, "actual.html", s.actualPage(c))
+	d := s.actualPage(c)
+	if r.URL.Query().Get("fichier") != "" {
+		return s.render(w, http.StatusOK, "actual.html", d)
+	}
+	var err error
+	if d.Rows, err = s.st.Inbox(c.page.P.ID, c.uid); err != nil {
+		return err
+	}
+	d.Inbox = len(d.Rows) > 0
+	if err := s.fillActual(c, d); err != nil {
+		return err
+	}
+	s.proposeRows(c, d)
+	return s.render(w, http.StatusOK, "actual.html", d)
 }
 
 func (s *server) webActualFile(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -328,13 +343,18 @@ func (s *server) webActualFile(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.fillActual(c, d); err != nil {
 		return err
 	}
+	s.proposeRows(c, d)
+	return s.render(w, http.StatusOK, "actual.html", d)
+}
+
+// proposeRows coche ce qui semble nouveau, au nom de la personne connectée.
+func (s *server) proposeRows(c wctx, d *actualPage) {
 	for i := range d.Rows {
 		if d.Rows[i].What == "" {
 			d.Rows[i].What = c.page.T("Opération")
 		}
 		d.Rows[i].Pick, d.Rows[i].PayerID = d.Rows[i].Already == "" && !d.Rows[i].Undated, d.PayerID
 	}
-	return s.render(w, http.StatusOK, "actual.html", d)
 }
 
 func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -351,13 +371,13 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		picked[v] = true
 	}
 	n := len(f["what"])
-	if n == 0 || n > actualMax || len(f["date"]) != n || len(f["amount"]) != n || len(f["cat"]) != n || len(f["who"]) != 0 && len(f["who"]) != n || !validIdem(f.Get("idem")) {
+	if n == 0 || n > actualMax || len(f["date"]) != n || len(f["amount"]) != n || len(f["cat"]) != n || len(f["who"]) != 0 && len(f["who"]) != n || len(f["ext"]) != 0 && len(f["ext"]) != n || !validIdem(f.Get("idem")) {
 		return broken()
 	}
 	d.Idem = f.Get("idem")
 	d.PayerID, _ = strconv.ParseInt(f.Get("payer"), 10, 64)
 	d.Income, _ = strconv.Atoi(f.Get("income"))
-	d.Trek = len(f["who"]) > 0
+	d.Trek, d.Inbox = len(f["who"]) > 0, len(f["ext"]) > 0
 	for i := range n {
 		cents, ok := parseCents(f["amount"][i])
 		_, okDay := parseDay(f["date"][i])
@@ -369,7 +389,11 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		if d.Trek {
 			payer, _ = strconv.ParseInt(f["who"][i], 10, 64)
 		}
-		d.Rows = append(d.Rows, actualRow{N: i, PayerID: payer, What: strings.TrimSpace(f["what"][i]), Date: f["date"][i], Amount: float64(cents) / 100, CategoryID: cat, Pick: picked[strconv.Itoa(i)]})
+		ext := ""
+		if d.Inbox {
+			ext = f["ext"][i]
+		}
+		d.Rows = append(d.Rows, actualRow{N: i, Ext: ext, PayerID: payer, What: strings.TrimSpace(f["what"][i]), Date: f["date"][i], Amount: float64(cents) / 100, CategoryID: cat, Pick: picked[strconv.Itoa(i)]})
 	}
 	if err := s.fillActual(c, d); err != nil {
 		return err
@@ -394,6 +418,15 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 	if !okPayer {
 		return fail(c.page.T("Choisis qui a payé."))
 	}
+	// Tout l'écran est trié : ce qui n'est pas coché ne sera plus proposé.
+	sorted := func(code string) error {
+		if d.Inbox {
+			if err := s.st.InboxDone(pid, c.uid, d.Rows); err != nil {
+				return err
+			}
+		}
+		return done(w, r, c.page.Base, code)
+	}
 	var bills []*Bill
 	var billOwers [][]int64
 	var keys []string
@@ -409,7 +442,14 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 			CategoryID: row.CategoryID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now})
 		billOwers = append(billOwers, owers)
 		// Une clé par opération, sans le libellé ni les cases : un retour arrière corrigé puis renvoyé n'ajoute que le reste.
-		keys = append(keys, idemKey(pid, c.uid, url.Values{"idem": {d.Idem}, "n": {strconv.Itoa(row.N)}, "date": {row.Date}, "amount": {strconv.FormatFloat(row.Amount, 'f', 2, 64)}}))
+		idem := url.Values{"idem": {d.Idem}, "n": {strconv.Itoa(row.N)}, "date": {row.Date}, "amount": {strconv.FormatFloat(row.Amount, 'f', 2, 64)}}
+		if d.Inbox { // la même opération ouverte dans deux onglets ne compte qu'une fois
+			idem = url.Values{"inbox": {row.Ext}}
+		}
+		keys = append(keys, idemKey(pid, c.uid, idem))
+	}
+	if len(bills) == 0 && d.Inbox {
+		return sorted("sorted")
 	}
 	if len(bills) == 0 {
 		return fail(c.page.T("Coche au moins une opération."))
@@ -433,7 +473,7 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 	}
 	bills = fresh
 	if len(bills) == 0 { // double envoi du même formulaire : les dépenses y sont déjà
-		return done(w, r, c.page.Base, "added-many")
+		return sorted("added-many")
 	}
 	if err := s.st.SaveBills(bills, billOwers[:len(bills)]); err != nil { // mêmes personnes pour toutes
 		return release(err)
@@ -448,5 +488,5 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 	} else {
 		s.push(c.page.P, page{Lang: s.ntfyLang}.Tf("%s a ajouté %d dépenses dans %s", c.actor, len(bills), c.page.P.Name))
 	}
-	return done(w, r, c.page.Base, "added-many")
+	return sorted("added-many")
 }

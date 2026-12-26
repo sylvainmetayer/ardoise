@@ -122,6 +122,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("PATCH "+apiV1+"/projects/{pid}/"+seg+"/{lid}", s.api(s.apiSaveLabel(table)))
 		mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/"+seg+"/{lid}", s.api(s.apiDeleteLabel(table)))
 	}
+	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/inbox", s.api(s.apiInbox))
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/links", s.api(s.apiLinks))
 	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/links", s.api(s.apiNewLink))
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/links/{lid}", s.api(s.apiDeleteLink))

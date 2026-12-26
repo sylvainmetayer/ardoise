@@ -6,6 +6,7 @@
   {{/* Bouton par défaut inactif : « Entrée » dans un libellé n'envoie pas le lot avant la fin du tri. */}}<button type="submit" disabled hidden></button>
   <input type="hidden" name="idem" value="{{.Idem}}"><input type="hidden" name="income" value="{{.Income}}">
   <p>{{.T "Coche les opérations à ajouter. Chacune sera partagée entre toutes les personnes actives du projet ; les autres personnes verront le libellé. Décoche aussi les virements entre tes comptes."}}</p>
+  {{if .Inbox}}<p>{{.T "Les opérations décochées ne seront plus proposées."}} <a href="{{.Base}}/actual?fichier=1">{{.T "Lire plutôt un fichier"}}</a></p>{{end}}
   {{if .Income}}<p class="small muted">{{if eq .Income 1}}{{.T "1 rentrée d’argent n’est pas reprise."}}{{else}}{{.Tf "%d rentrées d’argent ne sont pas reprises." .Income}}{{end}}</p>{{end}}
   {{if .Trek}}<p>{{.T "TREK ne dit ni qui a payé, ni si c’est déjà payé : vérifie la personne proposée sur chaque ligne et décoche les dépenses seulement prévues."}}</p>{{else}}<div class="field"><label for="payer">{{.T "Payé par"}}</label><select class="select" id="payer" name="payer" required>
     {{if not .PayerID}}<option value=""></option>{{end}}
@@ -21,10 +22,10 @@
         {{if not $who}}<option value=""></option>{{end}}
         {{range $.Payers}}<option value="{{.ID}}"{{if eq .ID $who}} selected{{end}}>{{$.Tf "Payé par %s" .Name}}</option>{{end}}
       </select>{{end}}
-      <input type="hidden" name="date" value="{{.Date}}"><input type="hidden" name="amount" value="{{printf "%.2f" .Amount}}"><input type="hidden" name="cat" value="{{.CategoryID}}">
+      {{if $.Inbox}}<input type="hidden" name="ext" value="{{.Ext}}">{{end}}<input type="hidden" name="date" value="{{.Date}}"><input type="hidden" name="amount" value="{{printf "%.2f" .Amount}}"><input type="hidden" name="cat" value="{{.CategoryID}}">
     </div></li>{{end}}
   </ul>
-  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Ajouter les opérations cochées"}}</button><a class="btn btn-quiet" href="{{.Base}}/actual">{{.T "Annuler"}}</a></div>
+  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Ajouter les opérations cochées"}}</button><a class="btn btn-quiet" href="{{.Base}}{{if not .Inbox}}/actual{{end}}">{{.T "Annuler"}}</a></div>
 </form>
 {{else}}
 <form class="stack" method="post" action="{{.Base}}/actual" enctype="multipart/form-data">
