@@ -751,6 +751,12 @@ func (s *server) editProject(w http.ResponseWriter, r *http.Request, c pctx, p p
 			now := s.now()
 			proj.ArchivedTs = &now
 		case -1: // désarchiver
+			if proj.ArchivedTs != nil {
+				if err := s.skipMissed(proj.ID); err != nil {
+					serverError(w, err)
+					return
+				}
+			}
 			proj.ArchivedTs = nil
 		default:
 			proj.ArchivedTs = v

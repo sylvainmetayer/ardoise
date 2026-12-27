@@ -112,7 +112,7 @@
     {{if .P.ArchivedTs}}<button class="btn" type="submit">{{.T "Sortir le projet des archives"}}</button>
     {{else}}<input type="hidden" name="on" value="1"><button class="btn" type="submit">{{.T "Archiver le projet"}}</button>{{end}}
   </form>
-  <p class="small muted">{{if .P.ArchivedTs}}{{.T "Ce projet est archivé."}} {{end}}{{.T "Un projet archivé reste consultable, passe sous « Projets archivés » dans la liste, et ses rappels comme ses dépenses répétées s’arrêtent."}}</p>
+  <p class="small muted">{{if .P.ArchivedTs}}{{.T "Ce projet est archivé."}} {{end}}{{.T "Un projet archivé reste consultable, passe sous « Projets archivés » dans la liste, et ses rappels comme ses dépenses répétées s’arrêtent. À sa sortie des archives, les dépenses répétées manquées ne sont pas créées."}}</p>
 </section>
 {{if .Budgets}}
 <section class="stack">

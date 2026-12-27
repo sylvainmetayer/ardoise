@@ -183,6 +183,11 @@ func (s *server) webArchive(w http.ResponseWriter, r *http.Request, c wctx) erro
 		}
 		p.ArchivedTs = &now
 	} else {
+		if p.ArchivedTs != nil {
+			if err := s.skipMissed(p.ID); err != nil {
+				return err
+			}
+		}
 		p.ArchivedTs = nil
 	}
 	p.LastChanged = now
