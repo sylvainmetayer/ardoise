@@ -131,6 +131,7 @@ body { min-height: 100dvh; }
 .parts { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: var(--space-xs); }
 .pager { display: flex; justify-content: space-between; gap: var(--space-sm); }
 @media (min-width: 60rem) {
+  .top { flex-wrap: nowrap; }
   .page { padding-bottom: var(--space-2xl); }
   .tabs-fixed { position: static; flex: 0 1 28rem; border-top: 0; background: transparent; }
   .tabs-fixed a { border-top: 0; border-bottom: 3px solid transparent; }
@@ -148,8 +149,8 @@ body { min-height: 100dvh; }
 .bar { width: 100%; height: 6px; margin-top: var(--space-2xs); background: var(--color-paper-2); border-radius: var(--radius-pill); }
 .bar rect { fill: var(--color-ink-2); }
 /* Stats : un choix parmi quelques-uns, en liens côte à côte. */
-.pick-one { display: grid; grid-auto-flow: column; grid-auto-columns: auto; border: 1.5px solid var(--color-control-edge); border-radius: var(--radius-control); scroll-margin-top: var(--space-md); }
-.pick-one a { display: grid; place-items: center; min-height: 44px; padding: 0 var(--space-2xs); overflow-wrap: anywhere; font-size: var(--text-sm); font-weight: 500; text-align: center; text-decoration: none; border-radius: calc(var(--radius-control) - 2px); }
+.pick-one { display: flex; flex-wrap: wrap; border: 1.5px solid var(--color-control-edge); border-radius: var(--radius-control); scroll-margin-top: var(--space-md); }
+.pick-one a { flex: 1 1 auto; display: grid; place-items: center; min-height: 44px; padding: 0 var(--space-2xs); font-size: var(--text-sm); font-weight: 500; text-align: center; text-decoration: none; border-radius: calc(var(--radius-control) - 2px); }
 .pick-one a:hover { background: var(--color-paper-2); }
 .pick-one a:active { background: var(--color-paper-3); }
 .pick-one a[aria-current] { background: var(--color-ink); color: var(--color-paper); font-weight: 700; }
