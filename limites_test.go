@@ -38,7 +38,12 @@ func TestStaleEditKeepsOneSeries(t *testing.T) {
 	if len(bills) != 3 || series != 1 {
 		t.Errorf("%d dépenses et %d séries, attendu 3 et 1", len(bills), series)
 	}
-	// Un autre rythme est un vrai choix : il passe.
+	// Un autre pas ou un autre rythme est un vrai choix : il passe.
+	v.Set("repeatfreq", "3")
+	c.ok("PUT", bill, v)
+	if b := c.ok("GET", bill, nil).(map[string]any); b["repeat"] != "m" {
+		t.Errorf("nouveau pas perdu : %v", b["repeat"])
+	}
 	v.Set("repeat", "y")
 	c.ok("PUT", bill, v)
 	if b := c.ok("GET", bill, nil).(map[string]any); b["repeat"] != "y" {
@@ -80,7 +85,7 @@ func TestEntriesFitTheImport(t *testing.T) {
 		t.Errorf("%d dépense(s) enregistrée(s)", n)
 	}
 
-	_, c := setup(t)
+	srv2, c := setup(t)
 	base := ocsBase + "/projects/p"
 	c.ok("POST", ocsBase+"/projects", url.Values{"id": {"p"}, "name": {"P"}})
 	m := itoa(int64(c.ok("POST", base+"/members", url.Values{"name": {"A"}}).(map[string]any)["id"].(float64)))
@@ -114,7 +119,13 @@ func TestEntriesFitTheImport(t *testing.T) {
 			t.Errorf("%s %s %.60v : %d", rq.method, rq.path, rq.v, code)
 		}
 	}
-	c.ok("POST", base+"/bills", good)
+	id = itoa(int64(c.ok("POST", base+"/bills", good).(float64)))
+
+	// Une date absurde déjà en base n'empêche pas de toucher au reste.
+	if _, err := srv2.st.db.Exec(`UPDATE bills SET timestamp=-61000000000 WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	c.ok("PUT", base+"/bills/"+id, url.Values{"comment": {"note"}})
 }
 
 // 20 000 dépenses, la limite de l'import, tiennent dans la taille permise.

@@ -1072,6 +1072,7 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 	} else if create {
 		return nil, "repeat", "Invalid repeat value", nil
 	}
+	wasTs := b.Timestamp
 	if v := p.int("timestamp"); v != nil {
 		b.Timestamp = *v
 	} else if d := p.str("date"); d != nil && *d != "" {
@@ -1083,7 +1084,7 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 	} else if create {
 		return nil, "date", "Timestamp (or date) field is required", nil
 	}
-	if !okTimestamp(b.Timestamp) {
+	if (create || b.Timestamp != wasTs) && !okTimestamp(b.Timestamp) { // une vieille date absurde déjà en base ne bloque pas le reste
 		return nil, "date", "Invalid value", nil
 	}
 	if v := p.str("what"); v != nil {
@@ -1204,7 +1205,7 @@ func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p para
 		serverError(w, err)
 		return
 	}
-	was := b.Repeat
+	was, wasFreq := b.Repeat, b.RepeatFreq
 	owers, key, msg, err := s.billInput(&b, p, false)
 	if err != nil {
 		serverError(w, err)
@@ -1222,7 +1223,7 @@ func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p para
 			serverError(w, err)
 			return
 		}
-		if b.Repeat == handed {
+		if b.Repeat == handed && b.RepeatFreq == wasFreq { // un autre pas est un vrai choix
 			b.Repeat = "n"
 		}
 	}
