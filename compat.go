@@ -670,6 +670,10 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 		fail(w, 400, "message", "id and name are required")
 		return
 	}
+	if !okName(*name) {
+		fail(w, 400, "message", "Invalid project name")
+		return
+	}
 	// L'identifiant sert de segment d'URL : ce qui casse une route ou un chemin est refusé.
 	if strings.ContainsAny(*id, "@/?#%\\ \t\n") || *id == "." || *id == ".." {
 		fail(w, 400, "message", "Invalid project id")
@@ -703,8 +707,8 @@ func (s *server) editProject(w http.ResponseWriter, r *http.Request, c pctx, p p
 		return
 	}
 	if v := p.str("name"); v != nil {
-		if *v == "" {
-			fail(w, 400, "name", "Name can't be empty")
+		if !okName(*v) {
+			fail(w, 400, "name", "Name can't be empty or longer than 100 characters")
 			return
 		}
 		proj.Name = *v
@@ -732,6 +736,10 @@ func (s *server) editProject(w http.ResponseWriter, r *http.Request, c pctx, p p
 		proj.DeletionDisabled = *v
 	}
 	if v := p.str("currencyName", "currencyname"); v != nil {
+		if !okText(*v, 32) {
+			fail(w, 400, "currencyname", "Invalid value")
+			return
+		}
 		proj.CurrencyName = v
 		if *v == "" {
 			proj.CurrencyName = nil
@@ -829,7 +837,7 @@ func (s *server) createMember(w http.ResponseWriter, r *http.Request, c pctx, p 
 		fail(w, 400, "error", "Name field is required")
 		return
 	}
-	if strings.Contains(*name, "/") {
+	if !okName(*name) || strings.Contains(*name, "/") {
 		fail(w, 400, "error", "Invalid member name")
 		return
 	}
@@ -837,7 +845,7 @@ func (s *server) createMember(w http.ResponseWriter, r *http.Request, c pctx, p 
 	if v := p.float("weight"); v != nil {
 		m.Weight = *v
 	}
-	if m.Weight <= 0 {
+	if !okWeight(m.Weight) {
 		fail(w, 400, "error", "Weight is not a valid decimal value")
 		return
 	}
@@ -910,7 +918,7 @@ func (s *server) editMember(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		}
 	}
 	if v := p.str("name"); v != nil {
-		if *v == "" || strings.Contains(*v, "/") {
+		if !okName(*v) || strings.Contains(*v, "/") {
 			fail(w, 400, "name", "Invalid member name")
 			return
 		}
@@ -936,7 +944,7 @@ func (s *server) editMember(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		}
 	}
 	if v := p.float("weight"); v != nil {
-		if *v <= 0 {
+		if !okWeight(*v) {
 			fail(w, 400, "weight", "Not a valid decimal value")
 			return
 		}
@@ -1075,13 +1083,25 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 	} else if create {
 		return nil, "date", "Timestamp (or date) field is required", nil
 	}
+	if !okTimestamp(b.Timestamp) {
+		return nil, "date", "Invalid value", nil
+	}
 	if v := p.str("what"); v != nil {
+		if !okText(*v, maxBillWhat) {
+			return nil, "what", "Invalid value", nil
+		}
 		b.What = *v
 	}
 	if v := p.str("comment"); v != nil {
+		if !okText(*v, maxComment) {
+			return nil, "comment", "Invalid value", nil
+		}
 		b.Comment = *v
 	}
 	if v := p.float("amount"); v != nil {
+		if !(math.Abs(*v) < 1e9) { // NaN refusé aussi
+			return nil, "amount", "Invalid value", nil
+		}
 		b.Amount = *v
 	} else if create {
 		return nil, "amount", "amount is required", nil
@@ -1184,6 +1204,7 @@ func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p para
 		serverError(w, err)
 		return
 	}
+	was := b.Repeat
 	owers, key, msg, err := s.billInput(&b, p, false)
 	if err != nil {
 		serverError(w, err)
@@ -1192,6 +1213,18 @@ func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p para
 	if key != "" {
 		fail(w, 400, key, msg)
 		return
+	}
+	// MoneyBuster renvoie la dépense entière : pas encore synchronisé, il remet la répétition que le passage horaire
+	// a donnée à la suivante, et la série tournerait en double. La remettre exprès au même rythme se fait sur le site.
+	if was == "n" && b.Repeat != "n" {
+		handed, err := s.st.RepeatHanded(c.pid, b.ID)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if b.Repeat == handed {
+			b.Repeat = "n"
+		}
 	}
 	b.LastChanged = s.now()
 	if err := s.st.SaveBill(&b, owers); err != nil {
@@ -1226,7 +1259,11 @@ func (s *server) deleteBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		toTrash = *v
 	}
 	action := "delete"
-	if toTrash && b.Deleted == 0 {
+	if toTrash && b.Deleted != 0 {
+		ocs(w, 200, "OK") // déjà à la corbeille (autre téléphone, envoi répété) : elle y reste, contrairement à Cospend
+		return
+	}
+	if toTrash {
 		action = "trash"
 		b.Deleted, b.LastChanged = 1, s.now()
 		err = s.st.SaveBill(&b, nil)

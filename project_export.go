@@ -131,7 +131,7 @@ func (s *server) webExportJSON(w http.ResponseWriter, r *http.Request, c wctx) e
 			f.Budgets = append(f.Budgets, exportBudget{l.ID, a})
 		}
 	}
-	body, err := json.MarshalIndent(f, "", " ")
+	body, err := json.Marshal(f) // sans mise en page : indenté, un gros projet dépassait importMax
 	if err != nil {
 		return err
 	}
@@ -153,6 +153,13 @@ func bad(format string, a ...any) *importErr {
 	}
 	return e
 }
+
+// Bornes communes à la saisie, à l'API et aux imports : ce qui entre doit pouvoir revenir d'un export.
+func okTimestamp(ts int64) bool { return ts >= 0 && ts <= 4102444800 } // 1970 à 2099
+
+func okWeight(w float64) bool { return w > 0 && w <= 1e6 }
+
+func okName(s string) bool { return strings.TrimSpace(s) != "" && okText(s, 100) }
 
 func okText(s string, max int) bool { return utf8.ValidString(s) && utf8.RuneCountInString(s) <= max }
 
@@ -183,7 +190,7 @@ func decodeProject(r io.Reader) (*projectFile, *importErr) {
 func validateProject(f *projectFile) *importErr {
 	const inv = "Export invalide, à corriger près de : %s"
 	name := strings.TrimSpace(f.Project.Name)
-	if name == "" || !okText(name, 100) || !okOptText(f.Project.Currency, 32) {
+	if !okName(name) || !okOptText(f.Project.Currency, 32) {
 		return bad(inv, "project")
 	}
 	f.Project.Name = name
@@ -201,7 +208,7 @@ func validateProject(f *projectFile) *importErr {
 	members := map[int64]bool{}
 	for i, m := range f.Members {
 		where := fmt.Sprintf("members[%d]", i)
-		if m.ID <= 0 || members[m.ID] || strings.TrimSpace(m.Name) == "" || !okText(m.Name, 100) ||
+		if m.ID <= 0 || members[m.ID] || !okName(m.Name) ||
 			math.IsNaN(m.Weight) || math.IsInf(m.Weight, 0) || m.Weight < 0 || m.Weight > 1e6 ||
 			!okOptText(m.Color, 32) || !okOptText(m.UserID, maxText) {
 			return bad(inv, where)
@@ -237,7 +244,7 @@ func validateProject(f *projectFile) *importErr {
 			okUntil = perr == nil
 		}
 		if !okText(b.What, maxBillWhat) || !okText(b.Comment, maxComment) || math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) ||
-			math.Abs(b.Amount) >= 1e9 || b.Timestamp < 0 || b.Timestamp > 4102444800 || !okRepeat || !okPM || !okUntil || !validSkip(b.RepeatSkip) ||
+			math.Abs(b.Amount) >= 1e9 || !okTimestamp(b.Timestamp) || !okRepeat || !okPM || !okUntil || !validSkip(b.RepeatSkip) ||
 			!(b.TicketTotal >= 0 && b.TicketTotal < 1e9) || // écrit ainsi, NaN est refusé aussi
 			b.RepeatFreq < 0 || b.RepeatFreq > 1000 || b.RepeatDay < 0 || b.RepeatDay > 31 || len(b.OwerIDs) > maxImportMembers {
 			return bad(inv, where)
