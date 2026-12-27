@@ -1,0 +1,3 @@
+• Large text: tabs, categories and amounts are no longer cut off
+• Statistics: pick categories, people or expenses with chips
+• Phone in landscape: the tab bar reaches the edge

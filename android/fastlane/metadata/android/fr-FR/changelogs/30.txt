@@ -1,0 +1,3 @@
+• Texte agrandi : les onglets, les catégories et les montants ne sont plus coupés
+• Statistiques : catégories, personnes et dépenses se choisissent par des pastilles
+• Téléphone en paysage : le bandeau des onglets va jusqu'au bord
