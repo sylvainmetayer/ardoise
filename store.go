@@ -120,7 +120,7 @@ type Bill struct {
 	RepeatUntil                          *string
 	LastChanged                          int64
 	RepeatSkip                           string  // AAAA-MM-JJ : les échéances jusqu'à ce jour sont sautées ; saveBill l'efface quand le rythme ou la date change
-	RepeatResume                         string  // AAAA-MM-JJ : rien d'échu avant ce jour, où le projet est sorti des archives ; saveBill l'efface quand la date change
+	RepeatResume                         string  // AAAA-MM-JJ : rien d'échu avant ce jour, où le projet est sorti des archives ; saveBill n'y touche pas
 	RepeatDay                            int64   // jour du mois voulu quand la date a dû reculer (31 devenu 28) ; 0 sinon ; saveBill l'efface quand le rythme ou la date change
 	TicketTotal                          float64 // le total de la saisie découpée dont elle vient, 0 sinon ; ne change qu'à la création
 	OwerIDs                              []int64
@@ -528,11 +528,10 @@ func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 	} else if _, err := tx.Exec(`UPDATE bills SET what=?, comment=?, amount=?, timestamp=?, payer_id=?, category_id=?,
 			payment_mode_id=?, payment_mode=?, repeat=?, repeat_all_active=?, repeat_frequency=?, deleted=?, repeat_until=?,
 			last_changed=?, repeat_skip=CASE WHEN repeat=? AND repeat_frequency=? AND timestamp=? THEN ? ELSE '' END,
-			repeat_resume=CASE WHEN timestamp=? THEN repeat_resume ELSE '' END,
 			repeat_day=CASE WHEN repeat=? AND timestamp=? THEN repeat_day ELSE 0 END WHERE id=? AND project_id=?`,
 		b.What, b.Comment, b.Amount, b.Timestamp, b.PayerID, b.CategoryID, b.PaymentModeID, b.PaymentMode, b.Repeat,
 		b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged,
-		b.Repeat, b.RepeatFreq, b.Timestamp, b.RepeatSkip, b.Timestamp, b.Repeat, b.Timestamp, b.ID, b.ProjectID); err != nil {
+		b.Repeat, b.RepeatFreq, b.Timestamp, b.RepeatSkip, b.Repeat, b.Timestamp, b.ID, b.ProjectID); err != nil {
 		return err
 	}
 	if owers != nil {

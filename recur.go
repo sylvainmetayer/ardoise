@@ -125,6 +125,10 @@ func (s *server) repeatBill(b Bill) error {
 	if err != nil || p.ArchivedTs != nil {
 		return err
 	}
+	// Relue : une sortie des archives a pu passer depuis la liste.
+	if b, err = s.st.Bill(b.ProjectID, b.ID); err != nil || b.Deleted != 0 {
+		return err
+	}
 	now := s.now()
 	today, created := time.Unix(now, 0).Format("2006-01-02"), false
 	for guard := 0; guard < 1000; guard++ { // borne : une date absurde ne doit pas remplir la base

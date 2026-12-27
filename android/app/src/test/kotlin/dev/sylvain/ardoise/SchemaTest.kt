@@ -31,6 +31,7 @@ class SchemaTest {
         6 to tables5, // mêmes tables, tout est relu pour les dates sautées
         7 to tables5 + icons, // icône des catégories et des moyens de paiement
         8 to tables5 + icons + refusal, // saisies refusées gardées pour être montrées
+        9 to tables5 + icons + refusal, // mêmes tables, tout est relu pour les sorties des archives
     )
 
     /** Les colonnes de chaque table, dans l'ordre, une fois les ordres passés sur une base vide. */
@@ -62,8 +63,9 @@ class SchemaTest {
         assertEquals("UPDATE project SET since=NULL", schema(3).first())
         assertEquals(6, schema(4).size) // tout relire, les deux tables des nouveautés, les deux colonnes d'icône, la table des refus
         assertEquals(listOf("UPDATE project SET since=NULL") + icons + refusal, schema(5))
-        assertEquals(icons + refusal, schema(6))
-        assertEquals(listOf(refusal), schema(7))
-        assertEquals(emptyList<String>(), schema(8))
+        assertEquals(listOf("UPDATE project SET since=NULL") + icons + refusal, schema(6))
+        assertEquals(listOf("UPDATE project SET since=NULL", refusal), schema(7))
+        assertEquals(listOf("UPDATE project SET since=NULL"), schema(8))
+        assertEquals(emptyList<String>(), schema(9))
     }
 }

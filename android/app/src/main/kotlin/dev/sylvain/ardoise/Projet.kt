@@ -1010,7 +1010,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             hasAttachment = bill?.hasAttachment ?: false,
             repeatFreq = if (repeat in STEPPED) every.toLong() else bill?.repeatFreq ?: 1, // un autre rythme ignore le pas : celui du serveur reste
             repeatSkip = bill?.repeatSkip.orEmpty(),
-            repeatResume = bill?.takeIf { it.timestamp == timestamp }?.repeatResume.orEmpty(), // le serveur l'efface si la date change
+            repeatResume = bill?.repeatResume.orEmpty(),
             repeatDay = bill?.takeIf { it.timestamp == timestamp && it.repeat == repeat.ifEmpty { null } }?.repeatDay ?: 0, // le serveur l'efface si la date ou le rythme change
             ticketTotal = bill?.ticketTotal ?: 0.0,
             repeat = repeat.ifEmpty { null },

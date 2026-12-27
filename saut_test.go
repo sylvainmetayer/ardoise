@@ -163,7 +163,9 @@ func TestUnarchivedRepeatsStaySkipped(t *testing.T) {
 	today = at("2026-06-10")
 	alice.post("/p/maison/archiver", nil)
 	alice.post("/p/maison/corbeille/"+ids["Corbeille"]+"/restaurer", nil)
-	alice.post("/p/maison/d/"+ids["Rythme"], form("Rythme", "m", "2"))
+	moved := form("Rythme", "m", "2")
+	moved.Set("date", "2026-01-30")
+	alice.post("/p/maison/d/"+ids["Rythme"], moved)
 	page := alice.page("/p/maison/repetees")
 	if strings.Contains(page, "Date sautée") {
 		t.Error("la page annonce une date sautée que personne n'a sautée")
