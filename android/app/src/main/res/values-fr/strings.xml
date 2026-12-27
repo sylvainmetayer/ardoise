@@ -372,5 +372,6 @@
     <string name="move_ok">Déplacer</string>
     <string name="move_failed">Dépense non déplacée</string>
     <string name="move_missing">Ces personnes manquent dans « %1$s » (ou y sont en double) : %2$s. Ajoutez-les d’abord : la dépense n’a pas été déplacée.</string>
+    <string name="move_refused_first">Le serveur a refusé une modification de cette dépense : corrigez-la ou abandonnez-la d’abord. La dépense n’a pas été déplacée.</string>
     <string name="move_refused">Choisissez un autre projet, en cours, où vous pouvez saisir.</string>
 </resources>

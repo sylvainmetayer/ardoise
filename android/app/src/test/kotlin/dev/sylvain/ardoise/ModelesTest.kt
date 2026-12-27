@@ -161,6 +161,13 @@ class ModelesTest {
         depot.failure = ApiException(404, "unknown route") // serveur plus ancien
         vm.moveBill(3, to)
         assertEquals(R.string.manage_missing, vm.uiState.value.moveFailed?.message)
+        // Seul un 422 met la destination en cause.
+        for ((failure, message) in listOf(ApiException(422, "archived") to R.string.move_refused, ApiException(500, "boum") to R.string.sync_failed,
+            ApiException(429, "trop") to R.string.sync_failed, RefusedFirst() to R.string.move_refused_first)) {
+            depot.failure = failure
+            vm.moveBill(3, to)
+            assertEquals(message, vm.uiState.value.moveFailed?.message)
+        }
         vm.moveSeen()
         assertNull(vm.uiState.value.moveFailed)
     }
