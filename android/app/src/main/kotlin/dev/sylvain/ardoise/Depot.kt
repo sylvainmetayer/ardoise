@@ -70,10 +70,15 @@ interface Depot {
     suspend fun access(pid: String): Access
     suspend fun setShare(pid: String, user: String, level: Int): Access
     suspend fun notifications(pid: String): Notifications
-    suspend fun setNotifications(pid: String, ntfy: Boolean, remind: String): Notifications
+    suspend fun setNotifications(pid: String, ntfy: Boolean?, remind: String?): Notifications
     suspend fun purge(pid: String, id: Long)
     suspend fun emptyTrash(pid: String)
 }
+
+/** Le projet a une modification en file, ou refusée : vider la corbeille attend. */
+class Unsent : Exception()
+
+internal fun unsent(d: ProjectData?) = d != null && (d.waiting.isNotEmpty() || d.refused > 0 || d.refusals.isNotEmpty())
 
 /** La dépense à déplacer a une modification que le serveur a refusée. */
 class RefusedFirst : Exception()
@@ -164,9 +169,16 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun access(pid: String) = io { api.access(pid) }
     override suspend fun setShare(pid: String, user: String, level: Int) = io { api.setShare(pid, user, level) }
     override suspend fun notifications(pid: String) = io { api.notifications(pid) }
-    override suspend fun setNotifications(pid: String, ntfy: Boolean, remind: String) = io { api.setNotifications(pid, ntfy, remind) }
+    override suspend fun setNotifications(pid: String, ntfy: Boolean?, remind: String?) = io { api.setNotifications(pid, ntfy, remind) }
     override suspend fun purge(pid: String, id: Long) = io { api.purge(pid, id) }
-    override suspend fun emptyTrash(pid: String) = io { api.emptyTrash(pid) }
+    override suspend fun emptyTrash(pid: String) = io {
+        // Une restauration pas encore envoyée laisse la dépense à la corbeille du serveur : elle y serait détruite.
+        syncTurn.withLock {
+            synchronize(pid, base, api)
+            if (unsent(base.load(pid))) throw Unsent()
+            api.emptyTrash(pid)
+        }
+    }
 }
 
 /** Ce que l'écran de connexion demande au serveur choisi et au téléphone. */

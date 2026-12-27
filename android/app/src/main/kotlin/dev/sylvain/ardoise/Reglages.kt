@@ -393,7 +393,7 @@ private fun NotificationsScreen(vm: ProjectViewModel, d: ProjectData, ui: Projec
         else item {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().toggleable(value = n.ntfy, enabled = !ui.managing, role = Role.Switch) { vm.setNotifications(it, n.remind) },
+                    Modifier.fillMaxWidth().toggleable(value = n.ntfy, enabled = !ui.managing, role = Role.Switch) { vm.setNotifications(ntfy = it) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.notif_switch), Modifier.weight(1f).padding(end = 12.dp))
@@ -402,7 +402,7 @@ private fun NotificationsScreen(vm: ProjectViewModel, d: ProjectData, ui: Projec
                 Text(stringResource(R.string.remind_label))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     REMINDS.forEach { (every, label) ->
-                        FilterChip(selected = n.remind == every, enabled = !ui.managing, onClick = { vm.setNotifications(n.ntfy, every) }, label = { Text(stringResource(label)) })
+                        FilterChip(selected = n.remind == every, enabled = !ui.managing, onClick = { vm.setNotifications(remind = every) }, label = { Text(stringResource(label)) })
                     }
                 }
                 Text(stringResource(R.string.remind_help), style = MaterialTheme.typography.bodySmall)

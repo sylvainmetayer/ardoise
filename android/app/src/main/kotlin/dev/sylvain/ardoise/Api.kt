@@ -149,8 +149,13 @@ class Api(private val server: String, private val token: String? = null) : Remot
 
     fun notifications(pid: String): Notifications = parseNotifications(call("GET", "${project(pid)}/notifications", null))
 
-    fun setNotifications(pid: String, ntfy: Boolean, remind: String): Notifications =
-        parseNotifications(call("PUT", "${project(pid)}/notifications", JSONObject().put("ntfy", ntfy).put("remind", remind).toString()))
+    /** Seul le champ non nul change : l'autre a pu être réglé ailleurs depuis la lecture. */
+    fun setNotifications(pid: String, ntfy: Boolean?, remind: String?): Notifications {
+        val o = JSONObject()
+        ntfy?.let { o.put("ntfy", it) }
+        remind?.let { o.put("remind", it) }
+        return parseNotifications(call("PUT", "${project(pid)}/notifications", o.toString()))
+    }
 
     fun purge(pid: String, id: Long) {
         call("DELETE", "${project(pid)}/trash/$id", null)

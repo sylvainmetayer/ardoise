@@ -279,6 +279,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
+              required: [user_id, access_level]
               properties:
                 user_id: { type: string }
                 access_level: { type: integer, minimum: 0, maximum: 4 }

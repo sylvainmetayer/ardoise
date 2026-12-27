@@ -443,4 +443,5 @@
         <item quantity="one">%d guest link</item>
         <item quantity="other">%d guest links</item>
     </plurals>
+    <string name="trash_unsent">Some changes of this project are not sent yet, or were refused. Sort them out first: the trash was not emptied.</string>
 </resources>

@@ -66,7 +66,7 @@ private class FakeDepot : Depot {
     override suspend fun access(pid: String): Access { net(); return Access("alice", emptyList(), listOf("bob")) }
     override suspend fun setShare(pid: String, user: String, level: Int): Access { net(); calls += "share $user $level"; return Access("alice", listOf(AccountShare(user, level)), emptyList()) }
     override suspend fun notifications(pid: String): Notifications { net(); return Notifications(true, false, "") }
-    override suspend fun setNotifications(pid: String, ntfy: Boolean, remind: String): Notifications { net(); return Notifications(true, ntfy, remind) }
+    override suspend fun setNotifications(pid: String, ntfy: Boolean?, remind: String?): Notifications { net(); calls += "notify $ntfy $remind"; return Notifications(true, ntfy == true, remind.orEmpty()) }
     override suspend fun purge(pid: String, id: Long) { net(); calls += "purge $id" }
     override suspend fun emptyTrash(pid: String) { net(); calls += "empty" }
 }
@@ -181,6 +181,13 @@ class ModelesTest {
         assertNull(vm.uiState.value.moveFailed)
     }
 
+    @Test fun rienNeSeVideAvecUnEnvoiEnAttente() {
+        val clean = ProjectData(Project("p", "P", false), emptyList(), emptyList(), emptyList(), 0, emptyList(), emptyList(), emptySet(), 0, true)
+        assertFalse(unsent(clean))
+        assertTrue(unsent(clean.copy(waiting = setOf(3L)))) // une restauration faite hors ligne
+        assertTrue(unsent(clean.copy(refused = 1)))
+    }
+
     @Test fun reglagesDuProjet() {
         val depot = FakeDepot()
         val vm = ProjectViewModel(depot, "p")
@@ -188,11 +195,15 @@ class ModelesTest {
         vm.rename("Maison")
         vm.archive(true)
         vm.setShare("bob", 2)
-        vm.setNotifications(true, "w")
+        vm.setNotifications(ntfy = true)
+        vm.setNotifications(remind = "w")
         vm.purge(9)
         vm.emptyTrash()
-        assertEquals(listOf("claim 3", "project Maison null", "project null true", "share bob 2", "purge 9", "empty"), depot.calls.filter { c -> listOf("claim", "project", "share", "purge", "empty").any { c.startsWith(it) } })
+        assertEquals(listOf("claim 3", "project Maison null", "project null true", "share bob 2", "notify true null", "notify null w", "purge 9", "empty"), depot.calls.filter { c -> listOf("claim", "project", "share", "notify", "purge", "empty").any { c.startsWith(it) } })
         assertEquals(0, vm.uiState.value.manageError)
+        depot.failure = Unsent()
+        vm.emptyTrash()
+        assertEquals(R.string.trash_unsent, vm.uiState.value.manageError)
         depot.failure = ApiException(404, "unknown route") // serveur plus ancien
         vm.purge(9)
         assertEquals(R.string.manage_missing, vm.uiState.value.manageError)
