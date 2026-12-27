@@ -752,7 +752,7 @@ func (s *server) editProject(w http.ResponseWriter, r *http.Request, c pctx, p p
 			proj.ArchivedTs = &now
 		case -1: // désarchiver
 			if proj.ArchivedTs != nil {
-				if err := s.skipMissed(proj.ID); err != nil {
+				if err := s.st.ResumeRepeats(proj.ID, time.Unix(s.now(), 0).Format("2006-01-02"), s.now()); err != nil {
 					serverError(w, err)
 					return
 				}

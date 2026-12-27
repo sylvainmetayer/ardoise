@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -184,7 +185,7 @@ func (s *server) webArchive(w http.ResponseWriter, r *http.Request, c wctx) erro
 		p.ArchivedTs = &now
 	} else {
 		if p.ArchivedTs != nil {
-			if err := s.skipMissed(p.ID); err != nil {
+			if err := s.st.ResumeRepeats(p.ID, time.Unix(now, 0).Format("2006-01-02"), now); err != nil {
 				return err
 			}
 		}

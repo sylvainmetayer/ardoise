@@ -62,6 +62,8 @@ var addedColumns = []string{
 	`ALTER TABLE bills ADD COLUMN repeat_day INTEGER NOT NULL DEFAULT 0`,
 	// Répétition passée à la dépense suivante : le rythme qu'elle avait, qu'un téléphone pas encore synchronisé renvoie.
 	`ALTER TABLE bills ADD COLUMN repeat_handed TEXT NOT NULL DEFAULT ''`,
+	// Répétition : le jour (AAAA-MM-JJ) où le projet est sorti des archives, rien d'antérieur ne se crée ; '' : jamais archivé.
+	`ALTER TABLE bills ADD COLUMN repeat_resume TEXT NOT NULL DEFAULT ''`,
 }
 
 func (s *Store) migrate() error {
@@ -535,6 +537,13 @@ func (s *Store) SetRepeat(b *Bill, was string) (bool, error) {
 		return false, err
 	}
 	return true, s.touchProject(b.ProjectID, b.LastChanged)
+}
+
+// ResumeRepeats fait repartir les dépenses répétées d'un projet au jour donné, corbeille comprise : les échéances
+// passées pendant qu'il était archivé ne se créent pas. À appeler avant de le désarchiver, sinon runRepeats passe devant.
+func (s *Store) ResumeRepeats(projectID, day string, now int64) error {
+	_, err := s.db.Exec(`UPDATE bills SET repeat_resume=?, last_changed=? WHERE project_id=? AND repeat<>'n'`, day, now, projectID)
+	return err
 }
 
 // Hints : pour les 300 libellés les plus récents du projet qui ont une catégorie, celle de leur dernière dépense,

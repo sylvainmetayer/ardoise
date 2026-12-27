@@ -53,7 +53,7 @@ internal fun visitAt(old: Pair<Long, Long>?, now: Long): Pair<Long, Long> = when
 }
 
 private fun same(old: Bill?, b: Bill) =
-    old?.copy(repeat = b.repeat, repeatUntil = b.repeatUntil, repeatFreq = b.repeatFreq, repeatSkip = b.repeatSkip, repeatDay = b.repeatDay, hasAttachment = b.hasAttachment) == b
+    old?.copy(repeat = b.repeat, repeatUntil = b.repeatUntil, repeatFreq = b.repeatFreq, repeatSkip = b.repeatSkip, repeatResume = b.repeatResume, repeatDay = b.repeatDay, hasAttachment = b.hasAttachment) == b
 
 /**
  * Les repères d'une lecture du serveur : les dépenses qu'elle apporte ou change sans que ce téléphone les ait envoyées

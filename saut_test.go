@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
@@ -137,6 +138,57 @@ func TestUnarchiveSkipsMissedRepeats(t *testing.T) {
 	today = at("2027-05-31")
 	if got, want := days(), "Finie 2026-01-30, Loyer 2026-01-31, Loyer 2027-04-30, Loyer 2027-05-31"; got != want {
 		t.Errorf("ensuite : %s ; attendu %s", got, want)
+	}
+}
+
+// Les gestes ordinaires d'après ne font pas revenir les échéances manquées : changer le rythme, sauter puis remettre
+// une date, sortir la dépense de la corbeille, reprendre le projet d'un fichier exporté.
+func TestUnarchivedRepeatsStaySkipped(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	today := at("2026-01-31")
+	srv.now = func() int64 { return today }
+	a := itoa(ms[0].ID)
+	form := func(what, repeat, every string) url.Values {
+		return url.Values{"amount": {"10"}, "what": {what}, "payer": {a}, "for": {a}, "date": {"2026-01-31"}, "repeat": {repeat}, "every": {every}}
+	}
+	ids := map[string]string{}
+	for _, what := range []string{"Rythme", "Remise", "Corbeille"} {
+		alice.post("/p/maison/ajouter", form(what, "m", "1"))
+	}
+	for _, b := range allBills(t, srv, "maison") {
+		ids[b.What] = itoa(b.ID)
+	}
+	alice.post("/p/maison/d/"+ids["Corbeille"]+"/supprimer", nil)
+	alice.post("/p/maison/archiver", url.Values{"on": {"1"}})
+	today = at("2026-06-10")
+	alice.post("/p/maison/archiver", nil)
+	alice.post("/p/maison/corbeille/"+ids["Corbeille"]+"/restaurer", nil)
+	alice.post("/p/maison/d/"+ids["Rythme"], form("Rythme", "m", "2"))
+	page := alice.page("/p/maison/repetees")
+	if strings.Contains(page, "Date sautée") {
+		t.Error("la page annonce une date sautée que personne n'a sautée")
+	}
+	alice.post("/p/maison/d/"+ids["Remise"]+"/repetition", url.Values{"act": {"sauter"}, "day": {"2026-06-30"}})
+	alice.post("/p/maison/d/"+ids["Remise"]+"/repetition", url.Values{"act": {"remettre"}})
+	for _, b := range allBills(t, srv, "maison") {
+		if b.RepeatResume != "2026-06-10" || b.Repeat != "m" || b.RepeatSkip != "" {
+			t.Errorf("%s : reprise %q, répétition %q, saut %q", b.What, b.RepeatResume, b.Repeat, b.RepeatSkip)
+		}
+	}
+	if err := srv.runRepeats(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(allBills(t, srv, "maison")); n != 3 {
+		t.Errorf("%d dépenses ; attendu 3, aucune créée", n)
+	}
+	rec := alice.do("GET", "/p/maison/export.json", nil)
+	if rec := alice.upload(rec.Body.Bytes()); rec.Code != http.StatusSeeOther {
+		t.Fatalf("import : %d %s", rec.Code, rec.Body)
+	}
+	for _, b := range allBills(t, srv, "maison-2") {
+		if b.RepeatResume != "2026-06-10" {
+			t.Errorf("%s reprise d'un fichier : reprise %q", b.What, b.RepeatResume)
+		}
 	}
 }
 

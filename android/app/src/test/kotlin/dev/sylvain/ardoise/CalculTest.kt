@@ -326,6 +326,14 @@ class CalculTest {
     }
 
     @Test
+    fun sortieDesArchives() {
+        val b = rep("m", "2026-01-31")
+        for ((resume, want) in mapOf("" to "2026-02-28", "2026-06-10" to "2026-06-30", "2026-06-30" to "2026-06-30"))
+            assertEquals(want, nextRepeat(b.copy(repeatResume = resume), paris).toString())
+        assertEquals("2026-07-31", nextRepeat(b.copy(repeatResume = "2026-06-10", repeatSkip = "2026-06-30"), paris).toString())
+    }
+
+    @Test
     fun le31RevientApresFevrier() {
         assertEquals("2027-02-28", nextRepeat(rep("m", "2027-01-31"), paris).toString())
         assertEquals("2027-03-31", nextRepeat(rep("m", "2027-02-28").copy(repeatDay = 31), paris).toString())

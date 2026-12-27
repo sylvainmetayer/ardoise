@@ -22,6 +22,7 @@ data class Bill(
     val repeatUntil: String? = null, // AAAA-MM-JJ
     val repeatFreq: Long = 1, // répétée tous les N jours, semaines, mois ou ans ; 1 si le serveur ne la donne pas
     val repeatSkip: String = "", // AAAA-MM-JJ : les échéances jusqu'à ce jour sont sautées ; vide : aucune
+    val repeatResume: String = "", // AAAA-MM-JJ, donné par le serveur : le projet est sorti des archives ce jour-là, rien d'antérieur ne se crée ; vide : jamais
     val repeatDay: Long = 0, // donné par le serveur : le jour du mois visé (29 à 31) quand un mois plus court a fait reculer la date ; 0 sinon
     val ticketTotal: Double = 0.0, // le total du ticket dont c'est une part (saisie par articles), 0 sinon ; fixé à la création
 )
@@ -295,13 +296,14 @@ fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill>
     return if (bills.size > 1) bills.map { it.copy(ticketTotal = total) } else bills
 }
 
-/** La date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter exclues ; nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */
+/** La date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter ou que le projet a passées aux archives exclues ; nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */
 fun nextRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
     val skip = runCatching { java.time.LocalDate.parse(b.repeatSkip) }.getOrNull()
+    val resume = runCatching { java.time.LocalDate.parse(b.repeatResume) }.getOrNull()
     var at = b
     while (true) {
         val next = stepRepeat(at, zone) ?: return null
-        if (skip == null || next > skip) return next
+        if ((skip == null || next > skip) && (resume == null || next >= resume)) return next
         at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond(), repeatDay = wantedDay(at, zone))
     }
 }
