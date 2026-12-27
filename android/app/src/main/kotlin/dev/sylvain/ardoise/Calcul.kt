@@ -180,7 +180,10 @@ fun sameLastYear(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.
 }
 
 /** L'écart en pour cent avec l'an dernier ; nul s'il n'y avait rien. */
-fun change(now: Double, before: Double): Int? = if (before < 0.005) null else Math.round((now - before) / before * 100).toInt()
+fun change(now: Double, before: Double): Int? = if (before < 0.005) null else ((now - before) / before * 100).let { p ->
+    // Comme math.Round du site : à la moitié, en s'éloignant de zéro (Math.round arrondit -12,5 à -12).
+    (kotlin.math.sign(p) * kotlin.math.floor(kotlin.math.abs(p) + 0.5)).toInt()
+}
 
 /** « En tout » de la liste des projets : mes soldes additionnés, hors archives, une somme par devise. */
 fun totalBalances(projects: List<Project>): Map<String, Double> =

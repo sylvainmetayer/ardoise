@@ -417,6 +417,8 @@ class CalculTest {
         assertEquals(listOf(4L, 2L, 1L, 3L), biggest(bills).map { it.id })
         assertEquals(listOf(0L to 111.0, 7L to 5.0), byMode(bills, listOf(Label(7, "Carte"))))
         assertEquals(50, change(15.0, 10.0))
+        assertEquals(-13, change(7.0, 8.0))
+        assertEquals(13, change(9.0, 8.0))
         assertNull(change(15.0, 0.0))
     }
 
