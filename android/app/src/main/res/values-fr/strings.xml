@@ -457,4 +457,5 @@
         <item quantity="many">%d liens d’invité</item>
         <item quantity="other">%d liens d’invité</item>
     </plurals>
+    <string name="trash_unsent">Des modifications de ce projet ne sont pas encore envoyées, ou ont été refusées. Réglez-les d’abord : la corbeille n’a pas été vidée.</string>
 </resources>

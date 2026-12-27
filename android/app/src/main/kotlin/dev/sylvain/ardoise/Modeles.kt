@@ -444,6 +444,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
                     sessionLost = it.sessionLost || (e != null && e.lostSession()),
                     manageError = when {
                         e == null || e.lostSession() -> 0
+                        e is Unsent -> R.string.trash_unsent
                         e is ApiException && e.status == 409 -> R.string.manage_name_taken
                         e is ApiException && e.status == 422 -> R.string.manage_refused
                         e is ApiException && e.status == 403 -> R.string.manage_forbidden
@@ -453,7 +454,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
                     },
                 )
             }
-            if (e == null) refresh()
+            if (e == null || e is Unsent) refresh() // l'envoi qui a précédé a pu laisser un refus à montrer
         }
     }
 
@@ -494,7 +495,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
         val a = depot.setShare(pid, user, level)
         _uiState.update { it.copy(access = a) }
     }
-    fun setNotifications(ntfy: Boolean, remind: String) = manage {
+    fun setNotifications(ntfy: Boolean? = null, remind: String? = null) = manage {
         val n = depot.setNotifications(pid, ntfy, remind)
         _uiState.update { it.copy(notifications = n) }
     }
