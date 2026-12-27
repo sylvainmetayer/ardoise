@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,6 +83,60 @@ func TestRepeatSkipAndStop(t *testing.T) {
 	wants(t, alice.page("/p/maison/repetees"), "Aucune dépense répétée")
 	if loc := act("sauter", "2027-01-24"); strings.Contains(loc, "ok=") {
 		t.Errorf("une répétition arrêtée se saute : %q", loc)
+	}
+}
+
+// Sortir un projet des archives ne crée pas les dépenses répétées manquées, et la prochaine garde sa date.
+func TestUnarchiveSkipsMissedRepeats(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	today := at("2026-01-31")
+	srv.now = func() int64 { return today }
+	a := itoa(ms[0].ID)
+	add := func(what, date, repeat, until string) {
+		alice.post("/p/maison/ajouter", url.Values{"amount": {"10"}, "what": {what}, "payer": {a}, "for": {a}, "date": {date}, "repeat": {repeat}, "until": {until}})
+	}
+	add("Loyer", "2026-01-31", "m", "")
+	add("Finie", "2026-01-30", "m", "2026-03-15")
+	pw, err := srv.st.NewAppPassword("alice", "téléphone", today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone := client{t: t, h: srv.routes(), user: "alice", pw: pw}
+	unarchive := map[string]func(){
+		"web": func() { alice.post("/p/maison/archiver", nil) },
+		"Cospend": func() {
+			phone.ok("PUT", "/ocs/v2.php/apps/cospend/api/v1/projects/maison", url.Values{"archivedTs": {"-1"}})
+		},
+	}
+	days := func() string {
+		if err := srv.runRepeats(); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, b := range allBills(t, srv, "maison") {
+			out = append(out, b.What+" "+time.Unix(b.Timestamp, 0).Format("2006-01-02"))
+		}
+		sort.Strings(out)
+		return strings.Join(out, ", ")
+	}
+	// Le jour même d'une échéance n'est pas manqué : elle se crée.
+	for _, step := range []struct{ by, day, want string }{
+		{"web", "2027-01-15", "Finie 2026-01-30, Loyer 2026-01-31"},
+		{"Cospend", "2027-04-30", "Finie 2026-01-30, Loyer 2026-01-31, Loyer 2027-04-30"},
+	} {
+		alice.post("/p/maison/archiver", url.Values{"on": {"1"}})
+		today = at(step.day)
+		unarchive[step.by]()
+		if p, _ := srv.st.Project("maison"); p.ArchivedTs != nil {
+			t.Fatalf("%s : le projet est resté archivé", step.by)
+		}
+		if got := days(); got != step.want {
+			t.Errorf("%s, le %s : %s ; attendu %s", step.by, step.day, got, step.want)
+		}
+	}
+	today = at("2027-05-31")
+	if got, want := days(), "Finie 2026-01-30, Loyer 2026-01-31, Loyer 2027-04-30, Loyer 2027-05-31"; got != want {
+		t.Errorf("ensuite : %s ; attendu %s", got, want)
 	}
 }
 

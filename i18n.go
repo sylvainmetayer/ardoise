@@ -339,7 +339,7 @@ var en = map[string]string{
 	"Retirer de la file": "Remove from the queue", "Retirer de la file : %s": "Remove from the queue: %s",
 	"Retirer cette dépense de l’appareil ? Elle ne sera pas envoyée.": "Remove this expense from the device? It will not be sent.",
 	"Archiver le projet": "Archive the project", "Sortir le projet des archives": "Unarchive the project", "Ce projet est archivé.": "This project is archived.",
-	"Un projet archivé reste consultable, passe sous « Projets archivés » dans la liste, et ses rappels comme ses dépenses répétées s’arrêtent.": "An archived project stays readable, moves under “Archived projects” in the list, and its reminders and repeated expenses stop.",
+	"Un projet archivé reste consultable, passe sous « Projets archivés » dans la liste, et ses rappels comme ses dépenses répétées s’arrêtent. À sa sortie des archives, les dépenses répétées manquées ne sont pas créées.": "An archived project stays readable, moves under “Archived projects” in the list, and its reminders and repeated expenses stop. When it leaves the archive, missed repeated expenses are not created.",
 	"Projet archivé.": "Project archived.", "Projet sorti des archives.": "Project unarchived.",
 	"Catégories": "Categories", "Moyens de paiement": "Payment methods", "Nouvelle catégorie": "New category", "Nouveau moyen de paiement": "New payment method",
 	"Icône": "Icon", "Ligne ajoutée.": "Line added.", "Ligne enregistrée.": "Line saved.", "Ligne supprimée.": "Line deleted.",

@@ -167,6 +167,39 @@ func (s *server) repeatBill(b Bill) error {
 	return nil
 }
 
+// skipMissed saute les occurrences échues d'un projet qu'on sort des archives : la répétition reprend à la prochaine
+// date, sans créer d'un coup celles de toute la période. À appeler avant de désarchiver, sinon runRepeats passe devant.
+func (s *server) skipMissed(projectID string) error {
+	bills, err := s.st.RepeatingBills()
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	today := time.Unix(now, 0).Format("2006-01-02")
+	for _, b := range bills {
+		if b.ProjectID != projectID {
+			continue
+		}
+		skip := b.RepeatSkip
+		for at := b; ; {
+			next, ok := nextRepeat(at)
+			day := next.Format("2006-01-02")
+			if !ok || day >= today || (b.RepeatUntil != nil && *b.RepeatUntil != "" && day > *b.RepeatUntil) {
+				break
+			}
+			skip, at.RepeatDay, at.Timestamp = day, wantedDay(at), next.Unix()
+		}
+		if skip == b.RepeatSkip {
+			continue
+		}
+		b.RepeatSkip, b.LastChanged = skip, now
+		if _, err := s.st.SetRepeat(&b, b.Repeat); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // repeatLoop passe au démarrage puis chaque heure : répétitions, puis rappels des soldes.
 func (s *server) repeatLoop() {
 	for {
