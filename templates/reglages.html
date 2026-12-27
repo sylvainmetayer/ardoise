@@ -46,8 +46,8 @@
       {{if $.Can 3}}
       <form class="inline" method="post" action="{{$.Base}}/membres">
         <input type="hidden" name="id" value="{{.ID}}">
-        <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
-        <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}" aria-label="{{$.T "Parts"}} : {{.Name}}"></div>
+        <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"{{if and (eq $.At $at) (not $.AtParts)}} autofocus{{end}}></div>
+        <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}" aria-label="{{$.T "Parts"}} : {{.Name}}"{{if and (eq $.At $at) $.AtParts}} autofocus{{end}}></div>
         <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}} aria-label="{{$.T "Dans le partage"}} : {{.Name}}"> {{$.T "Dans le partage"}}</label>
         <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
       </form>
@@ -64,8 +64,8 @@
     <div>
       <form class="inline" method="post" action="{{.Base}}/membres">
         <input type="hidden" name="id" value="0"><input type="hidden" name="activated" value="1">
-        <div class="field"><label for="name-new">{{.T "Nouvelle personne"}}</label><input class="input" id="name-new" name="name" autocomplete="off" required maxlength="100"></div>
-        <div class="field"><label for="weight-new">{{.T "Parts"}}</label><input class="input num" id="weight-new" name="weight" inputmode="decimal" autocomplete="off" value="1"></div>
+        <div class="field"><label for="name-new">{{.T "Nouvelle personne"}}</label><input class="input" id="name-new" name="name" autocomplete="off" required maxlength="100"{{if and (eq .At "member-0") (not .AtParts)}} autofocus{{end}}></div>
+        <div class="field"><label for="weight-new">{{.T "Parts"}}</label><input class="input num" id="weight-new" name="weight" inputmode="decimal" autocomplete="off" value="1"{{if and (eq .At "member-0") .AtParts}} autofocus{{end}}></div>
         <button class="btn btn-primary" type="submit">{{.T "Ajouter"}}</button>
       </form>
       {{if eq .At "member-0"}}<p class="help help-error" role="alert">{{.Error}}</p>{{end}}
@@ -145,7 +145,7 @@
     <summary><span class="two">{{.T "Créer un lien"}}</span></summary>
     <div>
       <form class="inline" method="post" action="{{.Base}}/liens">
-        <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member">
+        <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member"{{if eq .At "link-new"}} autofocus{{end}}>
           {{range .Members}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
         </select></div>
         <div class="field"><label for="link-level">{{.T "Accès"}}</label><select class="select" id="link-level" name="level">
@@ -172,7 +172,7 @@
       <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
         <input type="hidden" name="id" value="{{.ID}}">
         <div class="field"><label for="{{$l.Seg}}-icon-{{.ID}}">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-{{.ID}}" name="icon" autocomplete="off" size="4" maxlength="8" value="{{.Icon}}" aria-label="{{$.T "Icône"}} : {{.Name}}"></div>
-        <div class="field"><label for="{{$l.Seg}}-name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="{{$l.Seg}}-name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
+        <div class="field"><label for="{{$l.Seg}}-name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="{{$l.Seg}}-name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"{{if eq $.At $at}} autofocus{{end}}></div>
         <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
       </form>
       {{if eq $.At $at}}<p class="help help-error" role="alert">{{$.Error}}</p>{{end}}
@@ -193,7 +193,7 @@
       <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
         <input type="hidden" name="id" value="0">
         <div class="field"><label for="{{$l.Seg}}-icon-new">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-new" name="icon" autocomplete="off" size="4" maxlength="8"></div>
-        <div class="field"><label for="{{$l.Seg}}-name-new">{{$.T $l.New}}</label><input class="input" id="{{$l.Seg}}-name-new" name="name" autocomplete="off" required maxlength="100"></div>
+        <div class="field"><label for="{{$l.Seg}}-name-new">{{$.T $l.New}}</label><input class="input" id="{{$l.Seg}}-name-new" name="name" autocomplete="off" required maxlength="100"{{if eq $.At $new}} autofocus{{end}}></div>
         <button class="btn btn-primary" type="submit">{{$.T "Ajouter"}}</button>
       </form>
       {{if eq $.At $new}}<p class="help help-error" role="alert">{{$.Error}}</p>{{end}}
@@ -240,7 +240,7 @@
 {{else if eq .Section "projet"}}
 <section class="stack">
   <form class="inline" method="post" action="{{.Base}}/nom">
-    <div class="field"><label for="pname">{{.T "Nom du projet"}}</label><input class="input" id="pname" name="name" autocomplete="off" value="{{.P.Name}}" required maxlength="100"></div>
+    <div class="field"><label for="pname">{{.T "Nom du projet"}}</label><input class="input" id="pname" name="name" autocomplete="off" value="{{.P.Name}}" required maxlength="100"{{if eq .At "pname"}} autofocus{{end}}></div>
     <button class="btn" type="submit">{{.T "Renommer"}}</button>
   </form>
   {{if eq .At "pname"}}<p class="help help-error" role="alert">{{.Error}}</p>{{end}}

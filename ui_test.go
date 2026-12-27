@@ -169,6 +169,21 @@ func TestSettingsLayout(t *testing.T) {
 		t.Errorf("parts refusées : %d", rec.Code)
 	}
 	wants(t, body, `<p class="help help-error" role="alert">`, "doivent être un nombre plus grand que zéro")
+	// Le curseur va sur le champ refusé, et sur lui seul : le navigateur y descend.
+	wants(t, body, `aria-label="Parts : Zoé" autofocus>`)
+	if strings.Count(body, " autofocus") != 1 {
+		t.Errorf("%d champs prennent le curseur", strings.Count(body, " autofocus"))
+	}
+	for path, form := range map[string]url.Values{
+		"/membres":    {"id": {"0"}, "name": {"Zoé"}, "weight": {"1"}},
+		"/categories": {"id": {"0"}, "name": {""}},
+		"/nom":        {"name": {""}},
+		"/liens":      {"member": {"999999"}, "level": {"2"}},
+	} {
+		if n := strings.Count(alice.do("POST", base+path, form).Body.String(), " autofocus"); n != 1 {
+			t.Errorf("%s refusé : %d champs prennent le curseur", path, n)
+		}
+	}
 	wants(t, alice.page("/compte"), "Affichage", "data-set-mode", `name="lang"`)
 	if strings.Contains(alice.page("/compte"), `<h2>Langue`) {
 		t.Error("la langue n'a plus de titre à part")
