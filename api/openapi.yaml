@@ -37,6 +37,11 @@ components:
           type: integer
           description: 1 read, 2 enter expenses, 3 also manage people, 4 everything
         last_changed: { type: integer }
+        my_balance:
+          type: number
+          description: >
+            Only in GET /projects, for an account linked to a person of the project: what that
+            person is owed (positive) or owes (negative).
     Member:
       type: object
       required: [id, name, weight, activated, color, last_changed]
@@ -213,6 +218,32 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/journal:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    get:
+      summary: The last 200 actions of a project, newest first
+      description: Readable by anyone who reads the project, guest links included. Sentences follow Accept-Language.
+      responses:
+        "200":
+          description: The journal.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        timestamp: { type: integer }
+                        actor: { type: string }
+                        did: { type: string }
+                        what: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
   /projects/{pid}/members:
     parameters:

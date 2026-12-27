@@ -407,6 +407,25 @@ class CalculTest {
         for (total in listOf(0.01, 0.05, 10.0, 99.99, 1234.57)) assertEquals(Math.round(total * 100), centimes(splitBills(saisie(total), Split.PERCENT, tiers, trois)))
     }
 
+    @Test fun statistiquesDeLecture() {
+        val zone = java.time.ZoneId.of("Europe/Paris")
+        fun at(d: String) = java.time.LocalDate.parse(d).atTime(12, 0).atZone(zone).toEpochSecond()
+        fun b(id: Long, amount: Double, d: String, mode: Long = 0) = Bill(id, "x", "", amount, at(d), 1, listOf(1), 0, mode)
+        val bills = listOf(b(1, 5.0, "2027-02-28", 7), b(2, 9.0, "2027-03-01"), b(3, 2.0, "2027-01-01", 99), b(4, 100.0, "2026-12-31"))
+        // Le 29 février : l'an passé s'arrête au 28, et ne prend rien de l'année d'avant.
+        assertEquals(7.0, sameLastYear(bills, java.time.LocalDate.parse("2028-02-29"), zone, -11).total, 1e-9)
+        assertEquals(listOf(4L, 2L, 1L, 3L), biggest(bills).map { it.id })
+        assertEquals(listOf(0L to 111.0, 7L to 5.0), byMode(bills, listOf(Label(7, "Carte"))))
+        assertEquals(50, change(15.0, 10.0))
+        assertNull(change(15.0, 0.0))
+    }
+
+    @Test fun totalDesSoldes() {
+        fun p(balance: Double?, currency: String = "€", archived: Boolean = false) = Project("$balance$currency$archived", "P", archived, currency, balance = balance)
+        assertEquals(mapOf("€" to 0.3, "CHF" to -4.0), totalBalances(listOf(p(0.1), p(0.2), p(null), p(8.0, archived = true), p(-4.0, "CHF"))))
+        assertTrue(totalBalances(listOf(p(null))).isEmpty())
+    }
+
     @Test fun categorieDeLaDerniereFois() {
         fun b(id: Long, what: String, t: Long, cat: Long, deleted: Boolean = false) = Bill(id, what, "", 1.0, t, 1, listOf(1), cat, 0, deleted)
         val bills = listOf(b(1, "Café", 100, 4), b(2, "cafe (Alice)", 200, 5), b(3, "Café", 300, 6, deleted = true), b(4, "Café", 400, -11))

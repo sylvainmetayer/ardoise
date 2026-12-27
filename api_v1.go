@@ -111,6 +111,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH "+apiV1+"/projects/{pid}/bills/{bid}", s.api(s.apiEditBill))
 	mux.HandleFunc("DELETE "+apiV1+"/projects/{pid}/bills/{bid}", s.api(s.apiDeleteBill))
 	mux.HandleFunc("POST "+apiV1+"/projects/{pid}/bills/{bid}/move", s.api(s.apiMoveBill))
+	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/journal", s.api(s.apiJournal))
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/bills/{bid}/history", s.api(s.apiHistory))
 	mux.HandleFunc("GET "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiGetPiece))
 	mux.HandleFunc("PUT "+apiV1+"/projects/{pid}/bills/{bid}/attachment", s.api(s.apiPutPiece))
@@ -164,6 +165,19 @@ func (s *server) apiProjects(w http.ResponseWriter, _ *http.Request, c apiCtx) e
 	out, err := s.apiProjectList(c)
 	if err != nil {
 		return err
+	}
+	// my_balance : comme la page « Projets » du site, pour un compte rattaché à une personne du projet.
+	for _, p := range out {
+		if c.share != nil {
+			break
+		}
+		bal, members, err := s.balances(p["id"].(string))
+		if err != nil {
+			return err
+		}
+		if mine, ok := balanceOfAccount(bal, members, c.uid); ok {
+			p["my_balance"] = mine
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil

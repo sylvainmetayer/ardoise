@@ -164,6 +164,28 @@ fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long):
     )
 }
 
+/** Les plus grosses dépenses de ces statistiques, comme le site : à montant égal, la plus ancienne d'abord. */
+fun biggest(bills: List<Bill>): List<Bill> = bills.sortedWith(compareByDescending<Bill> { it.amount }.thenBy { it.timestamp }.thenBy { it.id }).take(5)
+
+/** Le total par moyen de paiement, du plus gros au plus petit ; 0 : non précisé, ou un moyen disparu. */
+fun byMode(bills: List<Bill>, modes: List<Label>): List<Pair<Long, Double>> {
+    val known = modes.filter { it.name.isNotBlank() }.map { it.id }.toSet()
+    return bills.groupBy { it.paymentModeId.takeIf { id -> id in known } ?: 0L }.map { (id, b) -> id to b.sumOf { it.amount } }.sortedByDescending { it.second }
+}
+
+/** Comme webStats pour « cette année » : la même période un an plus tôt, du 1er janvier à aujourd'hui (un 29 février s'arrête au 28). */
+fun sameLastYear(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): Stats {
+    val end = today.minusYears(1)
+    return stats(bills, end.withDayOfYear(1).atStartOfDay(zone).toEpochSecond(), end.plusDays(1).atStartOfDay(zone).toEpochSecond(), reimbursementCategory)
+}
+
+/** L'écart en pour cent avec l'an dernier ; nul s'il n'y avait rien. */
+fun change(now: Double, before: Double): Int? = if (before < 0.005) null else Math.round((now - before) / before * 100).toInt()
+
+/** « En tout » de la liste des projets : mes soldes additionnés, hors archives, une somme par devise. */
+fun totalBalances(projects: List<Project>): Map<String, Double> =
+    projects.filter { !it.archived && it.balance != null }.groupBy { it.currency }.mapValues { (_, p) -> Math.round(p.sumOf { it.balance!! } * 100) / 100.0 }
+
 /** Le total de chaque mois civil, du plus ancien au mois de today (12 mois), hors remboursements, comme evolution() du serveur. */
 fun evolution(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): List<Pair<java.time.YearMonth, Double>> {
     val last = java.time.YearMonth.from(today)

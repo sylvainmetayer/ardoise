@@ -67,7 +67,7 @@ internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<
     else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 9
+internal const val SCHEMA = 10
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
@@ -78,6 +78,7 @@ internal fun schema(from: Int): List<String> = buildList {
     // Saisies refusées par le serveur (8), gardées pour être montrées : la file ne les garde plus.
     val refusals = "CREATE TABLE refusal(seq INTEGER PRIMARY KEY, pid TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status INTEGER NOT NULL)"
     val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
+    val balance = "ALTER TABLE project ADD COLUMN my_balance REAL" // mon solde par projet (10), rempli à la prochaine lecture de la liste
     if (from == 0) {
         add(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
@@ -93,6 +94,7 @@ internal fun schema(from: Int): List<String> = buildList {
         add(visits)
         addAll(icons)
         add(refusals)
+        add(balance)
         return@buildList
     }
     // Avant la 3, aucune version publiée : ces deux étapes ne sont pas dans SchemaTest.
@@ -108,6 +110,7 @@ internal fun schema(from: Int): List<String> = buildList {
     }
     if (from < 7) addAll(icons)
     if (from < 8) add(refusals)
+    if (from < 10) add(balance)
 }
 
 class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
@@ -155,9 +158,9 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         listOf("project" to "id", "member" to "pid", "category" to "pid", "mode" to "pid", "bill" to "pid", "outbox" to "pid", "mark" to "pid", "visit" to "pid", "refusal" to "pid").forEach { (t, c) -> delete(t, "$c=?", arrayOf(pid)) }
 
     private fun readProject(c: android.database.Cursor) =
-        Project(c.getString(0), c.getString(1), c.getInt(3) != 0, c.getString(2), c.getInt(4) != 0, c.getInt(5))
+        Project(c.getString(0), c.getString(1), c.getInt(3) != 0, c.getString(2), c.getInt(4) != 0, c.getInt(5), if (c.isNull(6)) null else c.getDouble(6))
 
-    private val projectColumns = "id, name, currency, archived, deletion_disabled, access_level"
+    private val projectColumns = "id, name, currency, archived, deletion_disabled, access_level, my_balance"
 
     fun projects(): List<Project> = readableDatabase.rows("SELECT $projectColumns FROM project ORDER BY archived, name COLLATE NOCASE", f = ::readProject)
 
@@ -166,6 +169,8 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         val keep = list.map { it.id }.toSet()
         db.rows("SELECT id FROM project") { it.getString(0) }.filter { it !in keep }.forEach { db.forget(it) }
         list.forEach { db.upsertProject(it) }
+        // Le solde ne vient que de la liste : la synchronisation d'un projet ne l'efface pas.
+        list.forEach { p -> db.update("project", ContentValues().apply { put("my_balance", p.balance) }, "id=?", arrayOf(p.id)) }
     }
 
     /** Les projets qui ont des modifications à envoyer. */
@@ -177,7 +182,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     fun load(pid: String): ProjectData? {
         val db = readableDatabase
         val head = db.rows("SELECT $projectColumns, reimb, since, refused FROM project WHERE id=?", pid) {
-            Triple(readProject(it), it.getLong(6) to !it.isNull(7), it.getInt(8))
+            Triple(readProject(it), it.getLong(7) to !it.isNull(8), it.getInt(9))
         }.firstOrNull() ?: return null
         val all = db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }
             .sortedWith(compareByDescending<Bill> { it.timestamp }.thenByDescending { it.id })

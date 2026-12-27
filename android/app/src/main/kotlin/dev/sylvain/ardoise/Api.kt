@@ -16,6 +16,7 @@ data class Project(
     val currency: String = "",
     val deletionDisabled: Boolean = false,
     val accessLevel: Int = 1, // 1 lire, 2 saisir des dépenses, plus : gérer
+    val balance: Double? = null, // mon solde, lu avec la liste des projets ; nul : personne rattachée au compte, ou ancien serveur
 )
 data class Me(val guest: Boolean, val name: String?, val memberId: Long = 0) // memberId : la personne d'un lien d'invité
 
@@ -39,6 +40,7 @@ fun parseProjects(json: String): List<Project> {
 fun parseProject(p: JSONObject) = Project(
     p.getString("id"), p.getString("name"), !p.isNull("archived_at"),
     if (p.isNull("currency")) "" else p.optString("currency"), p.optBoolean("deletion_disabled"), p.optInt("access_level", 1),
+    if (p.has("my_balance")) p.getDouble("my_balance") else null,
 )
 
 fun parseMe(json: String): Me {
@@ -103,6 +105,8 @@ class Api(private val server: String, private val token: String? = null) : Remot
     }
 
     fun history(pid: String, id: Long): History = parseHistory(call("GET", "${project(pid)}/bills/$id/history", null))
+
+    fun journal(pid: String): List<HistoryRow> = parseJournal(call("GET", "${project(pid)}/journal", null))
 
     private fun caps(json: String): Map<Long, Double> =
         org.json.JSONArray(json).let { a -> (0 until a.length()).associate { a.getJSONObject(it).run { getLong("category_id") to getDouble("amount") } } }
@@ -239,7 +243,12 @@ data class HistoryRow(val timestamp: Long, val actor: String, val did: String, v
 /** complete : la première ligne est la création de la dépense ; sinon les actions plus anciennes n'ont pas été gardées. */
 data class History(val complete: Boolean, val rows: List<HistoryRow>)
 
-fun parseHistory(json: String): History = JSONObject(json).let { o ->
+fun parseHistory(json: String): History = JSONObject(json).let { History(it.getBoolean("complete"), rows(it)) }
+
+/** Le journal du projet, la plus récente d'abord. */
+fun parseJournal(json: String): List<HistoryRow> = rows(JSONObject(json))
+
+private fun rows(o: JSONObject): List<HistoryRow> {
     val a = o.getJSONArray("entries")
-    History(o.getBoolean("complete"), (0 until a.length()).map { a.getJSONObject(it).run { HistoryRow(getLong("timestamp"), getString("actor"), getString("did"), getString("what")) } })
+    return (0 until a.length()).map { a.getJSONObject(it).run { HistoryRow(getLong("timestamp"), getString("actor"), getString("did"), getString("what")) } }
 }

@@ -374,4 +374,23 @@
     <string name="move_missing">Ces personnes manquent dans « %1$s » (ou y sont en double) : %2$s. Ajoutez-les d’abord : la dépense n’a pas été déplacée.</string>
     <string name="move_refused_first">Le serveur a refusé une modification de cette dépense : corrigez-la ou abandonnez-la d’abord. La dépense n’a pas été déplacée.</string>
     <string name="move_refused">Choisissez un autre projet, en cours, où vous pouvez saisir.</string>
+    <string name="total_owed">En tout : on vous doit %1$s</string>
+    <string name="total_owe">En tout : vous devez %1$s</string>
+    <string name="total_even">En tout : vous êtes à l’équilibre</string>
+    <string name="mine_owed">on vous doit %1$s</string>
+    <string name="mine_owe">vous devez %1$s</string>
+    <string name="mine_even">vous êtes à l’équilibre</string>
+    <string name="stats_expenses">Dépenses</string>
+    <string name="stats_biggest">Plus grosses dépenses</string>
+    <string name="stats_by_mode">Par moyen de paiement</string>
+    <string name="stats_no_mode">Non précisé</string>
+    <string name="stats_last_year">Même période en %1$d : %2$s</string>
+    <string name="stats_more">%1$d %% de plus</string>
+    <string name="stats_less">%1$d %% de moins</string>
+    <string name="stats_cat_last_year">%1$s en %2$d</string>
+    <string name="stats_person_last_year">En %1$d : a payé %2$s, sa part %3$s</string>
+    <string name="journal_title">Journal</string>
+    <string name="journal_help">Qui a ajouté, modifié ou retiré quoi. Il faut du réseau.</string>
+    <string name="journal_none">Rien dans le journal pour l’instant.</string>
+    <string name="journal_last">Les 200 dernières actions du projet.</string>
 </resources>

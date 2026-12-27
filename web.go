@@ -509,11 +509,8 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 			return err
 		}
 		it := projectItem{P: p}
-		for _, m := range members {
-			if m.UserID != nil && *m.UserID == c.uid {
-				it.Mine, it.HasMe, it.Class = bal[m.ID], true, balanceClass(bal[m.ID])
-				break
-			}
+		if it.Mine, it.HasMe = balanceOfAccount(bal, members, c.uid); it.HasMe {
+			it.Class = balanceClass(it.Mine)
 		}
 		if p.ArchivedTs != nil {
 			data.Archived = append(data.Archived, it)
@@ -535,6 +532,16 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		}
 	}
 	return s.render(w, status, "projets.html", data)
+}
+
+// balanceOfAccount : le solde de la personne liée au compte ; faux si le projet ne l'a rattaché à personne.
+func balanceOfAccount(bal map[int64]float64, members []Member, uid string) (float64, bool) {
+	for _, m := range members {
+		if m.UserID != nil && *m.UserID == uid {
+			return bal[m.ID], true
+		}
+	}
+	return 0, false
 }
 
 func (s *server) webProjects(w http.ResponseWriter, r *http.Request, c wctx) error {

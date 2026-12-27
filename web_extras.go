@@ -203,8 +203,10 @@ func (s *server) webSetLang(w http.ResponseWriter, r *http.Request, c wctx) erro
 
 // --- Journal
 
+const journalShown = 200 // les dernières actions montrées, sur le site et par l'API
+
 func (s *server) webJournal(w http.ResponseWriter, r *http.Request, c wctx) error {
-	entries, err := s.st.Journal(c.page.P.ID, 200)
+	entries, err := s.st.Journal(c.page.P.ID, journalShown)
 	if err != nil {
 		return err
 	}

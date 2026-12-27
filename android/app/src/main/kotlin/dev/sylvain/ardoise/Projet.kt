@@ -168,6 +168,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     var opening by rememberSaveable { mutableStateOf<Opening?>(null) } // la catégorie touchée dans les stats : la liste s'ouvre déjà filtrée
     var listing by rememberSaveable { mutableStateOf(false) } // l'écran des dépenses répétées
     var labelling by rememberSaveable { mutableStateOf(false) } // les catégories et les moyens de paiement
+    var journaling by rememberSaveable { mutableStateOf(false) } // le journal du projet
     val kept = rememberSaveableStateHolder() // la période des stats, retrouvée au retour
 
     // À l'ouverture, et à chaque retour dans l'appli.
@@ -295,6 +296,11 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         LabelsScreen(vm, d, ui, onBack = { labelling = false })
         return
     }
+    if (d != null && journaling) {
+        BackHandler { journaling = false }
+        JournalScreen(vm, onBack = { journaling = false })
+        return
+    }
     BackHandler(onBack = onBack)
     BackHandler(opening != null) { opening = null; tab = 2 } // venu des stats : on y revient
     val t = settling
@@ -398,7 +404,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                 } else if (tab == 2) {
                     kept.SaveableStateProvider("stats") { StatsTab(d, ui.budgets) { opening = it; tab = 0 } }
                 } else {
-                    ManageTab(vm, d, ui, guest = me == null, onRepeats = { listing = true }, onLabels = { labelling = true })
+                    ManageTab(vm, d, ui, guest = me == null, onRepeats = { listing = true }, onLabels = { labelling = true }, onJournal = { journaling = true })
                 }
             }
         }
@@ -1400,5 +1406,5 @@ private fun HistoryOf(id: Long, load: suspend (Long) -> History?) {
     }
 }
 
-private fun showMoment(ts: Long): String =
+internal fun showMoment(ts: Long): String =
     java.time.Instant.ofEpochSecond(ts).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
