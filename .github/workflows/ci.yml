@@ -1,12 +1,12 @@
 name: CI
 
 on:
-  # L'appli Android (android/) a son propre workflow : elle ne change ni les tests Go ni l'image.
+  # L'appli Android (android/) a son propre workflow : sur main, elle ne refait pas l'image.
   push:
     branches: [main]
     paths-ignore: ["android/**", ".github/workflows/android.yml"]
+  # Toujours : main exige « test » et « image », une demande qui les saute reste bloquée.
   pull_request:
-    paths-ignore: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
