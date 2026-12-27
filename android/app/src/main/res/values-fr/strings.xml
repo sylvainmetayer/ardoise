@@ -239,7 +239,7 @@
     <string name="form_category">Catégorie</string>
     <string name="form_comment">Commentaire</string>
     <string name="form_trash">Mettre à la corbeille</string>
-    <string name="form_trash_help">La dépense se restaure depuis la corbeille, en bas de la liste.</string>
+    <string name="form_trash_help">La dépense se restaure depuis la corbeille : « Plus », en haut des dépenses.</string>
     <string name="form_error_what">Indiquez ce qui a été payé.</string>
     <string name="form_error_amount">Indiquez un montant supérieur à zéro.</string>
     <string name="form_error_payer">Choisissez qui a payé.</string>

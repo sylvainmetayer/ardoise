@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 
 // Le look du site (static/tokens.css) : papier gris-bleu, encre, craie jaune, et l'ardoise, sombre dans les
 // deux modes parce qu'elle est l'objet et non un fond. Les couleurs sont celles du site, converties d'OKLCH.
@@ -132,7 +133,7 @@ fun OnBoard(content: @Composable () -> Unit) = MaterialTheme(
 @Composable
 fun BoardBar(title: String, navigation: @Composable () -> Unit = {}, actions: @Composable () -> Unit = {}) = OnBoard {
     TopAppBar(
-        title = { androidx.compose.material3.Text(title, Modifier.semantics { heading() }, fontFamily = Chalk, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+        title = { androidx.compose.material3.Text(title, Modifier.semantics { heading() }, fontFamily = Chalk, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = navigation,
         actions = { actions() },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Board.background, titleContentColor = Board.Ink),

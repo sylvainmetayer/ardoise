@@ -236,7 +236,7 @@
     <string name="form_category">Category</string>
     <string name="form_comment">Comment</string>
     <string name="form_trash">Move to the trash</string>
-    <string name="form_trash_help">The expense can be restored from the trash, at the bottom of the list.</string>
+    <string name="form_trash_help">The expense can be restored from the trash: “More”, at the top of the expenses.</string>
     <string name="form_error_what">Say what was paid.</string>
     <string name="form_error_amount">Enter an amount above zero.</string>
     <string name="form_error_payer">Choose who paid.</string>

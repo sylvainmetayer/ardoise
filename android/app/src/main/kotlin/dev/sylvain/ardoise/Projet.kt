@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -143,8 +144,8 @@ internal val REPEATS = linkedMapOf(
 )
 
 private val SPLITS = listOf(
-    Split.PARTS to R.string.split_parts, Split.AMOUNTS to R.string.split_amounts, Split.PERSONAL to R.string.split_personal,
-    Split.PERCENT to R.string.split_percent, Split.ITEMS to R.string.form_items,
+    Split.PARTS to R.string.split_parts, Split.ITEMS to R.string.form_items, Split.AMOUNTS to R.string.split_amounts,
+    Split.PERCENT to R.string.split_percent, Split.PERSONAL to R.string.split_personal,
 )
 
 private const val OPERATORS = "+-*/×÷−"
@@ -339,10 +340,12 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                 d?.project?.name.orEmpty(),
                 navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
                 actions = {
-                    TextButton(onClick = { vm.refresh() }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
-                    if (tab == 0 && d != null) Box {
+                    // Deux boutons ne laissaient plus la place du nom du projet.
+                    if (tab != 0 || d == null) TextButton(onClick = { vm.refresh() }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
+                    else Box {
                         TextButton(onClick = { more = true }) { Text(stringResource(R.string.more)) }
                         DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.refresh)) }, onClick = { more = false; vm.refresh() }, enabled = !busy)
                             listOf("repeats" to R.string.repeats_title, "trash" to R.string.trash_title, "journal" to R.string.journal_title).forEach { (to, label) ->
                                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { more = false; section = to })
                             }
@@ -1126,7 +1129,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
             }
             if (bill == null) {
                 Text(stringResource(R.string.form_split), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Une seule ligne, qui défile : sur trois, le montant passait sous le milieu de l'écran.
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SPLITS.forEach { (s, label) -> FilterChip(selected = split == s, onClick = { split = s }, label = { Text(stringResource(label)) }) }
                 }
             }
