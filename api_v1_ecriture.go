@@ -589,13 +589,33 @@ func (s *server) apiHistory(w http.ResponseWriter, r *http.Request, c apiCtx) er
 	if err != nil {
 		return err
 	}
+	writeJournal(w, r, map[string]any{"complete": bornIn(entries)}, entries)
+	return nil
+}
+
+// apiJournal : les 200 dernières actions du projet, la plus récente d'abord, comme la page « Journal » (invités compris).
+func (s *server) apiJournal(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelViewer)
+	if !ok || err != nil {
+		return err
+	}
+	entries, err := s.st.Journal(p.ID, journalShown)
+	if err != nil {
+		return err
+	}
+	writeJournal(w, r, map[string]any{}, entries)
+	return nil
+}
+
+// writeJournal ajoute à out les lignes du journal, avec les phrases du site dans la langue demandée, et répond.
+func writeJournal(w http.ResponseWriter, r *http.Request, out map[string]any, entries []JournalEntry) {
 	pg, rows := page{Lang: langOf(r)}, make([]map[string]any, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, map[string]any{"timestamp": e.Ts, "actor": pg.journalActor(e.Actor), "did": pg.T(actions[e.Action][0]), "what": e.What})
 	}
+	out["entries"] = rows
 	w.Header().Set("Vary", "Accept-Language")
-	writeJSON(w, http.StatusOK, map[string]any{"complete": bornIn(entries), "entries": rows})
-	return nil
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *server) apiGetPiece(w http.ResponseWriter, r *http.Request, c apiCtx) error {

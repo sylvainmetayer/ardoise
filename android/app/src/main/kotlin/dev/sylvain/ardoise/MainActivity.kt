@@ -467,6 +467,13 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
     }
 }
 
+@Composable
+private fun balanceSentence(v: Double, currency: String, owed: Int, owe: Int, even: Int) = when {
+    v >= 0.005 -> stringResource(owed, money(v, currency))
+    v <= -0.005 -> stringResource(owe, money(-v, currency))
+    else -> stringResource(even)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) -> Unit, onSessionLost: () -> Unit, onLogout: () -> Unit) {
@@ -560,11 +567,22 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
             if (list != null && list.isEmpty()) {
                 item { Text(stringResource(R.string.projects_empty), Modifier.padding(16.dp)) }
             }
+            // Comme la page « Projets » du site : ce qu'on me doit, ou ce que je dois, en tout puis par projet.
+            items(totalBalances(list.orEmpty()).entries.toList(), key = { "total " + it.key }) { (currency, total) ->
+                Text(balanceSentence(total, currency, R.string.total_owed, R.string.total_owe, R.string.total_even), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            }
             items(list.orEmpty(), key = { it.id }) { p ->
                 ListItem(
                     modifier = Modifier.clickable { onOpen(p.id) },
                     headlineContent = { Text(p.name) },
                     supportingContent = if (p.archived) ({ Text(stringResource(R.string.project_archived)) }) else null,
+                    trailingContent = p.balance?.let { b ->
+                        {
+                            // Le lecteur d'écran dit le sens, que le signe seul ne porte pas.
+                            val said = balanceSentence(b, p.currency, R.string.mine_owed, R.string.mine_owe, R.string.mine_even)
+                            Text(signed(b, p.currency), Modifier.semantics { contentDescription = said })
+                        }
+                    },
                 )
                 HorizontalDivider()
             }

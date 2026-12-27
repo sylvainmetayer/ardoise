@@ -235,6 +235,9 @@ class ProjectsViewModel(private val depot: Depot) : ViewModel() {
 /** Un déplacement refusé ; missing : les personnes à ajouter d'abord dans project. */
 data class MoveFailed(val message: Int, val project: String = "", val missing: List<String> = emptyList())
 
+/** Le journal lu, ou le message à montrer à sa place. */
+data class Journal(val rows: List<HistoryRow>? = null, val error: Int = 0)
+
 data class ProjectUi(
     val moveFailed: MoveFailed? = null,
     val data: ProjectData? = null,
@@ -461,6 +464,11 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     fun deleteLabel(kind: LabelKind, id: Long) = manage { depot.deleteLabel(pid, kind, id) }
     /** Nul sans réseau, ou si le serveur est d'avant l'historique. */
     suspend fun history(id: Long): History? = runCatching { depot.history(pid, id) }.getOrNull()
+    /** Lu au serveur à l'ouverture du journal : il n'est pas dans la copie du téléphone. */
+    suspend fun journal(): Journal = runCatching { Journal(rows = depot.journal(pid)) }.getOrElse { e ->
+        if (e.lostSession()) _uiState.update { it.copy(sessionLost = true) }
+        Journal(error = if (e !is ApiException) R.string.error_network else if (e.status == 404) R.string.manage_missing else R.string.sync_failed)
+    }
     fun setBudgets(budgets: Map<Long, Double>) = manage {
         val saved = depot.setBudgets(pid, budgets)
         _uiState.update { it.copy(budgets = saved) }

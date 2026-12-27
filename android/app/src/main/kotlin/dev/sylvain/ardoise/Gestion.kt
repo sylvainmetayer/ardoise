@@ -141,7 +141,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     var dating by rememberSaveable { mutableStateOf(false) }
     var dFrom by rememberSaveable { mutableStateOf("") } // le brouillon du dialogue
     var dTo by rememberSaveable { mutableStateOf("") }
-    var people by rememberSaveable { mutableStateOf(false) }
+    var view by rememberSaveable { mutableIntStateOf(0) } // 0 catégories, 1 personnes, 2 dépenses et moyens de paiement
     var only by rememberSaveable { mutableStateOf<Long?>(null) } // une seule catégorie, 0 : sans ; nul : toutes
     var choosing by rememberSaveable { mutableStateOf(false) }
     val categories = d.categories.associate { it.id to it.name }
@@ -169,6 +169,10 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     val s = remember(bills, from, to, d.reimbursementCategory) { stats(bills, from, to, d.reimbursementCategory) }
     val evol = remember(bills, d.reimbursementCategory, today) { evolution(bills, today, zone, d.reimbursementCategory) }
     val shares = remember(s, d.members) { s.shares(d.members) }
+    // Comme le site, seulement pour une année : la même période un an plus tôt.
+    val prev = remember(bills, today, period, d.reimbursementCategory) { if (period == 1) sameLastYear(bills, today, zone, d.reimbursementCategory) else null }
+    val prevShares = remember(prev, d.members) { prev?.shares(d.members) }
+    val modes = d.paymentModes.associate { it.id to it.name }
     // Ce qui tombera encore ce mois-ci ; les répétitions d'un projet archivé sont arrêtées.
     val coming = remember(bills, today, period, d.project.archived) { if (period == 0 && !d.project.archived) upcoming(bills, today, zone) else emptyMap() }
     // Une catégorie plafonnée sans dépense se montre si quelque chose y est à venir.
@@ -235,14 +239,47 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 on = { period == 2 || (period == 1 && it.year == today.year) || it == month && period != 1 && period != 4 }, cur = cur,
             ) { if (it == thisMonth) period = 0 else { touched = it.toString(); period = 3 } }
             if (usual != null) Text(stringResource(R.string.stats_usual_total, money(usual.total, cur)), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+            if (prev != null) {
+                // Jusqu'à aujourd'hui des deux côtés : une dépense datée de la suite ne fausse pas l'écart.
+                val sofar = stats(bills, from, today.plusDays(1).atStartOfDay(zone).toEpochSecond(), d.reimbursementCategory).total
+                val pct = change(sofar, prev.total)
+                val note = when {
+                    pct == null || pct == 0 -> ""
+                    pct > 0 -> " (" + stringResource(R.string.stats_more, pct) + ")"
+                    else -> " (" + stringResource(R.string.stats_less, -pct) + ")"
+                }
+                Text(stringResource(R.string.stats_last_year, today.year - 1, money(prev.total, cur)) + note, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+            }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                listOf(R.string.stats_categories, R.string.stats_people).forEachIndexed { i, label ->
-                    SegmentedButton(selected = people == (i == 1), onClick = { people = i == 1 }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(stringResource(label)) }
+                listOf(R.string.stats_categories, R.string.stats_people, R.string.stats_expenses).forEachIndexed { i, label ->
+                    SegmentedButton(selected = view == i, onClick = { view = i }, shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(stringResource(label)) }
                 }
             }
         }
-        if (if (people) s.bills.isEmpty() else rows.isEmpty()) item(key = "none") { Text(stringResource(R.string.stats_none), Modifier.padding(16.dp)) }
-        else if (people) {
+        if (if (view != 0) s.bills.isEmpty() else rows.isEmpty()) item(key = "none") { Text(stringResource(R.string.stats_none), Modifier.padding(16.dp)) }
+        else if (view == 2) {
+            item(key = "big") { Heading(R.string.stats_biggest) }
+            items(biggest(s.bills), key = { "b" + it.id }) { b ->
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(b.what)
+                        Text(showDate(java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone).toLocalDate()), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(money(b.amount, cur))
+                }
+                HorizontalDivider()
+            }
+            item(key = "modes") { Heading(R.string.stats_by_mode) }
+            items(byMode(s.bills, d.paymentModes), key = { "o" + it.first }) { (id, spent) ->
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row {
+                        Text(modes[id] ?: stringResource(R.string.stats_no_mode), Modifier.weight(1f))
+                        Text(money(spent, cur))
+                    }
+                    Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.outline)
+                }
+            }
+        } else if (view == 1) {
             val top = d.members.maxOfOrNull { maxOf(s.byPayer[it.id] ?: 0.0, shares[it.id] ?: 0.0) } ?: 0.0
             items(d.members.filter { (s.byPayer[it.id] ?: 0.0) >= 0.005 || (shares[it.id] ?: 0.0) >= 0.005 }, key = { "p" + it.id }) { m ->
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -254,6 +291,10 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                         }
                         Bar(if (top > 0) (v ?: 0.0) / top else 0.0, if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     }
+                    if (prev != null) Text(
+                        stringResource(R.string.stats_person_last_year, today.year - 1, money(prev.byPayer[m.id] ?: 0.0, cur), money(prevShares?.get(m.id) ?: 0.0, cur)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 HorizontalDivider()
             }
@@ -270,6 +311,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 else Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.outline) // plus pâle : une part du total, pas un plafond
                 val often = usual?.byCategory?.get(id) ?: 0.0
+                if (prev != null) Text(stringResource(R.string.stats_cat_last_year, money(prev.byCategory[id] ?: 0.0, cur), today.year - 1), style = MaterialTheme.typography.bodySmall)
                 if (often >= 0.005) Text(stringResource(R.string.stats_usual, money(often, cur)), style = MaterialTheme.typography.bodySmall)
                 val next = if (cap == null) 0.0 else coming[id] ?: 0.0
                 if (cap != null && next >= 0.005) Text(
@@ -285,7 +327,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
 /** Les personnes, les liens d'invité et les plafonds du projet, selon ce que le niveau d'accès permet. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean, onRepeats: () -> Unit, onLabels: () -> Unit) {
+fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean, onRepeats: () -> Unit, onLabels: () -> Unit, onJournal: () -> Unit) {
     val context = LocalContext.current
     val maintainer = d.project.accessLevel >= 3 && !d.project.archived
     val admin = d.project.accessLevel >= 4 && !d.project.archived
@@ -408,6 +450,14 @@ fun ManageTab(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolea
                 headlineContent = { Text(stringResource(R.string.repeats_title)) },
                 supportingContent = { Text(stringResource(R.string.repeats_entry_help)) },
                 modifier = Modifier.clickable(role = Role.Button, onClick = onRepeats),
+            )
+            HorizontalDivider()
+        }
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.journal_title)) },
+                supportingContent = { Text(stringResource(R.string.journal_help)) },
+                modifier = Modifier.clickable(role = Role.Button, onClick = onJournal),
             )
             HorizontalDivider()
         }
@@ -621,6 +671,33 @@ fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -
                     }
                     HorizontalDivider()
                 }
+            }
+        }
+    }
+}
+
+/** Les 200 dernières actions du projet, comme la page « Journal » du site. Par le réseau. */
+@Composable
+fun JournalScreen(vm: ProjectViewModel, onBack: () -> Unit) {
+    var journal by remember { mutableStateOf<Journal?>(null) }
+    LaunchedEffect(vm) { journal = vm.journal() }
+    Scaffold(topBar = {
+        BoardBar(stringResource(R.string.journal_title), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
+    }) { padding ->
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            val read = journal
+            if (read == null) item { Loading() }
+            else if (read.rows == null) item { Column(Modifier.padding(16.dp)) { ErrorLine(read.error) } }
+            else if (read.rows.isEmpty()) item { Text(stringResource(R.string.journal_none), Modifier.padding(16.dp)) }
+            else {
+                items(read.rows) { e ->
+                    ListItem(
+                        headlineContent = { Text("${e.actor} ${e.did} ${e.what}") },
+                        supportingContent = { Text(showMoment(e.timestamp)) },
+                    )
+                    HorizontalDivider()
+                }
+                item { Text(stringResource(R.string.journal_last), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
             }
         }
     }

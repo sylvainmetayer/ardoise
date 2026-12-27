@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -172,5 +173,29 @@ func TestAPIv1Limiter(t *testing.T) {
 	pw, _ := srv.st.NewAppPassword("alice", "appli", 1)
 	if code, _, _ := apiGet(t, h, pw, "/me"); code != http.StatusTooManyRequests {
 		t.Errorf("adresse bloquée, bon jeton : %d", code)
+	}
+}
+
+func TestAPIv1SoldeEtJournal(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	h := srv.routes()
+	pw, err := srv.st.NewAppPassword("alice", "appli", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"30"}, "what": {"Courses"}, "payer": {itoa(ms[0].ID)}, "date": {"2026-12-09"},
+		"for": {itoa(ms[0].ID), itoa(ms[1].ID), itoa(ms[2].ID)}})
+	_, _, list := apiGet(t, h, pw, "/projects")
+	if got := list[0].(map[string]any)["my_balance"]; got != 20.0 {
+		t.Errorf("mon solde : %v", got)
+	}
+	code, out, _ := apiGet(t, h, pw, "/projects/maison/journal")
+	rows, _ := out["entries"].([]any)
+	if code != 200 || len(rows) == 0 || !strings.Contains(rows[0].(map[string]any)["what"].(string), "Courses") {
+		t.Errorf("journal : %d %v", code, out)
+	}
+	other, _ := srv.st.NewAppPassword("mallory", "appli", 1)
+	if code, _, _ := apiGet(t, h, other, "/projects/maison/journal"); code != http.StatusNotFound {
+		t.Errorf("journal d'un étranger : %d", code)
 	}
 }

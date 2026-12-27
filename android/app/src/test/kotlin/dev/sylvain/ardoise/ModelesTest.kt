@@ -51,6 +51,7 @@ private class FakeDepot : Depot {
     override suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray) { net(); calls += "put ${read().size}" }
     override suspend fun deleteAttachment(pid: String, id: Long) { net() }
     override suspend fun history(pid: String, id: Long): History { net(); return History(true, emptyList()) }
+    override suspend fun journal(pid: String): List<HistoryRow> { net(); return listOf(HistoryRow(1, "alice", "a ajouté", "Pain")) }
     override suspend fun budgets(pid: String): Map<Long, Double> { net(); return mapOf(5L to 100.0) }
     override suspend fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double> { net(); return budgets }
     override suspend fun addMember(pid: String, name: String, weight: Double) { net(); calls += "add $name" }
@@ -170,6 +171,16 @@ class ModelesTest {
         }
         vm.moveSeen()
         assertNull(vm.uiState.value.moveFailed)
+    }
+
+    @Test fun journalDuProjet() = kotlinx.coroutines.test.runTest {
+        val depot = FakeDepot()
+        val vm = ProjectViewModel(depot, "p")
+        assertEquals("Pain", vm.journal().rows?.single()?.what)
+        depot.failure = ApiException(404, "unknown route") // serveur plus ancien
+        assertEquals(Journal(error = R.string.manage_missing), vm.journal())
+        depot.failure = IOException()
+        assertEquals(Journal(error = R.string.error_network), vm.journal())
     }
 
     @Test fun projet() {

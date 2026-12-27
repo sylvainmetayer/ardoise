@@ -364,4 +364,23 @@
     <string name="move_missing">These people are missing from “%1$s” (or are there twice): %2$s. Add them first: the expense was not moved.</string>
     <string name="move_refused_first">The server refused a change to this expense: fix or drop it first. The expense was not moved.</string>
     <string name="move_refused">Choose another project, not archived, where you can add expenses.</string>
+    <string name="total_owed">In all: you are owed %1$s</string>
+    <string name="total_owe">In all: you owe %1$s</string>
+    <string name="total_even">In all: you are even</string>
+    <string name="mine_owed">you are owed %1$s</string>
+    <string name="mine_owe">you owe %1$s</string>
+    <string name="mine_even">you are even</string>
+    <string name="stats_expenses">Expenses</string>
+    <string name="stats_biggest">Biggest expenses</string>
+    <string name="stats_by_mode">By payment method</string>
+    <string name="stats_no_mode">Not specified</string>
+    <string name="stats_last_year">Same period in %1$d: %2$s</string>
+    <string name="stats_more">%1$d%% more</string>
+    <string name="stats_less">%1$d%% less</string>
+    <string name="stats_cat_last_year">%1$s in %2$d</string>
+    <string name="stats_person_last_year">In %1$d: paid %2$s, share %3$s</string>
+    <string name="journal_title">Log</string>
+    <string name="journal_help">Who added, changed or removed what. A connection is needed.</string>
+    <string name="journal_none">Nothing in the log yet.</string>
+    <string name="journal_last">The last 200 actions of the project.</string>
 </resources>
