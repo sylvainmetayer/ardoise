@@ -67,7 +67,7 @@ internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<
     else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 8
+internal const val SCHEMA = 9
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
@@ -100,8 +100,8 @@ internal fun schema(from: Int): List<String> = buildList {
         add("ALTER TABLE member ADD COLUMN user_id TEXT")
         add(modes)
     }
-    // Répétition et pièce jointe (3), pas de la répétition (4), puis date sautée (6) : tout est relu au prochain passage, sans rien repérer (marksOf).
-    if (from < 6) add("UPDATE project SET since=NULL")
+    // Répétition et pièce jointe (3), pas de la répétition (4), date sautée (6), puis sortie des archives (9) : tout est relu au prochain passage, sans rien repérer (marksOf).
+    if (from < 9) add("UPDATE project SET since=NULL")
     if (from < 5) {
         add(marks)
         add(visits)
