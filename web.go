@@ -1441,6 +1441,8 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	day, err := time.ParseInLocation("2006-01-02", f.Date, time.Local)
 	if err != nil {
 		f.Errors["date"] = f.T("Cette date n’est pas lisible.")
+	} else if !okTimestamp(day.Unix()) { // « 0026 » pour 2026
+		f.Errors["date"] = f.T("L’année doit être comprise entre 1970 et 2099.")
 	}
 
 	// Parts saisies par personne, pour les répartitions « montants », « perso » et « pourcentages ».
@@ -1808,7 +1810,7 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 		}
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
-	weight, okWeight := parseAmount(r.PostFormValue("weight"))
+	weight, parsed := parseAmount(r.PostFormValue("weight"))
 	for _, o := range c.members {
 		if o.Name == name && o.ID != id {
 			return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Il y a déjà « %s » dans ce projet.", name))
@@ -1817,8 +1819,8 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 	switch {
 	case name == "" || len(name) > 100 || strings.Contains(name, "/"):
 		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Le nom est vide, trop long ou contient une barre oblique."))
-	case !okWeight || weight <= 0:
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Les parts de %s doivent être un nombre plus grand que zéro.", name))
+	case !parsed || !okWeight(weight):
+		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Les parts de %s doivent être un nombre plus grand que zéro, un million au plus.", name))
 	}
 	m.Name, m.Weight, m.Activated, m.LastChanged = name, weight, r.PostFormValue("activated") == "1", s.now()
 	if err := s.st.SaveMember(&m); err != nil {

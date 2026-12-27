@@ -157,6 +157,7 @@ func (s *server) repeatBill(b Bill) error {
 			return err
 		}
 		s.record(&p, "Ardoise", "repeat", billLine(nb), nb.ID, false)
+		s.checkBudget(&p, nb)
 		nb.OwerIDs = owers
 		b, created = nb, true
 	}

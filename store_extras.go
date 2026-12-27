@@ -60,6 +60,8 @@ var addedColumns = []string{
 	`ALTER TABLE bills ADD COLUMN repeat_skip TEXT NOT NULL DEFAULT ''`,
 	// Répétition au mois ou à l'an : le jour voulu (29 à 31) quand un mois plus court l'a ramené à son dernier jour ; 0 : le jour de la date.
 	`ALTER TABLE bills ADD COLUMN repeat_day INTEGER NOT NULL DEFAULT 0`,
+	// Répétition passée à la dépense suivante : le rythme qu'elle avait, qu'un téléphone pas encore synchronisé renvoie.
+	`ALTER TABLE bills ADD COLUMN repeat_handed TEXT NOT NULL DEFAULT ''`,
 }
 
 func (s *Store) migrate() error {
@@ -509,10 +511,16 @@ func (s *Store) RepeatBill(old, next *Bill, owers []int64) error {
 	if err := saveBill(tx, next, owers); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE bills SET repeat='n', last_changed=? WHERE id=? AND project_id=?`, next.LastChanged, old.ID, old.ProjectID); err != nil {
+	if _, err := tx.Exec(`UPDATE bills SET repeat_handed=repeat, repeat='n', last_changed=? WHERE id=? AND project_id=?`, next.LastChanged, old.ID, old.ProjectID); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// RepeatHanded rend le rythme que la dépense a passé à la suivante, « » si elle ne l'a jamais fait.
+func (s *Store) RepeatHanded(projectID string, id int64) (handed string, err error) {
+	err = s.db.QueryRow(`SELECT repeat_handed FROM bills WHERE project_id=? AND id=?`, projectID, id).Scan(&handed)
+	return handed, err
 }
 
 // SetRepeat n'écrit que la répétition de la dépense, et seulement si elle est encore celle que l'appelant a lue (was) :
