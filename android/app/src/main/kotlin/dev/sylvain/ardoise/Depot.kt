@@ -66,6 +66,9 @@ interface Depot {
     suspend fun deleteLink(pid: String, id: Long)
 }
 
+/** La dépense à déplacer a une modification que le serveur a refusée. */
+class RefusedFirst : Exception()
+
 /** queued : une saisie attend son envoi, à programmer pour qu'il parte même l'appli fermée. */
 class DefaultDepot(private val base: Base, private val api: Api, private val queued: () -> Unit) : Depot {
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -112,6 +115,8 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun moveBill(pid: String, id: Long, to: String) = io {
         syncTurn.withLock {
             synchronize(pid, base, api)
+            // Une modification refusée de cette dépense partirait avec l'ancienne version : la corriger d'abord.
+            if (base.load(pid)?.refusals.orEmpty().any { it.bill.id == id }) throw RefusedFirst()
             api.moveBill(pid, id, to)
         }
     }

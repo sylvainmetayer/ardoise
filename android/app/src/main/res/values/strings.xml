@@ -362,5 +362,6 @@
     <string name="move_ok">Move</string>
     <string name="move_failed">Not moved</string>
     <string name="move_missing">These people are missing from “%1$s” (or are there twice): %2$s. Add them first: the expense was not moved.</string>
+    <string name="move_refused_first">The server refused a change to this expense: fix or drop it first. The expense was not moved.</string>
     <string name="move_refused">Choose another project, not archived, where you can add expenses.</string>
 </resources>

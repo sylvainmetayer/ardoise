@@ -357,12 +357,14 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
             _uiState.update {
                 val failed = when {
                     e == null || e.lostSession() -> null
+                    e is RefusedFirst -> MoveFailed(R.string.move_refused_first)
                     e !is ApiException -> MoveFailed(R.string.error_network)
                     e.missing.isNotEmpty() -> MoveFailed(R.string.move_missing, to.name, e.missing)
                     // Un serveur d'avant le déplacement ne connaît pas la route.
                     e.status == 404 -> MoveFailed(R.string.manage_missing)
                     e.status == 403 -> MoveFailed(R.string.manage_forbidden)
-                    else -> MoveFailed(R.string.move_refused)
+                    e.status == 422 -> MoveFailed(R.string.move_refused)
+                    else -> MoveFailed(R.string.sync_failed) // panne du serveur, trop de demandes : la destination n'y est pour rien
                 }
                 it.copy(busy = false, sessionLost = it.sessionLost || (e != null && e.lostSession()), moveFailed = failed)
             }
