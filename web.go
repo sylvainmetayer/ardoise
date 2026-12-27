@@ -169,6 +169,7 @@ type wctx struct {
 	members []Member
 	budgets []budgetRow // formulaire des plafonds renvoyé avec ses erreurs ; nil : relu de la base
 	at      string      // réglages : le formulaire refusé, pour montrer l'erreur à côté de son champ
+	atParts bool        // l'erreur porte sur les parts, pas sur le nom : c'est là que va le curseur
 }
 
 type whandler func(w http.ResponseWriter, r *http.Request, c wctx) error
@@ -1725,7 +1726,8 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, section string, sta
 		At        string // le formulaire refusé ; vide : l'erreur est en tête de page
 		People    []personRow
 		Menu      menuStates
-	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != "", Section: section, Heading: c.page.T(settingsTitles[section]), At: c.at}
+		AtParts   bool
+	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != "", Section: section, Heading: c.page.T(settingsTitles[section]), At: c.at, AtParts: c.atParts}
 	data.Title, data.Tab, data.Sub = data.Heading+", "+c.page.P.Name, "reglages", section != ""
 	for _, m := range c.members {
 		data.People = append(data.People, personRow{m, c.page.personState(m)})
@@ -1952,6 +1954,7 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 	case name == "" || len(name) > 100 || strings.Contains(name, "/"):
 		return s.settingsPage(w, c, "personnes", http.StatusUnprocessableEntity, c.page.T("Le nom est vide, trop long ou contient une barre oblique."))
 	case !parsed || !okWeight(weight):
+		c.atParts = true
 		return s.settingsPage(w, c, "personnes", http.StatusUnprocessableEntity, c.page.Tf("Les parts de %s doivent être un nombre plus grand que zéro, un million au plus.", name))
 	}
 	m.Name, m.Weight, m.Activated, m.LastChanged = name, weight, r.PostFormValue("activated") == "1", s.now()
