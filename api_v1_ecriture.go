@@ -519,6 +519,52 @@ func (s *server) apiDeleteBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 	return nil
 }
 
+// apiMoveBill déplace une dépense vers un autre projet du compte. Comptes seulement, comme sur le web (pas de route /i/).
+func (s *server) apiMoveBill(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	if c.share != nil {
+		apiError(w, http.StatusForbidden, "a guest link cannot move an expense")
+		return nil
+	}
+	p, b, ok, err := s.apiLiveBill(w, r, c, levelParticipant)
+	if !ok || err != nil {
+		return err
+	}
+	if p.DeletionDisabled { // le déplacement retire la dépense d'ici pour de bon
+		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
+		return nil
+	}
+	var in struct {
+		To string `json:"to"`
+	}
+	if !readJSON(w, r, &in) {
+		return nil
+	}
+	members, err := s.st.Members(p.ID, 0)
+	if err != nil {
+		return err
+	}
+	m, err := s.moveBill(c.uid, c.uid, &p, members, b, in.To)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(m.missing) > 0:
+		writeJSON(w, m.status, map[string]any{"error": "people are missing from the destination project", "missing": m.missing})
+	case m.status == http.StatusForbidden:
+		apiError(w, m.status, "this token may only read the destination project")
+	case m.status != 0:
+		// Jamais 404 : l'appli le lit comme « la dépense n'existe plus » ou « serveur trop ancien ».
+		apiError(w, http.StatusUnprocessableEntity, "choose another project, not archived")
+	default:
+		att, err := s.st.Attachment(m.dest.ID, m.bill.ID)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"project_id": m.dest.ID, "bill": apiBill(m.bill, att != nil)})
+	}
+	return nil
+}
+
 // apiLiveBill rend une dépense hors corbeille du projet, pour sa pièce jointe.
 func (s *server) apiLiveBill(w http.ResponseWriter, r *http.Request, c apiCtx, need int) (Project, Bill, bool, error) {
 	p, ok, err := s.apiProj(w, r, c, need)

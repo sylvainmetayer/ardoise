@@ -354,4 +354,23 @@
     <string name="ticket_replace">Remplacer les articles déjà saisis par ceux du ticket ?</string>
     <string name="ticket_replace_ok">Remplacer</string>
     <string name="ticket_keep">Joindre la photo du ticket à la dépense</string>
+    <string name="form_split">Répartition</string>
+    <string name="split_parts">Selon les parts de chacun</string>
+    <string name="split_amounts">Montants à la main</string>
+    <string name="split_personal">Parts perso, le reste partagé</string>
+    <string name="split_percent">Pourcentages</string>
+    <string name="form_part_amount">Montant pour %1$s</string>
+    <string name="form_part_percent">Pourcentage pour %1$s</string>
+    <string name="form_rest">Reste à répartir : %1$s</string>
+    <string name="form_rest_shared">Reste à partager : %1$s</string>
+    <string name="form_owers_rest">Qui partage le reste</string>
+    <string name="form_error_part">La valeur d’une personne n’est pas lisible.</string>
+    <string name="form_error_split">La répartition ne tombe pas juste : voyez ce qui reste sous les champs.</string>
+    <string name="form_category_hint">Catégorie reprise de la dernière fois : %1$s</string>
+    <string name="move_bill">Déplacer vers un autre projet</string>
+    <string name="move_help">Le payeur et les personnes concernées sont retrouvés par leur nom dans l’autre projet, la catégorie et le moyen de paiement aussi (sinon ils restent vides). La répétition n’est pas gardée, les modifications non enregistrées sont ignorées. La dépense quitte ce projet pour de bon. Il faut du réseau.</string>
+    <string name="move_ok">Déplacer</string>
+    <string name="move_failed">Dépense non déplacée</string>
+    <string name="move_missing">Ces personnes manquent dans « %1$s » (ou y sont en double) : %2$s. Ajoutez-les d’abord : la dépense n’a pas été déplacée.</string>
+    <string name="move_refused">Choisissez un autre projet, en cours, où vous pouvez saisir.</string>
 </resources>

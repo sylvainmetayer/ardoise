@@ -45,6 +45,7 @@ private class FakeDepot : Depot {
     override suspend fun trashBill(pid: String, id: Long) { bills.removeAll { it.id == id } }
     override suspend fun restoreBill(pid: String, bill: Bill) { bills += bill }
     override suspend fun clearRefused(pid: String) {}
+    override suspend fun moveBill(pid: String, id: Long, to: String) { net(); calls += "move $id $to" }
     override suspend fun dropRefusal(pid: String, seq: Long) { refusals.removeAll { it.seq == seq } }
     override suspend fun attachment(pid: String, id: Long, dir: File): Piece { net(); return Piece(File(dir, "piece.pdf"), "application/pdf") }
     override suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray) { net(); calls += "put ${read().size}" }
@@ -145,6 +146,23 @@ class ModelesTest {
         vm.logout()
         assertTrue(vm.uiState.value.notRevoked)
         assertTrue(depot.local.isEmpty())
+    }
+
+    @Test fun deplacement() {
+        val depot = FakeDepot()
+        val vm = ProjectViewModel(depot, "p")
+        val to = Project("q", "Voyage", false, accessLevel = 2)
+        vm.moveBill(3, to)
+        assertEquals(listOf("move 3 q"), depot.calls)
+        assertNull(vm.uiState.value.moveFailed)
+        depot.failure = ApiException(422, "people are missing", missing = listOf("Zoé"))
+        vm.moveBill(3, to)
+        assertEquals(MoveFailed(R.string.move_missing, "Voyage", listOf("Zoé")), vm.uiState.value.moveFailed)
+        depot.failure = ApiException(404, "unknown route") // serveur plus ancien
+        vm.moveBill(3, to)
+        assertEquals(R.string.manage_missing, vm.uiState.value.moveFailed?.message)
+        vm.moveSeen()
+        assertNull(vm.uiState.value.moveFailed)
     }
 
     @Test fun projet() {

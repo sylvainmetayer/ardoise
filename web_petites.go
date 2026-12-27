@@ -172,32 +172,65 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return err
 	}
 	toID := r.PostFormValue("to")
+	m, err := s.moveBill(c.uid, c.actor, c.page.P, c.members, *b, toID)
+	if err != nil {
+		return err
+	}
+	switch {
+	case m.status == http.StatusNotFound:
+		s.errorPage(w, c.page, m.status, "Projet introuvable", "Ce projet n’existe pas, ou il n’est pas partagé avec toi.")
+	case m.status == http.StatusForbidden:
+		s.errorPage(w, c.page, m.status, "Action non permise", "Ton accès à ce projet ne permet pas cette action.")
+	case len(m.missing) > 0:
+		s.errorPage(w, c.page, m.status, "Déplacement impossible",
+			c.page.Tf("Ces personnes manquent dans « %s » (ou y sont en double) : %s. Ajoute-les d’abord : la dépense n’a pas été déplacée.", m.dest.Name, joinNames(m.missing, c.page.T("et"))))
+	case m.status != 0:
+		s.errorPage(w, c.page, m.status, "Déplacement impossible", "Choisis un autre projet, en cours, dans la liste.")
+	default:
+		return done(w, r, "/p/"+url.PathEscape(toID), "moved")
+	}
+	return nil
+}
+
+// moved : le résultat d'un déplacement. status non nul : refusé, rien n'a bougé ; missing : les personnes à ajouter d'abord.
+type moved struct {
+	status  int
+	dest    Project
+	bill    Bill
+	missing []string
+}
+
+// moveBill déplace une dépense hors corbeille de from vers toID, pour le compte uid. L'appelant a vérifié qu'il peut
+// saisir dans from et que from permet la suppression.
+func (s *server) moveBill(uid, actor string, from *Project, members []Member, b Bill, toID string) (moved, error) {
+	var out moved
 	dest, err := s.st.Project(toID)
 	if err != nil && !errors.Is(err, errNotFound) {
-		return err
+		return out, err
 	}
 	level := 0
 	if err == nil {
-		if level, err = s.st.AccessLevel(c.uid, toID); err != nil {
-			return err
+		if level, err = s.st.AccessLevel(uid, toID); err != nil {
+			return out, err
 		}
 	}
+	out.dest = dest
 	switch {
 	case level < levelViewer:
-		s.errorPage(w, c.page, http.StatusNotFound, "Projet introuvable", "Ce projet n’existe pas, ou il n’est pas partagé avec toi.")
-		return nil
+		out.status = http.StatusNotFound
 	case level < levelParticipant:
-		s.errorPage(w, c.page, http.StatusForbidden, "Action non permise", "Ton accès à ce projet ne permet pas cette action.")
-		return nil
-	case toID == c.page.P.ID || dest.ArchivedTs != nil:
-		s.errorPage(w, c.page, http.StatusUnprocessableEntity, "Déplacement impossible", "Choisis un autre projet, en cours, dans la liste.")
-		return nil
+		out.status = http.StatusForbidden
+	case toID == from.ID || dest.ArchivedTs != nil:
+		out.status = http.StatusUnprocessableEntity
+	}
+	if out.status != 0 {
+		return out, nil
 	}
 
 	// Personnes : retrouvées par leur nom. Un nom absent ou en double dans la destination refuse tout le déplacement.
 	destMembers, err := s.st.Members(toID, 0)
 	if err != nil {
-		return err
+		return out, err
 	}
 	byName := map[string]int64{}
 	for _, m := range destMembers {
@@ -208,7 +241,7 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 	}
 	names := map[int64]string{}
-	for _, m := range c.members {
+	for _, m := range members {
 		names[m.ID] = m.Name
 	}
 	var missing []string
@@ -235,19 +268,18 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		}
 	}
 	if len(missing) > 0 {
-		s.errorPage(w, c.page, http.StatusUnprocessableEntity, "Déplacement impossible",
-			c.page.Tf("Ces personnes manquent dans « %s » (ou y sont en double) : %s. Ajoute-les d’abord : la dépense n’a pas été déplacée.", dest.Name, joinNames(missing, c.page.T("et"))))
-		return nil
+		out.status, out.missing = http.StatusUnprocessableEntity, missing
+		return out, nil
 	}
 	if payer == 0 {
-		return errors.New("déplacement : payeur introuvable")
+		return out, errors.New("déplacement : payeur introuvable")
 	}
 
 	// Catégorie et moyen de paiement : retrouvés par nom, sinon vides.
 	nb := Bill{ProjectID: toID, What: b.What, Comment: b.Comment, Amount: b.Amount, Timestamp: b.Timestamp, PayerID: payer,
 		PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: s.now()}
 	same := func(table string, id int64) (Label, error) {
-		from, err := s.st.Labels(c.page.P.ID, table, "a")
+		from, err := s.st.Labels(from.ID, table, "a")
 		if err != nil {
 			return Label{}, err
 		}
@@ -267,23 +299,25 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if b.CategoryID == categoryReimburse {
 		nb.CategoryID = b.CategoryID
 	} else if l, err := same("categories", b.CategoryID); err != nil {
-		return err
+		return out, err
 	} else {
 		nb.CategoryID = l.ID
 	}
 	if l, err := same("payment_modes", b.PaymentModeID); err != nil {
-		return err
+		return out, err
 	} else if nb.PaymentModeID = l.ID; l.OldID != nil && *l.OldID != "" {
 		nb.PaymentMode = *l.OldID
 	}
 
-	if err := s.st.MoveBill(c.page.P.ID, b.ID, &nb, owers); err != nil {
-		return err
+	if err := s.st.MoveBill(from.ID, b.ID, &nb, owers); err != nil {
+		return out, err
 	}
-	s.record(c.page.P, c.actor, "moveout", billLine(nb)+" ("+dest.Name+")", b.ID, true)
-	s.record(&dest, c.actor, "movein", billLine(nb)+" ("+c.page.P.Name+")", nb.ID, true)
+	s.record(from, actor, "moveout", billLine(nb)+" ("+dest.Name+")", b.ID, true)
+	s.record(&dest, actor, "movein", billLine(nb)+" ("+from.Name+")", nb.ID, true)
 	s.checkBudget(&dest, nb)
-	return done(w, r, "/p/"+url.PathEscape(toID), "moved")
+	out.bill = nb
+	out.bill.OwerIDs = owers
+	return out, nil
 }
 
 // webBulk applique une même catégorie, un même moyen de paiement ou un même payeur à plusieurs dépenses :

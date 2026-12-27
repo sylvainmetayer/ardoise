@@ -344,4 +344,23 @@
     <string name="ticket_replace">Replace the items already entered with those of the receipt?</string>
     <string name="ticket_replace_ok">Replace</string>
     <string name="ticket_keep">Attach the receipt photo to the expense</string>
+    <string name="form_split">Split</string>
+    <string name="split_parts">By each one’s shares</string>
+    <string name="split_amounts">Amounts by hand</string>
+    <string name="split_personal">Personal parts, rest shared</string>
+    <string name="split_percent">Percentages</string>
+    <string name="form_part_amount">Amount for %1$s</string>
+    <string name="form_part_percent">Percentage for %1$s</string>
+    <string name="form_rest">Left to split: %1$s</string>
+    <string name="form_rest_shared">Rest to share: %1$s</string>
+    <string name="form_owers_rest">Who shares the rest</string>
+    <string name="form_error_part">A person’s value cannot be read.</string>
+    <string name="form_error_split">The split does not add up: see what is left under the fields.</string>
+    <string name="form_category_hint">Category taken from last time: %1$s</string>
+    <string name="move_bill">Move to another project</string>
+    <string name="move_help">The payer and the people concerned are found by name in the other project, the category and payment method too (else left empty). The repetition is not kept, unsaved changes are ignored. The expense leaves this project for good. A connection is needed.</string>
+    <string name="move_ok">Move</string>
+    <string name="move_failed">Not moved</string>
+    <string name="move_missing">These people are missing from “%1$s” (or are there twice): %2$s. Add them first: the expense was not moved.</string>
+    <string name="move_refused">Choose another project, not archived, where you can add expenses.</string>
 </resources>

@@ -47,6 +47,8 @@ interface Depot {
     suspend fun restoreBill(pid: String, bill: Bill)
     suspend fun clearRefused(pid: String)
     suspend fun dropRefusal(pid: String, seq: Long)
+    /** Par le réseau, après l'envoi de ce qui attend : la dépense part avec ses dernières saisies. */
+    suspend fun moveBill(pid: String, id: Long, to: String)
 
     suspend fun attachment(pid: String, id: Long, dir: File): Piece
     suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray)
@@ -107,6 +109,12 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun restoreBill(pid: String, bill: Bill) = io { base.restoreBill(pid, bill); queued() }
     override suspend fun clearRefused(pid: String) = io { base.clearRefused(pid) }
     override suspend fun dropRefusal(pid: String, seq: Long) = io { base.dropRefusal(pid, seq) }
+    override suspend fun moveBill(pid: String, id: Long, to: String) = io {
+        syncTurn.withLock {
+            synchronize(pid, base, api)
+            api.moveBill(pid, id, to)
+        }
+    }
 
     override suspend fun attachment(pid: String, id: Long, dir: File) = io {
         dir.deleteRecursively()

@@ -625,6 +625,54 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/bills/{bid}/move:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { $ref: "#/components/parameters/bid" }
+    post:
+      summary: Move an expense to another project of the account
+      description: >
+        Accounts only, not guest links. The payer and the people concerned are found by name
+        in the other project, the category and payment method too (else left empty). The
+        repetition is not kept, the attachment follows. The expense leaves this project for good.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string, description: id of the destination project }
+      responses:
+        "200":
+          description: Moved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project_id: { type: string }
+                  bill: { $ref: "#/components/schemas/Bill" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Guest link, token that may only read one of the two projects, or a project that does not allow deletions.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: >
+            The destination cannot take it (unknown, not shared, archived or the same project),
+            or people are missing from it (or there twice); they are then listed in missing
+            and nothing has moved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string }
+                  missing: { type: array, items: { type: string } }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /projects/{pid}/bills/{bid}/history:
     parameters:
       - { $ref: "#/components/parameters/pid" }

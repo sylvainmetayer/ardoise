@@ -51,6 +51,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -71,6 +72,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -138,6 +140,11 @@ private val STEPPED = setOf("d", "w", "m", "y") // les rythmes où le serveur co
 internal val REPEATS = linkedMapOf(
     "n" to R.string.repeat_n, "d" to R.string.repeat_d, "w" to R.string.repeat_w, "b" to R.string.repeat_b,
     "s" to R.string.repeat_s, "m" to R.string.repeat_m, "y" to R.string.repeat_y,
+)
+
+private val SPLITS = listOf(
+    Split.PARTS to R.string.split_parts, Split.AMOUNTS to R.string.split_amounts, Split.PERSONAL to R.string.split_personal,
+    Split.PERCENT to R.string.split_percent, Split.ITEMS to R.string.form_items,
 )
 
 private const val OPERATORS = "+-*/×÷−"
@@ -229,13 +236,23 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         val self = selfMember(d.members, me, guestMember)?.id ?: 0L
         // Une création refusée repart en nouvelle dépense (identifiant 0) ; une modification garde sa dépense.
         val bill = remember(fixing) { fixing.bill.let { if (fixing.kind == Op.CREATE) it.copy(id = 0) else it } }
-        BillForm(d, bill, null, self,
+        BillForm(d, bill, null, self, emptyList(), {},
             onSave = { bs, ticket -> retry = null; vm.correct(fixing, bs, ticket) },
             onTrash = {},
             onCancel = { retry = null })
         return
     }
     val edited = editing
+    var targets by remember { mutableStateOf(emptyList<Project>()) } // où déplacer la dépense ouverte
+    LaunchedEffect(edited) { targets = if (edited != null && edited > 0 && me != null) vm.moveTargets() else emptyList() }
+    ui.moveFailed?.let { failed ->
+        AlertDialog(
+            onDismissRequest = { vm.moveSeen() },
+            title = { Text(stringResource(R.string.move_failed)) },
+            text = { Text(if (failed.missing.isEmpty()) stringResource(failed.message) else stringResource(failed.message, failed.project, failed.missing.joinToString(", "))) },
+            confirmButton = { TextButton(onClick = { vm.moveSeen() }) { Text(stringResource(R.string.ok)) } },
+        )
+    }
     if (d != null && edited != null) {
         // Lue à l'ouverture seulement : la synchronisation peut changer l'identifiant d'une dépense provisoire
         // pendant la saisie, la base la retrouve à l'enregistrement.
@@ -249,7 +266,11 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                     ?.duplicate(d.members.filter { it.activated }.map { it.id }.toSet(), self, System.currentTimeMillis() / 1000)
             }
             BillForm(
-                d, bill, from, self,
+                d, bill, from, self, targets,
+                onMove = { to ->
+                    closeForm()
+                    vm.moveBill(edited, to)
+                },
                 onSave = { bs, ticket ->
                     closeForm()
                     vm.saveBills(bs, ticket)
@@ -862,7 +883,7 @@ private val ArticlesSaver = listSaver<List<Article>, Any>(
 /** La saisie d'une dépense, nouvelle (bill nul) ou existante. Rien ne part au serveur d'ici : onSave la met en file. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSave: (List<Bill>, File?) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
+private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targets: List<Project>, onMove: (Project) -> Unit, onSave: (List<Bill>, File?) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
     // Les personnes actives, et celles déjà sur la dépense même désactivées depuis.
     val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
     val init = bill ?: from // from : le modèle d'une copie, pour une nouvelle dépense
@@ -887,8 +908,17 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     var every by rememberSaveable { mutableStateOf((bill?.repeatFreq ?: 1).toString()) }
     var picking by remember { mutableStateOf(0) } // 1 : la date de la dépense, 2 : la fin de la répétition
     var error by remember { mutableIntStateOf(0) }
-    // La saisie article par article, à la création seulement : chaque article a son prix et ses preneurs.
-    var byItems by rememberSaveable { mutableStateOf(false) }
+    // La répartition, à la création seulement. perPerson : ce qui est écrit pour chaque personne (montant ou pourcentage).
+    var split by rememberSaveable { mutableStateOf(Split.PARTS) }
+    var perPerson by rememberSaveable { mutableStateOf(HashMap<Long, String>()) }
+    val byItems = split == Split.ITEMS // article par article : chaque article a son prix et ses preneurs
+    // La catégorie reprise de la dernière dépense du même libellé ; jamais après un choix fait à la main.
+    var categoryChosen by rememberSaveable { mutableStateOf(false) }
+    val hint = if (bill == null && !categoryChosen && what != init?.what.orEmpty()) {
+        lastCategory(d.bills, d.members, what).takeIf { id -> d.categories.any { it.id == id && it.name.isNotBlank() } } ?: 0L
+    } else 0L
+    val shownCategory = if (hint != 0L) hint else category
+    var moving by rememberSaveable { mutableStateOf(false) }
     var articles by rememberSaveable(stateSaver = ArticlesSaver) { mutableStateOf(listOf(Article(takers = people.map { it.id }))) }
     // Une photo du ticket préremplit les articles : lue sur le téléphone, rien ne part sur le réseau (#7).
     val ticketContext = LocalContext.current
@@ -986,6 +1016,12 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
     }
     val items = if (byItems) articles.map { a -> Item(a.label, parseAmount(a.amount)?.let { round(it * 100).toLong() } ?: 0, a.takers) } else null
 
+    // Les parts écrites ; une part illisible ou négative est nulle, un champ vide ne compte pas.
+    val written = perPerson.filter { (id, t) -> t.isNotBlank() && people.any { it.id == id } }
+        .mapValues { (_, t) -> compute(t)?.takeIf { it >= 0 && it <= 1e9 } }
+    val parts = written.mapNotNull { (id, v) -> v?.let { id to if (split == Split.PERCENT) it else Math.round(it * 100) / 100.0 } }.toMap()
+    val byPerson = split == Split.AMOUNTS || split == Split.PERSONAL || split == Split.PERCENT
+
     fun save() {
         val value = if (items == null) parseAmount(amount) else (items.sumOf { it.cents } / 100.0).takeIf { it > 0 }
         error = when {
@@ -993,7 +1029,10 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             items != null && items.any { it.cents <= 0 || it.takers.isEmpty() } -> R.string.form_error_items
             value == null -> R.string.form_error_amount
             payer == 0L -> R.string.form_error_payer
-            items == null && owers.isEmpty() -> R.string.form_error_owers
+            byPerson && written.values.any { it == null } -> R.string.form_error_part
+            byPerson && !splitValid(split, value, parts) -> R.string.form_error_split
+            split == Split.PARTS && owers.isEmpty() -> R.string.form_error_owers
+            split == Split.PERSONAL && owers.isEmpty() && splitRest(split, value, parts) > 0 -> R.string.form_error_owers
             repeat in STEPPED && every.toLongOrNull() !in 1L..1000L -> R.string.form_error_every
             else -> 0
         }
@@ -1006,7 +1045,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             else -> date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toEpochSecond()
         }
         val saved = Bill(
-            bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, category, mode,
+            bill?.id ?: 0, what.trim().take(300), comment.trim().take(1000), value, timestamp, payer, owers, shownCategory, mode,
             hasAttachment = bill?.hasAttachment ?: false,
             repeatFreq = if (repeat in STEPPED) every.toLong() else bill?.repeatFreq ?: 1, // un autre rythme ignore le pas : celui du serveur reste
             repeatSkip = bill?.repeatSkip.orEmpty(),
@@ -1019,7 +1058,43 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
         // Une pièce déjà jointe à la main n'est pas remplacée ; hors saisie par articles, le ticket lu ne concerne plus la dépense.
         val ticket = File(ticketKept).takeIf { ticketKept.isNotEmpty() && ticketKeep && items != null && bill?.hasAttachment != true }
         if (ticket == null && ticketKept.isNotEmpty()) File(ticketKept).delete() // non jointe, elle ne reste pas sur le téléphone
-        onSave(if (items == null) listOf(saved) else itemBills(saved, items, d.members), ticket)
+        val bills = when {
+            items != null -> itemBills(saved, items, d.members)
+            byPerson -> splitBills(saved, split, parts, people)
+            else -> listOf(saved)
+        }
+        onSave(bills, ticket)
+    }
+
+    if (moving) {
+        var to by rememberSaveable { mutableStateOf("") }
+        val chosen = targets.firstOrNull { it.id == to }
+        AlertDialog(
+            onDismissRequest = { moving = false },
+            title = { Text(stringResource(R.string.move_bill)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.move_help))
+                    targets.forEach { p ->
+                        Row(
+                            Modifier.fillMaxWidth().selectable(to == p.id, role = Role.RadioButton) { to = p.id }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = to == p.id, onClick = null)
+                            Text(p.name, Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = chosen != null, onClick = {
+                    moving = false
+                    if (ticketKept.isNotEmpty()) File(ticketKept).delete()
+                    chosen?.let(onMove)
+                }) { Text(stringResource(R.string.move_ok)) }
+            },
+            dismissButton = { TextButton(onClick = { moving = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     if (picking != 0) {
@@ -1056,8 +1131,17 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 label = { Text(stringResource(R.string.form_what)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
+            if (hint != 0L && hint != category) {
+                Text(
+                    stringResource(R.string.form_category_hint, d.categories.first { it.id == hint }.name),
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             if (bill == null) {
-                FilterChip(selected = byItems, onClick = { byItems = !byItems }, label = { Text(stringResource(R.string.form_items)) })
+                Text(stringResource(R.string.form_split), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SPLITS.forEach { (s, label) -> FilterChip(selected = split == s, onClick = { split = s }, label = { Text(stringResource(label)) }) }
+                }
             }
             if (items != null) {
                 Text(stringResource(R.string.form_items_help), style = MaterialTheme.typography.bodySmall)
@@ -1167,8 +1251,29 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 people.forEach { m -> FilterChip(selected = payer == m.id, onClick = { payer = m.id }, label = { Text(m.name) }) }
             }
-            if (items == null) {
-                Text(stringResource(R.string.form_owers), style = MaterialTheme.typography.titleSmall)
+            if (byPerson) {
+                val percent = split == Split.PERCENT
+                val unit = if (percent) "%" else d.project.currency
+                people.forEach { m ->
+                    OutlinedTextField(
+                        value = perPerson[m.id].orEmpty(), onValueChange = { perPerson = HashMap(perPerson).apply { put(m.id, it) } },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(), isError = m.id in written && written[m.id] == null,
+                        label = { Text(stringResource(if (percent) R.string.form_part_percent else R.string.form_part_amount, m.name)) },
+                        suffix = { Text(unit) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                val total = parseAmount(amount)
+                if (percent || total != null) {
+                    Text(
+                        stringResource(if (split == Split.PERSONAL) R.string.form_rest_shared else R.string.form_rest, money(splitRest(split, total ?: 0.0, parts), unit)),
+                        color = if (splitValid(split, total ?: 0.0, parts)) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+            if (split == Split.PARTS || split == Split.PERSONAL) {
+                Text(stringResource(if (split == Split.PARTS) R.string.form_owers else R.string.form_owers_rest), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     people.forEach { m ->
                         FilterChip(
@@ -1184,7 +1289,11 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
                 Text(stringResource(R.string.form_category), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     categories.forEach { c ->
-                        FilterChip(selected = category == c.id, onClick = { category = if (category == c.id) 0 else c.id }, label = { Text(c.name) })
+                        FilterChip(
+                            selected = shownCategory == c.id,
+                            onClick = { category = if (shownCategory == c.id) 0 else c.id; categoryChosen = true },
+                            label = { Text(c.name) },
+                        )
                     }
                 }
             }
@@ -1226,6 +1335,10 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, onSav
             if (bill != null && bill.id != 0L && !d.project.deletionDisabled) {
                 TextButton(onClick = onTrash) { Text(stringResource(R.string.form_trash), color = MaterialTheme.colorScheme.error) }
                 Text(stringResource(R.string.form_trash_help), style = MaterialTheme.typography.bodySmall)
+            }
+            // Une dépense déjà connue du serveur, vers un autre projet du compte : par le réseau, comme sur le site.
+            if (bill != null && bill.id > 0 && targets.isNotEmpty() && !d.project.deletionDisabled && d.project.accessLevel >= 2) {
+                TextButton(onClick = { moving = true }) { Text(stringResource(R.string.move_bill)) }
             }
         }
     }

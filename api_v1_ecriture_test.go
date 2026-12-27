@@ -233,3 +233,46 @@ func TestAPIv1TicketTotal(t *testing.T) {
 		t.Errorf("modification : %d %v", code, got)
 	}
 }
+
+func TestAPIv1Move(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	h := srv.routes()
+	pw, err := srv.st.NewAppPassword("alice", "appli", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice.post("/projets", url.Values{"name": {"Voyage"}})
+	b := Bill{ProjectID: "maison", What: "Pain", Amount: 5, Timestamp: srv.now(), PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: srv.now()}
+	if err := srv.st.SaveBill(&b, []int64{ms[0].ID, ms[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	path := "/projects/maison/bills/" + itoa(b.ID) + "/move"
+
+	code, out, _ := apiDo(t, h, pw, "POST", path, `{"to":"voyage"}`)
+	if code != http.StatusUnprocessableEntity || len(out["missing"].([]any)) != 1 || out["missing"].([]any)[0] != "Zoé" {
+		t.Fatalf("personne absente : %d %v", code, out)
+	}
+	for _, to := range []string{`{"to":"maison"}`, `{"to":"inconnu"}`, `{}`} {
+		if code, _, _ := apiDo(t, h, pw, "POST", path, to); code != http.StatusUnprocessableEntity {
+			t.Errorf("destination %s : %d", to, code)
+		}
+	}
+	srv.publicURL = "https://ardoise.example"
+	_, l, _ := apiDo(t, h, pw, "POST", "/projects/maison/links", `{"member_id":`+itoa(ms[1].ID)+`,"access_level":2}`)
+	guest := strings.TrimPrefix(l["url"].(string), "https://ardoise.example/i/")
+	if code, _, _ := apiDo(t, h, guest, "POST", path, `{"to":"voyage"}`); code != http.StatusForbidden {
+		t.Errorf("invité : %d", code)
+	}
+
+	alice.post("/p/voyage/membres", url.Values{"id": {"0"}, "name": {"Zoé"}, "weight": {"1"}, "activated": {"1"}})
+	code, out, _ = apiDo(t, h, pw, "POST", path, `{"to":"voyage"}`)
+	if code != 200 || out["project_id"] != "voyage" || out["bill"].(map[string]any)["what"] != "Pain" {
+		t.Fatalf("déplacement : %d %v", code, out)
+	}
+	if len(allBills(t, srv, "maison")) != 0 || len(allBills(t, srv, "voyage")) != 1 {
+		t.Error("la dépense n'a pas changé de projet")
+	}
+	if code, _, _ := apiDo(t, h, pw, "POST", path, `{"to":"voyage"}`); code != http.StatusNotFound {
+		t.Errorf("rejeu : %d", code)
+	}
+}

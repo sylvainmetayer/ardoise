@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** fromApi : la réponse est bien une erreur d'Ardoise ({"error": …}), pas la page d'un proxy ou d'un portail. */
-class ApiException(val status: Int, message: String, val fromApi: Boolean = true) : Exception(message)
+class ApiException(val status: Int, message: String, val fromApi: Boolean = true, val missing: List<String> = emptyList()) : Exception(message)
 
 data class Oidc(val issuer: String, val clientId: String)
 data class Project(
@@ -96,6 +96,10 @@ class Api(private val server: String, private val token: String? = null) : Remot
 
     fun deleteLink(pid: String, id: Long) {
         call("DELETE", "${project(pid)}/links/$id", null)
+    }
+
+    fun moveBill(pid: String, id: Long, to: String) {
+        call("POST", "${project(pid)}/bills/$id/move", JSONObject().put("to", to).toString())
     }
 
     fun history(pid: String, id: Long): History = parseHistory(call("GET", "${project(pid)}/bills/$id/history", null))
@@ -219,7 +223,8 @@ class Api(private val server: String, private val token: String? = null) : Remot
             val text = (if (status < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 val said = runCatching { JSONObject(text).getString("error") }.getOrNull()
-                throw ApiException(status, said ?: "HTTP $status", said != null)
+                val missing = runCatching { JSONObject(text).getJSONArray("missing").let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+                throw ApiException(status, said ?: "HTTP $status", said != null, missing)
             }
             return text
         } finally {
