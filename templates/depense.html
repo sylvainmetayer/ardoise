@@ -4,6 +4,7 @@
 <form class="stack" method="post" action="{{.Action}}"{{if and (not .Bill) (not .Demo)}} enctype="multipart/form-data"{{end}}{{if and .User (not .Bill)}} data-queue{{if .Posted}} data-posted{{end}}{{end}}>
   {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{end}}
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
+  <legend class="visually-hidden">{{.Title}}</legend>
   <div class="field">
     <label for="amount">{{.T "Montant en euros"}}</label>
     <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required aria-describedby="amount-hint{{if index .Errors "amount"}} amount-help{{end}}"{{if index .Errors "amount"}} aria-invalid="true"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors))}} autofocus{{end}}>
