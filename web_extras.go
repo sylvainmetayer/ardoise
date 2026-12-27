@@ -583,12 +583,12 @@ func (s *server) webSetBudgets(w http.ResponseWriter, r *http.Request, c wctx) e
 	}
 	if bad {
 		c.budgets = rows
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Les plafonds ne sont pas enregistrés : corrige les champs signalés."))
+		return s.settingsPage(w, c, "plafonds", http.StatusUnprocessableEntity, c.page.T("Les plafonds ne sont pas enregistrés : corrige les champs signalés."))
 	}
 	if err := s.st.SetBudgets(c.page.P.ID, ids, caps); err != nil {
 		return err
 	}
-	return done(w, r, c.page.Base+"/reglages", "budgets")
+	return done(w, r, c.page.Base+"/reglages/plafonds", "budgets")
 }
 
 func byAmount(totals map[string]float64) []string {
@@ -995,13 +995,13 @@ func (s *server) webSetShare(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	owner := c.page.P.UserID != nil && *c.page.P.UserID == user
 	if !known || owner || level < 0 || level > levelAdmin {
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Ce partage n’est pas valide : compte inconnu, ou c’est le propriétaire du projet."))
+		return s.settingsPage(w, c, "acces", http.StatusUnprocessableEntity, c.page.T("Ce partage n’est pas valide : compte inconnu, ou c’est le propriétaire du projet."))
 	}
 	if err := s.st.SetUserShare(c.page.P.ID, user, level); err != nil {
 		return err
 	}
 	s.record(c.page.P, c.actor, "share", user, 0, false)
-	return done(w, r, c.page.Base+"/reglages", "shared")
+	return done(w, r, c.page.Base+"/reglages/acces", "shared")
 }
 
 func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -1010,7 +1010,8 @@ func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) erro
 	mid, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64)
 	m, ok := memberByID(c.members, mid)
 	if !ok || len(label) > 100 || (level != levelViewer && level != levelParticipant) {
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Choisis la personne que ce lien représente et ce qu’il permet."))
+		c.at = "link-new"
+		return s.settingsPage(w, c, "acces", http.StatusUnprocessableEntity, c.page.T("Choisis la personne que ce lien représente et ce qu’il permet."))
 	}
 	if label == "" {
 		label = m.Name
@@ -1019,7 +1020,7 @@ func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) erro
 		return err
 	}
 	s.record(c.page.P, c.actor, "linkadd", label, 0, false)
-	return done(w, r, c.page.Base+"/reglages", "link-added")
+	return done(w, r, c.page.Base+"/reglages/acces", "link-added")
 }
 
 func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -1041,7 +1042,7 @@ func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) e
 		}
 	}
 	if !found {
-		return seeOther(w, r, c.page.Base+"/reglages")
+		return seeOther(w, r, c.page.Base+"/reglages/acces")
 	}
 	if err := s.st.DeleteShare(c.page.P.ID, sid); err != nil {
 		return err
@@ -1049,14 +1050,14 @@ func (s *server) webDeleteLink(w http.ResponseWriter, r *http.Request, c wctx) e
 	if what != "" {
 		s.record(c.page.P, c.actor, "linkdel", what, 0, false)
 	}
-	return done(w, r, c.page.Base+"/reglages", "link-removed")
+	return done(w, r, c.page.Base+"/reglages/acces", "link-removed")
 }
 
 func (s *server) webSetNtfy(w http.ResponseWriter, r *http.Request, c wctx) error {
 	if err := s.st.SetProjectNtfy(c.page.P.ID, r.PostFormValue("ntfy") == "1"); err != nil {
 		return err
 	}
-	return done(w, r, c.page.Base+"/reglages", "ntfy")
+	return done(w, r, c.page.Base+"/reglages/notifications", "ntfy")
 }
 
 // --- Compte : mots de passe d'appli pour MoneyBuster

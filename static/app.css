@@ -55,6 +55,26 @@ details.more > summary { min-height: 48px; display: flex; align-items: center; f
 details.more + details.more { border-top: 0; }
 details.more > div { display: grid; gap: var(--space-md); padding-bottom: var(--space-md); }
 
+/* Réglages : une ligne par élément, son nom et son état dessous ; on la touche pour l'ouvrir. */
+.menu { list-style: none; margin: 0; padding: 0; }
+.menu > li, .menu > details.more, .menu > details.more + details.more { border-top: var(--rule-hair) solid var(--color-rule); border-bottom: 0; }
+.menu > :last-child, .menu > details.more:last-child { border-bottom: var(--rule-hair) solid var(--color-rule); }
+.menu .menu > li { border-bottom: 0; }
+.menu > li > a, .menu > li > .two, .menu > details > summary { display: flex; align-items: center; gap: var(--space-sm); min-height: 56px; padding: var(--space-xs) 0; color: var(--color-ink); text-decoration: none; }
+.menu > li > a::after, .menu > details > summary::after { content: "›" / ""; margin-left: auto; color: var(--color-muted); font-size: var(--text-lg); }
+.menu > details[open] > summary::after { transform: rotate(90deg); }
+.menu > li > a:hover { background: var(--color-paper-2); }
+.menu > li > .two { display: grid; align-content: center; gap: 0; }
+.two { display: grid; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.two > span { font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
+.group { font-size: var(--text-sm); color: var(--color-muted); }
+/* « Plus » en haut des dépenses : un menu qui se déplie, sans script. */
+.head-acts { display: flex; align-items: center; flex-shrink: 0; gap: var(--space-xs); }
+.drop { position: relative; }
+.drop > summary { list-style: none; cursor: pointer; }
+.drop > ul { position: absolute; right: 0; z-index: var(--z-sticky-nav); min-width: 14rem; margin: 0; padding: 0 var(--space-sm); list-style: none; background: var(--color-paper); border: 1.5px solid var(--color-control-edge); border-radius: var(--radius-control); }
+.drop > ul a { display: flex; align-items: center; min-height: 48px; }
+
 /* L'écran : une colonne. */
 .screen { display: flex; flex-direction: column; background: var(--color-paper); min-width: 0; }
 .screen-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 56px; padding: 0 var(--space-md); }

@@ -87,7 +87,7 @@ func (s *server) webSetRemind(w http.ResponseWriter, r *http.Request, c wctx) er
 	if err := s.st.SetProjectRemind(c.page.P.ID, every, s.now()); err != nil {
 		return err
 	}
-	return done(w, r, c.page.Base+"/reglages", "remind")
+	return done(w, r, c.page.Base+"/reglages/notifications", "remind")
 }
 
 // runReminders envoie, pour chaque projet qui le demande, le rappel des remboursements proposés quand la périodicité
@@ -476,6 +476,15 @@ func (p page) repeatLabel(b Bill) string {
 	return b.Repeat
 }
 
+// runningRepeat : la prochaine date d'une répétition encore en cours ; faux pour une dépense simple ou terminée.
+func runningRepeat(b Bill) (time.Time, bool) {
+	if b.Repeat == "n" || b.Repeat == "" {
+		return time.Time{}, false
+	}
+	next, ok := nextRepeat(b)
+	return next, ok && (b.RepeatUntil == nil || *b.RepeatUntil == "" || next.Format("2006-01-02") <= *b.RepeatUntil)
+}
+
 func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) error {
 	zero := int64(0)
 	bills, err := s.st.Bills(c.page.P.ID, BillFilter{Deleted: &zero})
@@ -502,16 +511,13 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 		names[m.ID] = m.Name
 	}
 	for _, b := range bills {
-		if b.Repeat == "n" || b.Repeat == "" {
+		next, ok := runningRepeat(b)
+		if !ok {
 			continue
 		}
-		next, ok := nextRepeat(b)
 		until := ""
 		if b.RepeatUntil != nil {
 			until = *b.RepeatUntil
-		}
-		if !ok || (until != "" && next.Format("2006-01-02") > until) { // terminée
-			continue
 		}
 		rw := row{ID: b.ID, What: b.What, Payer: names[b.PayerID], Freq: c.page.repeatLabel(b), Amount: b.Amount, next: next}
 		if until != "" {

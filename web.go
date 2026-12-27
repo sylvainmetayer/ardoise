@@ -110,7 +110,6 @@ type page struct {
 	User             string            // compte connecté, hors invités : non vide, la page charge le mode hors ligne (static/horsligne.js)
 	Bare             bool              // pas de navigation dans l'en-tête : page ouverte dans la fenêtre intégrée d'une autre appli
 	Sub              bool              // sous-page de l'onglet : l'onglet est le parent, pas la page courante
-	Open             string            // liste des réglages à montrer ouverte après un enregistrement (categories, moyens)
 	Notice           string            // message de réussite après un formulaire, choisi dans notices
 	State            string            // valeur de /etat au rendu : non vide, la page se recharge d'elle-même (static/live.js) quand elle change
 	Refresh          template.HTMLAttr // attribut content d'une balise meta refresh : la page repart d'elle-même, sans script
@@ -169,6 +168,7 @@ type wctx struct {
 	page    page
 	members []Member
 	budgets []budgetRow // formulaire des plafonds renvoyé avec ses erreurs ; nil : relu de la base
+	at      string      // réglages : le formulaire refusé, pour montrer l'erreur à côté de son champ
 }
 
 type whandler func(w http.ResponseWriter, r *http.Request, c wctx) error
@@ -241,9 +241,6 @@ func (s *server) web(need int, h whandler) http.Handler {
 		c := wctx{page: page{Lang: langOf(r), Demo: s.demo}}
 		if r.Method == http.MethodGet {
 			c.page.Notice = c.page.T(notices[r.URL.Query().Get("ok")])
-			if o := r.URL.Query().Get("ouvert"); labelSegments[o] != "" {
-				c.page.Open = o
-			}
 		}
 		pid, level := r.PathValue("pid"), 0
 		var linkMember *int64
@@ -425,7 +422,12 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, pieceSuffix, levelViewer, s.webPiece)
 	both(post, pieceSuffix, levelParticipant, s.webAttach)
 	both(post, pieceSuffix+"/supprimer", levelParticipant, s.webDetach)
-	both(get, "/reglages", levelViewer, s.webSettings)
+	// Les réglages : un menu, et une page par ligne. Une page que le menu ne montre pas est refusée ici.
+	both(get, "/reglages", levelViewer, s.webSettings(""))
+	both(get, "/reglages/personnes", levelViewer, s.webSettings("personnes"))
+	for section, need := range map[string]int{"listes": levelMaintainer, "acces": levelAdmin, "plafonds": levelAdmin, "notifications": levelAdmin, "projet": levelAdmin} {
+		get("/p/{pid}/reglages/"+section, need, s.webSettings(section))
+	}
 	both(post, "/langue", levelViewer, s.webSetLang)
 	both(get, "/stats", levelViewer, s.webStats)
 	both(get, "/journal", levelViewer, s.webJournal)
@@ -595,7 +597,7 @@ func (s *server) webNewProject(w http.ResponseWriter, r *http.Request, c wctx) e
 	if err := s.st.SaveMember(&me); err != nil {
 		return err
 	}
-	return done(w, r, "/p/"+url.PathEscape(pid)+"/reglages", "created")
+	return done(w, r, "/p/"+url.PathEscape(pid)+"/reglages/personnes", "created")
 }
 
 var (
@@ -1699,7 +1701,11 @@ type linkRow struct {
 	MB          template.URL // lien cospend:// ; vide sans adresse publique
 }
 
-func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg string) error {
+// settingsTitles : les pages des réglages ; "" est le menu.
+var settingsTitles = map[string]string{"": "Réglages", "personnes": "Personnes", "acces": "Accès au projet", "listes": "Catégories et moyens de paiement",
+	"plafonds": "Plafonds du mois", "notifications": "Notifications", "projet": "Nom, export et archivage"}
+
+func (s *server) settingsPage(w http.ResponseWriter, c wctx, section string, status int, errMsg string) error {
 	data := struct {
 		page
 		Members   []Member
@@ -1714,8 +1720,16 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		Levels    []option
 		Budgets   []budgetRow
 		Lists     []labelList
-	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != ""}
-	data.Title, data.Tab = c.page.T("Réglages")+", "+c.page.P.Name, "reglages"
+		Section   string
+		Heading   string
+		At        string // le formulaire refusé ; vide : l'erreur est en tête de page
+		People    []personRow
+		Menu      menuStates
+	}{page: c.page, Members: c.members, Error: errMsg, NtfyReady: s.ntfyURL != "", Section: section, Heading: c.page.T(settingsTitles[section]), At: c.at}
+	data.Title, data.Tab, data.Sub = data.Heading+", "+c.page.P.Name, "reglages", section != ""
+	for _, m := range c.members {
+		data.People = append(data.People, personRow{m, c.page.personState(m)})
+	}
 	pid := c.page.P.ID
 	var err error
 	if data.Ntfy, err = s.st.ProjectNtfy(pid); err != nil {
@@ -1793,11 +1807,128 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 			data.Links = append(data.Links, row)
 		}
 	}
+	if section == "" {
+		accounts, links := len(data.Shares)+1, len(data.Links)
+		if data.Menu, err = s.menuStates(c); err != nil {
+			return err
+		}
+		data.Menu.Access = c.page.count(accounts, "1 compte", "%d comptes") + ", " + c.page.count(links, "1 lien d’invité", "%d liens d’invité")
+		var capped []string
+		for _, b := range data.Budgets {
+			if b.Value != "" {
+				capped = append(capped, b.Name)
+			}
+		}
+		if data.Menu.Budgets = strings.Join(capped, ", "); len(capped) == 0 {
+			data.Menu.Budgets = c.page.T("Aucun plafond")
+		}
+		switch {
+		case !data.NtfyReady:
+			data.Menu.Ntfy = c.page.T("ntfy n’est pas configuré sur ce serveur.")
+		case !data.Ntfy:
+			data.Menu.Ntfy = c.page.T("Désactivées")
+		case data.Remind == "w":
+			data.Menu.Ntfy = c.page.T("À chaque dépense, rappel chaque semaine")
+		case data.Remind == "m":
+			data.Menu.Ntfy = c.page.T("À chaque dépense, rappel chaque mois")
+		default:
+			data.Menu.Ntfy = c.page.T("À chaque dépense")
+		}
+	}
 	return s.render(w, status, "reglages.html", data)
 }
 
-func (s *server) webSettings(w http.ResponseWriter, r *http.Request, c wctx) error {
-	return s.settingsPage(w, c, http.StatusOK, c.page.T(""))
+type personRow struct {
+	Member
+	State string
+}
+
+func (p page) personState(m Member) string {
+	state := p.T("1 part")
+	if m.Weight != 1 {
+		state = p.Tf("%v parts", m.Weight)
+	}
+	if !m.Activated {
+		state += ", " + p.T("Hors du partage")
+	}
+	if p.Me != nil && p.Me.ID == m.ID {
+		state += ", " + p.T("c’est toi")
+	}
+	return state
+}
+
+func (p page) count(n int, one, many string) string {
+	if n == 1 {
+		return p.T(one)
+	}
+	return p.Tf(many, n)
+}
+
+// menuStates : l'état actuel écrit sous chaque ligne du menu des réglages.
+type menuStates struct{ Repeats, Trash, Journal, People, Access, Lists, Budgets, Ntfy string }
+
+func (s *server) menuStates(c wctx) (m menuStates, err error) {
+	pid, zero, one := c.page.P.ID, int64(0), int64(1)
+	bills, err := s.st.Bills(pid, BillFilter{Deleted: &zero})
+	if err != nil {
+		return m, err
+	}
+	running, monthly := 0, 0.0
+	for _, b := range bills {
+		if _, ok := runningRepeat(b); ok {
+			running++
+			if b.CategoryID != categoryReimburse {
+				monthly += monthlyCost(b)
+			}
+		}
+	}
+	switch {
+	case running == 0:
+		m.Repeats = c.page.T("Aucune en cours")
+	case c.page.P.ArchivedTs != nil || s.demo || monthly == 0:
+		m.Repeats = c.page.count(running, "1 en cours", "%d en cours")
+	default:
+		m.Repeats = c.page.count(running, "1 en cours", "%d en cours") + c.page.Tf(", environ %s par mois", money(monthly))
+	}
+	trash, err := s.st.Bills(pid, BillFilter{Deleted: &one})
+	if err != nil {
+		return m, err
+	}
+	if m.Trash = c.page.count(len(trash), "1 dépense", "%d dépenses"); len(trash) == 0 {
+		m.Trash = c.page.T("Vide")
+	}
+	entries, err := s.st.Journal(pid, 1)
+	if err != nil {
+		return m, err
+	}
+	if len(entries) > 0 {
+		m.Journal = c.page.Tf("Dernière action le %s", time.Unix(entries[0].Ts, 0).Format("02/01/2006"))
+	}
+	var names []string
+	for _, x := range c.members {
+		names = append(names, x.Name)
+	}
+	if m.People = strings.Join(names, ", "); len(names) == 0 {
+		m.People = c.page.T("Personne pour l’instant")
+	}
+	if c.page.Level >= levelMaintainer {
+		categories, err := s.st.Labels(pid, labelSegments["categories"], "m")
+		if err != nil {
+			return m, err
+		}
+		modes, err := s.st.Labels(pid, labelSegments["moyens"], "m")
+		if err != nil {
+			return m, err
+		}
+		m.Lists = c.page.count(len(categories), "1 catégorie", "%d catégories") + ", " + c.page.count(len(modes), "1 moyen de paiement", "%d moyens de paiement")
+	}
+	return m, nil
+}
+
+func (s *server) webSettings(section string) whandler {
+	return func(w http.ResponseWriter, r *http.Request, c wctx) error {
+		return s.settingsPage(w, c, section, http.StatusOK, "")
+	}
 }
 
 func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -1806,21 +1937,22 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 	if id != 0 {
 		var ok bool
 		if m, ok = memberByID(c.members, id); !ok {
-			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette personne n’est plus dans le projet."))
+			return s.settingsPage(w, c, "personnes", http.StatusNotFound, c.page.T("Cette personne n’est plus dans le projet."))
 		}
 	}
+	c.at = "member-" + strconv.FormatInt(id, 10)
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	weight, parsed := parseAmount(r.PostFormValue("weight"))
 	for _, o := range c.members {
 		if o.Name == name && o.ID != id {
-			return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Il y a déjà « %s » dans ce projet.", name))
+			return s.settingsPage(w, c, "personnes", http.StatusUnprocessableEntity, c.page.Tf("Il y a déjà « %s » dans ce projet.", name))
 		}
 	}
 	switch {
 	case name == "" || len(name) > 100 || strings.Contains(name, "/"):
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Le nom est vide, trop long ou contient une barre oblique."))
+		return s.settingsPage(w, c, "personnes", http.StatusUnprocessableEntity, c.page.T("Le nom est vide, trop long ou contient une barre oblique."))
 	case !parsed || !okWeight(weight):
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Les parts de %s doivent être un nombre plus grand que zéro, un million au plus.", name))
+		return s.settingsPage(w, c, "personnes", http.StatusUnprocessableEntity, c.page.Tf("Les parts de %s doivent être un nombre plus grand que zéro, un million au plus.", name))
 	}
 	m.Name, m.Weight, m.Activated, m.LastChanged = name, weight, r.PostFormValue("activated") == "1", s.now()
 	if err := s.st.SaveMember(&m); err != nil {
@@ -1828,9 +1960,9 @@ func (s *server) webSaveMember(w http.ResponseWriter, r *http.Request, c wctx) e
 	}
 	s.record(c.page.P, c.actor, "member", name, 0, false)
 	if id == 0 {
-		return done(w, r, c.page.Base+"/reglages", "member-added")
+		return done(w, r, c.page.Base+"/reglages/personnes", "member-added")
 	}
-	return done(w, r, c.page.Base+"/reglages", "member-saved")
+	return done(w, r, c.page.Base+"/reglages/personnes", "member-saved")
 }
 
 // webClaimMember relie une personne du projet au compte connecté, si ni l'un ni l'autre n'est déjà lié.
@@ -1838,24 +1970,25 @@ func (s *server) webClaimMember(w http.ResponseWriter, r *http.Request, c wctx) 
 	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
 	m, ok := memberByID(c.members, id)
 	if !ok || m.UserID != nil || c.page.Me != nil {
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Cette personne est déjà liée à un compte, ou ton compte l’est déjà."))
+		return s.settingsPage(w, c, "personnes", http.StatusUnprocessableEntity, c.page.T("Cette personne est déjà liée à un compte, ou ton compte l’est déjà."))
 	}
 	m.UserID, m.LastChanged = &c.uid, s.now()
 	if err := s.st.SaveMember(&m); err != nil {
 		return err
 	}
-	return done(w, r, c.page.Base+"/reglages", "linked")
+	return done(w, r, c.page.Base+"/reglages/personnes", "linked")
 }
 
 func (s *server) webRenameProject(w http.ResponseWriter, r *http.Request, c wctx) error {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	if name == "" || len(name) > 100 {
-		return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Donne un nom au projet (100 caractères au plus)."))
+		c.at = "pname"
+		return s.settingsPage(w, c, "projet", http.StatusUnprocessableEntity, c.page.T("Donne un nom au projet (100 caractères au plus)."))
 	}
 	p := *c.page.P
 	p.Name, p.LastChanged = name, s.now()
 	if err := s.st.SaveProject(&p, false); err != nil {
 		return err
 	}
-	return done(w, r, c.page.Base+"/reglages", "renamed")
+	return done(w, r, c.page.Base+"/reglages/projet", "renamed")
 }

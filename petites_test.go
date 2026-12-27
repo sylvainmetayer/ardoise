@@ -229,7 +229,7 @@ func TestReminders(t *testing.T) {
 	if rec := (browser{t, srv.routes(), "bob"}).do("POST", "/p/maison/rappel", url.Values{"remind": {"w"}}); rec.Code != 403 {
 		t.Errorf("réglage par un non-admin : %d", rec.Code)
 	}
-	if loc := alice.post("/p/maison/rappel", url.Values{"remind": {"zzz"}}); loc != "/p/maison/reglages?ok=remind" {
+	if loc := alice.post("/p/maison/rappel", url.Values{"remind": {"zzz"}}); loc != "/p/maison/reglages/notifications?ok=remind" {
 		t.Errorf("arrivée : %q", loc)
 	}
 	if v, _ := srv.st.ProjectRemind("maison"); v != "" {
@@ -237,7 +237,7 @@ func TestReminders(t *testing.T) {
 	}
 	// Notifications du projet désactivées : rien ne part, la date de rappel n'avance pas.
 	alice.post("/p/maison/rappel", url.Values{"remind": {"w"}})
-	wants(t, alice.page("/p/maison/reglages"), `<option value="w" selected>`, "Rappeler les soldes à régler")
+	wants(t, alice.page("/p/maison/reglages/notifications"), `<option value="w" selected>`, "Rappeler les soldes à régler")
 	at2(30 * day)
 	srv.runReminders()
 	silentAll()
@@ -490,13 +490,13 @@ func TestBillFormHints(t *testing.T) {
 
 func TestArchiveAndLabelsFromSettings(t *testing.T) {
 	srv, alice, ms := petiteSetup(t)
-	if loc := alice.post("/p/maison/archiver", url.Values{"on": {"1"}}); loc != "/p/maison/reglages?ok=archived" {
+	if loc := alice.post("/p/maison/archiver", url.Values{"on": {"1"}}); loc != "/p/maison/reglages/projet?ok=archived" {
 		t.Fatalf("archiver : %s", loc)
 	}
 	if p, _ := srv.st.Project("maison"); p.ArchivedTs == nil {
 		t.Fatal("le projet n'est pas archivé")
 	}
-	if page := alice.do("GET", "/p/maison/reglages", nil).Body.String(); !strings.Contains(page, "Sortir le projet des archives") {
+	if page := alice.do("GET", "/p/maison/reglages/projet", nil).Body.String(); !strings.Contains(page, "Sortir le projet des archives") {
 		t.Error("la page ne propose pas de sortir des archives")
 	}
 	alice.post("/p/maison/archiver", nil)
@@ -506,15 +506,12 @@ func TestArchiveAndLabelsFromSettings(t *testing.T) {
 
 	for seg, table := range labelSegments {
 		before, _ := srv.st.Labels("maison", table, "m")
-		if loc := alice.post("/p/maison/"+seg, url.Values{"id": {"0"}, "name": {"Essai"}, "icon": {"🧪"}}); !strings.HasSuffix(loc, "ok=label-added&ouvert="+seg+"#liste-"+seg) {
+		if loc := alice.post("/p/maison/"+seg, url.Values{"id": {"0"}, "name": {"Essai"}, "icon": {"🧪"}}); !strings.HasSuffix(loc, "/reglages/listes?ok=label-added#liste-"+seg) {
 			t.Fatalf("%s, ajout : %s", seg, loc)
 		}
-		if page := alice.do("GET", "/p/maison/reglages?ok=label-added&ouvert="+seg, nil).Body.String(); strings.Count(page, ` open>`) != 1 || !strings.Contains(page, `id="liste-`+seg+`" open>`) {
-			t.Errorf("%s : après l'ajout, une seule liste doit rester ouverte", seg)
-		}
-		if page := alice.do("GET", "/p/maison/reglages?ouvert=autre", nil).Body.String(); strings.Contains(page, ` open>`) {
-			t.Errorf("%s : une valeur inconnue de ouvert ne doit rien ouvrir", seg)
-		}
+		// L'ancre d'avant mène toujours quelque part : sur le menu, et sur la page de la liste.
+		wants(t, alice.page("/p/maison/reglages"), `id="liste-`+seg+`"`)
+		wants(t, alice.page("/p/maison/reglages/listes"), `id="liste-`+seg+`"`)
 		after, _ := srv.st.Labels("maison", table, "m")
 		if len(after) != len(before)+1 {
 			t.Fatalf("%s : %d lignes après l'ajout, %d avant", seg, len(after), len(before))
@@ -548,7 +545,7 @@ func TestArchiveAndLabelsFromSettings(t *testing.T) {
 		if rec := alice.do("POST", "/p/autre-"+seg+"/"+seg+"/"+itoa(id)+"/supprimer", nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s, suppression depuis un autre projet : %d", seg, rec.Code)
 		}
-		if loc := alice.post("/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); !strings.HasSuffix(loc, "ok=label-removed&ouvert="+seg+"#liste-"+seg) {
+		if loc := alice.post("/p/maison/"+seg+"/"+itoa(id)+"/supprimer", nil); !strings.HasSuffix(loc, "/reglages/listes?ok=label-removed#liste-"+seg) {
 			t.Fatalf("%s, suppression : %s", seg, loc)
 		}
 		got, _ := srv.st.Bill("maison", b.ID)
