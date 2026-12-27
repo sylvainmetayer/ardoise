@@ -124,9 +124,22 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
 
     private val provisional = java.util.concurrent.atomic.AtomicLong()
 
+    // Par projet, les dépenses déjà décodées, retrouvées par leur texte exact : ouvrir un projet le relit plusieurs fois.
+    private val decoded = HashMap<String, Map<String, Bill>>()
+
+    /** Les dépenses d'un projet, corbeille comprise. La base se lit hors du verrou : une écriture en cours la fait attendre. */
+    private fun SQLiteDatabase.bills(pid: String): List<Bill> {
+        val texts = rows("SELECT json FROM bill WHERE pid=?", pid) { it.getString(0) }
+        return synchronized(decoded) {
+            val known = decoded[pid].orEmpty()
+            texts.associateWith { known[it] ?: parseBill(JSONObject(it)) }.also { decoded[pid] = it }.values.toList()
+        }
+    }
+
     /** Efface toute la copie : déconnexion, autre compte, autre serveur. */
     fun clear() = tx { db ->
         renamed.clear()
+        synchronized(decoded) { decoded.clear() }
         listOf("project", "member", "category", "mode", "bill", "outbox", "mark", "visit", "refusal").forEach { db.delete(it, null, null) }
     }
 
@@ -184,8 +197,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         val head = db.rows("SELECT $projectColumns, reimb, since, refused FROM project WHERE id=?", pid) {
             Triple(readProject(it), it.getLong(7) to !it.isNull(8), it.getInt(9))
         }.firstOrNull() ?: return null
-        val all = db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }
-            .sortedWith(compareByDescending<Bill> { it.timestamp }.thenByDescending { it.id })
+        val all = db.bills(pid).sortedWith(compareByDescending<Bill> { it.timestamp }.thenByDescending { it.id })
         val live = all.filter { !it.deleted }.map { it.id }.toSet()
         val prev = db.rows("SELECT prev FROM visit WHERE pid=?", pid) { it.getLong(0) }.firstOrNull()
         val fresh = if (prev == null) emptyMap() else db.rows("SELECT id, kind FROM mark WHERE pid=? AND ts>?", pid, prev.toString()) { it.getLong(0) to it.getInt(1) }
@@ -363,7 +375,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             // Projet oublié entre-temps (déconnexion pendant la lecture) : ne rien réécrire.
             if (db.rows("SELECT 1 FROM project WHERE id=?", pid) { 1 }.isEmpty()) return@tx
             val tracking = db.rows("SELECT since FROM project WHERE id=?", pid) { !it.isNull(0) }.first()
-            val known = if (tracking && answer.bills.isNotEmpty()) db.rows("SELECT json FROM bill WHERE pid=?", pid) { parseBill(JSONObject(it.getString(0))) }.associateBy { it.id } else emptyMap()
+            val known = if (tracking && answer.bills.isNotEmpty()) db.bills(pid).associateBy { it.id } else emptyMap()
             db.upsertProject(answer.project)
             db.update("project", ContentValues().apply { put("reimb", answer.reimbursementCategory); put("since", answer.nextSince) }, "id=?", arrayOf(pid))
             db.delete("member", "pid=?", arrayOf(pid))

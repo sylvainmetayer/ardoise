@@ -107,7 +107,7 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun synchronize(pid: String) = io {
         syncTurn.withLock {
             // Ouvert par une notification avant toute lecture de la liste : la copie ne connaît pas encore le projet.
-            if (base.load(pid) == null) base.saveProjects(api.projects())
+            if (base.projects().none { it.id == pid }) base.saveProjects(api.projects())
             synchronize(pid, base, api)
             base.sweepPieces()
         }

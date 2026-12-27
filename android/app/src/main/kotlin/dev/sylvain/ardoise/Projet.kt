@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -452,16 +453,20 @@ private fun Bills(
     val modes = remember(d.paymentModes) { d.paymentModes.associate { it.id to it.name } }
     val reimbursement = stringResource(R.string.bill_reimbursement)
     // Ce que la recherche lit d'une dépense : quoi, commentaire, montant, payeur, bénéficiaires, catégorie, moyen.
-    val texts = remember(d.bills, names, categories, modes, reimbursement) {
-        d.bills.associate { b ->
-            b.id to fold(
-                listOf(b.what, b.comment, String.format(Locale.ROOT, "%.2f", b.amount), names[b.payerId], categories[b.categoryId], modes[b.paymentModeId])
-                    .plus(b.owerIds.map { names[it] }).plus(if (d.isReimbursement(b)) reimbursement else null)
-                    .filterNotNull().joinToString(" "),
-            )
-        }
+    fun searchTexts() = d.bills.associate { b ->
+        b.id to fold(
+            listOf(b.what, b.comment, String.format(Locale.ROOT, "%.2f", b.amount), names[b.payerId], categories[b.categoryId], modes[b.paymentModeId])
+                .plus(b.owerIds.map { names[it] }).plus(if (d.isReimbursement(b)) reimbursement else null)
+                .filterNotNull().joinToString(" "),
+        )
     }
     var query by rememberSaveable { mutableStateOf("") }
+    // Préparé hors du fil de l'écran, que des milliers de dépenses figeraient ; nul : pas encore prêt. Une recherche
+    // restaurée (rotation) l'attend : une liste vide un instant perdrait la modification en masse et le défilement.
+    val restored = remember { if (query.isBlank()) null else searchTexts() }
+    val texts by produceState(restored, d.bills, names, categories, modes, reimbursement) {
+        value = withContext(Dispatchers.Default) { searchTexts() }
+    }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
     // Les filtres s'ajoutent à la recherche. 0 ou nul : tout.
     var fCategory by rememberSaveable { mutableStateOf(opening?.category) }
@@ -489,7 +494,7 @@ private fun Bills(
         if (fPeriod == 5) freeRange(fFrom, fTo, ZoneId.systemDefault()).let { Filter(fCategory, fMode, fPerson, it.first, it.second) }
         else Filter(fCategory, fMode, fPerson, start(from) ?: 0, start(to) ?: Long.MAX_VALUE)
     }
-    val bills = remember(d.bills, texts, query, filter) { d.bills.filter { filter.keeps(it) && found(query.trim(), texts[it.id].orEmpty()) } }
+    val bills = remember(d.bills, texts, query, filter) { d.bills.filter { filter.keeps(it) && (query.isBlank() || found(query.trim(), texts?.get(it.id).orEmpty())) } }
     if (filtering) {
         @Composable fun <T> group(title: Int, options: List<Pair<T, String>>, chosen: T?, pick: (T?) -> Unit) {
             if (options.isEmpty()) return
@@ -697,7 +702,7 @@ private fun Bills(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            if (bills.isEmpty()) item { Text(stringResource(R.string.search_none), Modifier.padding(16.dp)) }
+            if (bills.isEmpty()) item { if (query.isBlank() || texts != null) Text(stringResource(R.string.search_none), Modifier.padding(16.dp)) }
             else if (canWrite && !picking) item(key = "pick") { TextButton(onClick = { picking = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.bulk_start)) } }
         }
         items(bills, key = { it.id }) { b ->

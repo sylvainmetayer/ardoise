@@ -142,8 +142,10 @@ fun shares(members: List<Member>, b: Bill): Map<Long, Double> {
     return owers.associateWith { b.amount / total * weight.getValue(it) }
 }
 
+private val accents = Regex("\\p{M}") // compilée une fois : la recherche passe toutes les dépenses par fold
+
 /** Sans accents ni majuscules, la virgule lue comme un point : « resto » trouve « Restó », « 12,50 » trouve 12.50. */
-fun fold(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").replace(',', '.').lowercase()
+fun fold(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(accents, "").replace(',', '.').lowercase()
 
 /** Une recherche trouve une dépense quand chacun de ses mots est dans le texte de la dépense (déjà passé par fold). */
 fun found(query: String, text: String) = fold(query).split(' ').all { it in text }
