@@ -232,7 +232,11 @@ class ProjectsViewModel(private val depot: Depot) : ViewModel() {
     }
 }
 
+/** Un déplacement refusé ; missing : les personnes à ajouter d'abord dans project. */
+data class MoveFailed(val message: Int, val project: String = "", val missing: List<String> = emptyList())
+
 data class ProjectUi(
+    val moveFailed: MoveFailed? = null,
     val data: ProjectData? = null,
     val busy: Boolean = true,
     val status: Int = 0, // le message sous les onglets
@@ -341,6 +345,32 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
         try { bills.forEach { depot.saveBill(pid, it, ticket) } } finally { ticket?.delete() }
         depot.dropRefusal(pid, refusal.seq)
     }
+
+    /** Les autres projets en cours où ce compte peut saisir. */
+    suspend fun moveTargets(): List<Project> =
+        runCatching { depot.localProjects() }.getOrDefault(emptyList()).filter { it.id != pid && !it.archived && it.accessLevel >= 2 }
+
+    fun moveBill(id: Long, to: Project) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(busy = true) }
+            val e = runCatching { depot.moveBill(pid, id, to.id) }.exceptionOrNull()
+            _uiState.update {
+                val failed = when {
+                    e == null || e.lostSession() -> null
+                    e !is ApiException -> MoveFailed(R.string.error_network)
+                    e.missing.isNotEmpty() -> MoveFailed(R.string.move_missing, to.name, e.missing)
+                    // Un serveur d'avant le déplacement ne connaît pas la route.
+                    e.status == 404 -> MoveFailed(R.string.manage_missing)
+                    e.status == 403 -> MoveFailed(R.string.manage_forbidden)
+                    else -> MoveFailed(R.string.move_refused)
+                }
+                it.copy(busy = false, sessionLost = it.sessionLost || (e != null && e.lostSession()), moveFailed = failed)
+            }
+            refresh()
+        }
+    }
+
+    fun moveSeen() = _uiState.update { it.copy(moveFailed = null) }
 
     fun clearRefused() {
         viewModelScope.launch {

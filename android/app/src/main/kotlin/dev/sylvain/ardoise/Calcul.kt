@@ -283,17 +283,75 @@ fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill>
         if (mine.isEmpty()) return@mapNotNull null
         val detail = mine.filter { (i, _) -> i.label.isNotBlank() }
             .joinToString(", ") { (i, p) -> i.label.trim() + " " + String.format(java.util.Locale.getDefault(), "%.2f", p.getValue(m.id) / 100.0) }
-        val suffix = " (${m.name})"
-        model.copy(
-            what = model.what.take((300 - suffix.length).coerceAtLeast(0)) + suffix,
-            comment = listOf(model.comment, detail).filter { it.isNotEmpty() }.joinToString("\n").take(1000),
-            amount = mine.sumOf { (_, p) -> p.getValue(m.id) } / 100.0,
-            owerIds = listOf(m.id),
-        )
+        model.copy(comment = listOf(model.comment, detail).filter { it.isNotEmpty() }.joinToString("\n").take(1000))
+            .forOne(m, mine.sumOf { (_, p) -> p.getValue(m.id) })
     }
-    // Plusieurs dépenses : chacune retient le total du ticket, pour prévenir quand on le ressaisit (#64).
+    return withTicketTotal(bills)
+}
+
+/** La part d'une seule personne dans une saisie découpée : « quoi (nom) », pour elle seule, comme le site. */
+private fun Bill.forOne(m: Member, cents: Long): Bill {
+    val suffix = " (${m.name})"
+    return copy(what = what.take((300 - suffix.length).coerceAtLeast(0)) + suffix, amount = cents / 100.0, owerIds = listOf(m.id))
+}
+
+// Plusieurs dépenses : chacune retient le total du ticket, pour prévenir quand on le ressaisit (#64).
+private fun withTicketTotal(bills: List<Bill>): List<Bill> {
     val total = Math.round(bills.sumOf { it.amount } * 100) / 100.0
     return if (bills.size > 1) bills.map { it.copy(ticketTotal = total) } else bills
+}
+
+/** Les répartitions de la saisie, comme le champ « Répartition » du site. ITEMS passe par itemBills. */
+enum class Split { PARTS, AMOUNTS, PERSONAL, PERCENT, ITEMS }
+
+private fun cents(v: Double) = Math.round(v * 100)
+
+/** Ce qui reste à répartir : en points de pourcentage pour PERCENT, sinon en argent (négatif : on a dépassé). */
+fun splitRest(split: Split, total: Double, parts: Map<Long, Double>): Double =
+    if (split == Split.PERCENT) 100 - parts.values.sum() else (cents(total) - parts.values.sumOf { cents(it) }) / 100.0
+
+/** La règle du site : les montants font le total, les parts perso ne le dépassent pas, les pourcentages font 100 (à 0,01 près). */
+fun splitValid(split: Split, total: Double, parts: Map<Long, Double>): Boolean {
+    val rest = splitRest(split, total, parts)
+    return when (split) {
+        Split.AMOUNTS -> rest == 0.0
+        Split.PERSONAL -> rest >= 0
+        Split.PERCENT -> abs(rest) <= 0.01 + 1e-9
+        else -> true
+    }
+}
+
+/**
+ * Les dépenses d'une saisie « montants », « perso » ou « pourcentages » déjà acceptée par splitValid : une par personne
+ * et, pour les parts perso, le reste entre les bénéficiaires de model. Comme webSaveBill et pctToAmounts du serveur :
+ * le centime d'arrondi des pourcentages va au plus gros, le premier en cas d'égalité.
+ */
+fun splitBills(model: Bill, split: Split, parts: Map<Long, Double>, members: List<Member>): List<Bill> {
+    val total = cents(model.amount)
+    val each = members.associateWith { m ->
+        val v = parts[m.id] ?: 0.0
+        if (split == Split.PERCENT) Math.round(total * v / 100) else cents(v)
+    }.toMutableMap()
+    if (split == Split.PERCENT) members.maxByOrNull { parts[it.id] ?: 0.0 }?.let { big -> each[big] = each.getValue(big) + total - each.values.sum() }
+    val bills = members.mapNotNull { m -> each.getValue(m).takeIf { it > 0 }?.let { model.forOne(m, it) } }
+    val rest = total - each.values.sum()
+    return withTicketTotal(if (split == Split.PERSONAL && rest > 0) bills + model.copy(amount = rest / 100.0) else bills)
+}
+
+/**
+ * Comme suggere.js et Hints du serveur : la catégorie de la dépense la plus récente du même libellé, sans casse ni
+ * accents ; « Resto (Alice) » compte pour « Resto ». 0 : aucune.
+ */
+fun lastCategory(bills: List<Bill>, members: List<Member>, what: String): Long {
+    val wanted = fold(what.trim())
+    if (wanted.isEmpty()) return 0
+    val names = members.map { " (" + fold(it.name) + ")" }
+    fun key(s: String): String {
+        val k = fold(s.trim())
+        return names.firstOrNull { k.endsWith(it) }?.let { k.removeSuffix(it).trim() } ?: k
+    }
+    return bills.filter { !it.deleted && it.categoryId > 0 && key(it.what) == wanted }
+        .maxWithOrNull(compareBy({ it.timestamp }, { it.id }))?.categoryId ?: 0
 }
 
 /** La date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter ou que le projet a passées aux archives exclues ; nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */

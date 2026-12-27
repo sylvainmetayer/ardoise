@@ -372,4 +372,46 @@ class CalculTest {
         assertEquals(30.0, u.byCategory[1L]!!, 1e-9)
         assertNull(usualMonth(bills, month.minusMonths(1), paris, -11)) // deux mois entiers seulement
     }
+
+    private val trois = listOf(Member(1, "Alice", 1.0, true), Member(2, "Bruno", 1.0, true), Member(3, "Chloé", 1.0, true))
+    private fun saisie(amount: Double) = Bill(0, "Resto", "note", amount, 100, 1, listOf(1, 2, 3), 4, 0)
+    private fun centimes(bills: List<Bill>) = bills.sumOf { Math.round(it.amount * 100) }
+
+    @Test fun montantsALaMain() {
+        val parts = mapOf(1L to 10.10, 2L to 20.20)
+        assertTrue(splitValid(Split.AMOUNTS, 30.30, parts))
+        assertFalse(splitValid(Split.AMOUNTS, 30.31, parts))
+        val out = splitBills(saisie(30.30), Split.AMOUNTS, parts, trois)
+        assertEquals(listOf("Resto (Alice)", "Resto (Bruno)"), out.map { it.what })
+        assertEquals(listOf(listOf(1L), listOf(2L)), out.map { it.owerIds })
+        assertEquals(3030L, centimes(out))
+        assertEquals(30.30, out[0].ticketTotal, 0.0)
+    }
+
+    @Test fun partsPersoLeResteEstPartage() {
+        val out = splitBills(saisie(50.0), Split.PERSONAL, mapOf(2L to 12.5), trois)
+        assertEquals(listOf("Resto (Bruno)", "Resto"), out.map { it.what })
+        assertEquals(listOf(1L, 2L, 3L), out[1].owerIds)
+        assertEquals(5000L, centimes(out))
+        assertFalse(splitValid(Split.PERSONAL, 10.0, mapOf(2L to 12.5)))
+        // Aucune part perso : une dépense ordinaire.
+        assertEquals(listOf(saisie(50.0)), splitBills(saisie(50.0), Split.PERSONAL, emptyMap(), trois))
+    }
+
+    @Test fun pourcentagesAuCentime() {
+        val tiers = mapOf(1L to 33.33, 2L to 33.33, 3L to 33.33)
+        assertTrue(splitValid(Split.PERCENT, 100.0, tiers))
+        assertFalse(splitValid(Split.PERCENT, 100.0, mapOf(1L to 99.0)))
+        // Comme le serveur : le centime qui manque va au plus gros pourcentage, au premier à égalité.
+        assertEquals(listOf(33.34, 33.33, 33.33), splitBills(saisie(100.0), Split.PERCENT, tiers, trois).map { it.amount })
+        for (total in listOf(0.01, 0.05, 10.0, 99.99, 1234.57)) assertEquals(Math.round(total * 100), centimes(splitBills(saisie(total), Split.PERCENT, tiers, trois)))
+    }
+
+    @Test fun categorieDeLaDerniereFois() {
+        fun b(id: Long, what: String, t: Long, cat: Long, deleted: Boolean = false) = Bill(id, what, "", 1.0, t, 1, listOf(1), cat, 0, deleted)
+        val bills = listOf(b(1, "Café", 100, 4), b(2, "cafe (Alice)", 200, 5), b(3, "Café", 300, 6, deleted = true), b(4, "Café", 400, -11))
+        assertEquals(5L, lastCategory(bills, trois, " CAFÉ "))
+        assertEquals(0L, lastCategory(bills, trois, "Thé"))
+        assertEquals(0L, lastCategory(bills, trois, ""))
+    }
 }
