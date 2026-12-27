@@ -29,11 +29,12 @@ const shift = Math.floor(Date.now() / 1000) - seed.exported_at;
 seed.exported_at += shift;
 for (const bill of seed.bills) bill.timestamp += shift;
 writeFileSync(join(dir, 'seed.json'), JSON.stringify(seed));
-execFileSync(bin, ['import-project', '-db', db, 'demo', join(dir, 'seed.json')], { stdio: 'inherit' });
+// import-project affiche l'identifiant du projet créé, qui est aussi son adresse.
+const projet = `/p/${execFileSync(bin, ['import-project', '-db', db, 'demo', join(dir, 'seed.json')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()}`;
 
-// Une page par route de lecture ; /p/1 est le projet importé, /compte et /projets n'en dépendent pas.
-const pages = ['/projets', '/compte', '/hors-ligne', '/p/1', '/p/1/soldes', '/p/1/soldes/1', '/p/1/ajouter', '/p/1/d/1',
-  '/p/1/stats', '/p/1/journal', '/p/1/reglages', '/p/1/corbeille', '/p/1/repetees', '/p/1/actual'];
+// Une page par route de lecture ; /compte et /projets ne dépendent pas du projet importé.
+const pages = ['/projets', '/compte', '/hors-ligne', ...['', '/soldes', '/soldes/1', '/ajouter', '/d/1', '/stats', '/journal',
+  '/reglages', '/corbeille', '/repetees', '/actual'].map(p => projet + p)];
 const urls = [];
 for (const path of pages) {
   urls.push(`${base}${path}`);
@@ -80,8 +81,14 @@ for (let i = 0; i < 50 && !serverDied && !up; i++) {
   up = await fetch(`${base}/status.php`).then(r => r.ok, () => false);
   if (!up) await new Promise(r => setTimeout(r, 200));
 }
+// pa11y-ci contrôle aussi bien une page d'erreur : une adresse qui ne répond pas 200 est un échec ici.
+const absentes = [];
+if (up) for (const path of pages) if ((await fetch(base + path)).status !== 200) absentes.push(path);
 if (!up || serverDied) {
   console.error(`Le serveur n'a pas démarré sur ${base}`);
+  stop(1);
+} else if (absentes.length) {
+  console.error(`Pages introuvables : ${absentes.join(', ')}`);
   stop(1);
 } else {
   const pa11y = spawn(process.execPath, [pa11yCi, '--config', join(dir, 'pa11yci.json')], { stdio: 'inherit' });
