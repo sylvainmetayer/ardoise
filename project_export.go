@@ -68,9 +68,10 @@ type exportBill struct {
 	RepeatAllActive bool    `json:"repeat_all_active"`
 	RepeatUntil     *string `json:"repeat_until"`
 	RepeatSkip      string  `json:"repeat_skip,omitempty"`
-	RepeatDay       int64   `json:"repeat_day,omitempty"`   // le jour du mois visé quand la date a reculé (31 devenu 30) ; absent des fichiers plus anciens
-	TicketTotal     float64 `json:"ticket_total,omitempty"` // le total du ticket découpé dont elle vient ; absent des fichiers plus anciens
-	Deleted         bool    `json:"deleted"`                // dans la corbeille
+	RepeatResume    string  `json:"repeat_resume,omitempty"` // le jour où le projet est sorti des archives ; absent des fichiers plus anciens
+	RepeatDay       int64   `json:"repeat_day,omitempty"`    // le jour du mois visé quand la date a reculé (31 devenu 30) ; absent des fichiers plus anciens
+	TicketTotal     float64 `json:"ticket_total,omitempty"`  // le total du ticket découpé dont elle vient ; absent des fichiers plus anciens
+	Deleted         bool    `json:"deleted"`                 // dans la corbeille
 }
 
 type exportBudget struct {
@@ -120,7 +121,7 @@ func (s *server) webExportJSON(w http.ResponseWriter, r *http.Request, c wctx) e
 	}
 	for _, b := range bills {
 		f.Bills = append(f.Bills, exportBill{b.ID, b.What, b.Amount, b.Timestamp, b.PayerID, b.OwerIDs, b.CategoryID,
-			b.PaymentModeID, b.PaymentMode, b.Comment, b.Repeat, b.RepeatFreq, b.RepeatAllActive != 0, b.RepeatUntil, b.RepeatSkip, b.RepeatDay, b.TicketTotal, b.Deleted != 0})
+			b.PaymentModeID, b.PaymentMode, b.Comment, b.Repeat, b.RepeatFreq, b.RepeatAllActive != 0, b.RepeatUntil, b.RepeatSkip, b.RepeatResume, b.RepeatDay, b.TicketTotal, b.Deleted != 0})
 	}
 	caps, err := s.st.Budgets(pid)
 	if err != nil {
@@ -244,7 +245,7 @@ func validateProject(f *projectFile) *importErr {
 			okUntil = perr == nil
 		}
 		if !okText(b.What, maxBillWhat) || !okText(b.Comment, maxComment) || math.IsNaN(b.Amount) || math.IsInf(b.Amount, 0) ||
-			math.Abs(b.Amount) >= 1e9 || !okTimestamp(b.Timestamp) || !okRepeat || !okPM || !okUntil || !validSkip(b.RepeatSkip) ||
+			math.Abs(b.Amount) >= 1e9 || !okTimestamp(b.Timestamp) || !okRepeat || !okPM || !okUntil || !validSkip(b.RepeatSkip) || !validSkip(b.RepeatResume) ||
 			!(b.TicketTotal >= 0 && b.TicketTotal < 1e9) || // écrit ainsi, NaN est refusé aussi
 			b.RepeatFreq < 0 || b.RepeatFreq > 1000 || b.RepeatDay < 0 || b.RepeatDay > 31 || len(b.OwerIDs) > maxImportMembers {
 			return bad(inv, where)
@@ -345,7 +346,7 @@ func (s *Store) ImportProject(f *projectFile, uid string, now int64) (string, er
 	for _, e := range f.Bills {
 		b := Bill{ProjectID: pid, What: e.What, Comment: e.Comment, Amount: e.Amount, Timestamp: e.Timestamp, PayerID: members[e.PayerID],
 			CategoryID: labels["categories"][e.CategoryID], PaymentModeID: labels["payment_modes"][e.PaymentModeID],
-			PaymentMode: e.PaymentMode, Repeat: e.Repeat, RepeatFreq: max(e.RepeatFreq, 1), RepeatUntil: e.RepeatUntil, RepeatSkip: e.RepeatSkip, RepeatDay: e.RepeatDay, TicketTotal: e.TicketTotal, LastChanged: now}
+			PaymentMode: e.PaymentMode, Repeat: e.Repeat, RepeatFreq: max(e.RepeatFreq, 1), RepeatUntil: e.RepeatUntil, RepeatSkip: e.RepeatSkip, RepeatResume: e.RepeatResume, RepeatDay: e.RepeatDay, TicketTotal: e.TicketTotal, LastChanged: now}
 		if b.PaymentMode == "" {
 			b.PaymentMode = "n"
 		}

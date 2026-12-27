@@ -5,11 +5,12 @@ import (
 	"time"
 )
 
-// nextRepeat rend la date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter exclues.
+// nextRepeat rend la date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter ou
+// que le projet a passées aux archives exclues.
 func nextRepeat(b Bill) (time.Time, bool) {
 	for {
 		next, ok := stepRepeat(b)
-		if !ok || next.Format("2006-01-02") > b.RepeatSkip {
+		if day := next.Format("2006-01-02"); !ok || day > b.RepeatSkip && day >= b.RepeatResume {
 			return next, ok
 		}
 		b.RepeatDay, b.Timestamp = wantedDay(b), next.Unix()
@@ -147,7 +148,7 @@ func (s *server) repeatBill(b Bill) error {
 		}
 		nb := b
 		nb.ID, nb.Timestamp, nb.LastChanged = 0, next.Unix(), now
-		nb.RepeatSkip = ""
+		nb.RepeatSkip, nb.RepeatResume = "", ""
 		// Gardé seulement quand la date a reculé, et pour le mois ou l'an : les autres pas ne s'en servent pas.
 		if nb.RepeatDay = wantedDay(b); (b.Repeat != "m" && b.Repeat != "y") || int64(next.Day()) >= nb.RepeatDay {
 			nb.RepeatDay = 0
@@ -163,39 +164,6 @@ func (s *server) repeatBill(b Bill) error {
 	}
 	if created { // une seule notification, même après un long rattrapage
 		s.notify(&p, "Ardoise", "repeat")
-	}
-	return nil
-}
-
-// skipMissed saute les occurrences échues d'un projet qu'on sort des archives : la répétition reprend à la prochaine
-// date, sans créer d'un coup celles de toute la période. À appeler avant de désarchiver, sinon runRepeats passe devant.
-func (s *server) skipMissed(projectID string) error {
-	bills, err := s.st.RepeatingBills()
-	if err != nil {
-		return err
-	}
-	now := s.now()
-	today := time.Unix(now, 0).Format("2006-01-02")
-	for _, b := range bills {
-		if b.ProjectID != projectID {
-			continue
-		}
-		skip := b.RepeatSkip
-		for at := b; ; {
-			next, ok := nextRepeat(at)
-			day := next.Format("2006-01-02")
-			if !ok || day >= today || (b.RepeatUntil != nil && *b.RepeatUntil != "" && day > *b.RepeatUntil) {
-				break
-			}
-			skip, at.RepeatDay, at.Timestamp = day, wantedDay(at), next.Unix()
-		}
-		if skip == b.RepeatSkip {
-			continue
-		}
-		b.RepeatSkip, b.LastChanged = skip, now
-		if _, err := s.st.SetRepeat(&b, b.Repeat); err != nil {
-			return err
-		}
 	}
 	return nil
 }

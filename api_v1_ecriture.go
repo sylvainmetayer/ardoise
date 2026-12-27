@@ -63,6 +63,9 @@ func apiBill(b Bill, attached bool) map[string]any {
 	if b.RepeatSkip != "" {
 		m["repeat_skip"] = b.RepeatSkip
 	}
+	if b.RepeatResume != "" {
+		m["repeat_resume"] = b.RepeatResume
+	}
 	if b.RepeatDay > 0 {
 		m["repeat_day"] = b.RepeatDay
 	}
@@ -202,7 +205,9 @@ func (s *server) apiApplyBill(b *Bill, in apiBillInput, create bool) ([]int64, s
 	// Un saut qui ne sautera rien n'est pas gardé en silence : la répétition est passée à une dépense plus récente
 	// pendant que l'appli était hors ligne, ou la date est déjà derrière.
 	if in.RepeatSkip != nil && *in.RepeatSkip != "" {
-		if next, ok := stepRepeat(*b); !ok || *in.RepeatSkip < next.Format("2006-01-02") {
+		bare := *b
+		bare.RepeatSkip = ""
+		if next, ok := nextRepeat(bare); !ok || *in.RepeatSkip < next.Format("2006-01-02") {
 			return nil, "repeat_skip must be an upcoming date of an expense that still repeats", nil
 		}
 	}
