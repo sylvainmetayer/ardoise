@@ -3,6 +3,7 @@
 //
 //   node check.mjs
 //
+// Puis relit chaque page sur un téléphone de 320 px au texte doublé : rien ne doit dépasser à droite ni à gauche.
 // Construit le serveur, l'amorce comme le fait la démonstration publique (import-project, puis -demo -dev-user),
 // et passe chaque page à pa11y-ci. Le navigateur est PUPPETEER_EXECUTABLE_PATH (CI : google-chrome).
 import { spawn, execFileSync } from 'node:child_process';
@@ -93,5 +94,35 @@ if (!up || serverDied) {
 } else {
   const pa11y = spawn(process.execPath, [pa11yCi, '--config', join(dir, 'pa11yci.json')], { stdio: 'inherit' });
   pa11y.on('error', err => { console.error(err); stop(1); });
-  pa11y.on('exit', code => stop(code ?? 1));
+  pa11y.on('exit', async code => {
+    const trop = await debordements().catch(err => [err.stack]);
+    if (trop.length) console.error(`Texte doublé sur 320 px, éléments hors de l'écran :\n${trop.join('\n')}`);
+    stop(code || (trop.length ? 1 : 0));
+  });
+}
+
+async function debordements() {
+  // puppeteer vient avec pa11y : la même version pilote le même navigateur.
+  const puppeteer = createRequire(pa11yCi)('puppeteer');
+  const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 320, height: 640, isMobile: true, hasTouch: true });
+    await page.setExtraHTTPHeaders({ 'Accept-Language': 'fr' });
+    const trop = [];
+    for (const path of [...pages, `${projet}?sel=1`, ...['personnes', 'listes', 'acces', 'plafonds', 'projet'].map(p => `${projet}/reglages/${p}`)]) {
+      await page.goto(base + path);
+      trop.push(...await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+        for (const d of document.querySelectorAll('details')) d.open = true;
+        return [...document.querySelectorAll('body *')].filter(e => {
+          const { left, right, width } = e.getBoundingClientRect();
+          return width && (left < -1 || right > document.documentElement.clientWidth + 1) && !e.closest('svg');
+        }).map(e => `${location.pathname}${location.search} : <${e.localName} class="${e.className}"> ${e.textContent.trim().slice(0, 40)}`);
+      }));
+    }
+    return trop;
+  } finally {
+    await browser.close();
+  }
 }
