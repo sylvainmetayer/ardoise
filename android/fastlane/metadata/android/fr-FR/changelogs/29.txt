@@ -1,0 +1,6 @@
+• Répartir une dépense par montants, en pourcentages ou avec des parts personnelles
+• Déplacer une dépense vers un autre projet
+• Votre solde dans chaque projet, et le total
+• Statistiques plus complètes, journal des actions
+• Réglages du projet rangés en pages : nom, archivage, personnes, catégories, notifications
+• Corbeille : supprimer une dépense pour de bon, ou tout vider
