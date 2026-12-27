@@ -177,7 +177,7 @@ class CalculTest {
         assertEquals(0.63, parseAmount("5/8")!!, 1e-9)
         assertEquals(1.5, parseAmount("10−8,5")!!, 1e-9)
         java.util.Locale.setDefault(java.util.Locale.FRANCE)
-        assertEquals("0,00 €", money(-0.001, "€"))
+        assertEquals("0,00\u00A0€", money(-0.001, "€"))
         assertEquals("-3,50", money(-3.5, ""))
     }
 

@@ -16,20 +16,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
@@ -53,8 +58,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -125,7 +131,7 @@ internal fun showDate(d: LocalDate): String = d.format(DateTimeFormatter.ofLocal
 /** Un montant à deux décimales dans la langue du téléphone, suivi de la devise du projet. */
 fun money(v: Double, currency: String): String {
     val shown = if (abs(v) < 0.005) 0.0 else v // pas de « -0,00 »
-    return String.format(Locale.getDefault(), "%.2f", shown) + if (currency.isBlank()) "" else " $currency"
+    return String.format(Locale.getDefault(), "%.2f", shown) + if (currency.isBlank()) "" else "\u00A0$currency" // insécable : la devise ne passe pas seule à la ligne
 }
 
 /** Un solde avec son signe : « +12,50 € » à recevoir, « -3,00 € » à payer. */
@@ -336,38 +342,42 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     }
     Scaffold(
         topBar = {
-            BoardBar(
-                d?.project?.name.orEmpty(),
-                navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
-                actions = {
-                    // Deux boutons ne laissaient plus la place du nom du projet.
-                    if (tab != 0 || d == null) TextButton(onClick = { vm.refresh() }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
-                    else Box {
-                        TextButton(onClick = { more = true }) { Text(stringResource(R.string.more)) }
-                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.refresh)) }, onClick = { more = false; vm.refresh() }, enabled = !busy)
-                            listOf("repeats" to R.string.repeats_title, "trash" to R.string.trash_title, "journal" to R.string.journal_title).forEach { (to, label) ->
-                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { more = false; section = to })
+            Column {
+                BoardBar(
+                    d?.project?.name.orEmpty(),
+                    navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
+                    actions = {
+                        // Deux boutons ne laissaient plus la place du nom du projet.
+                        if (tab != 0 || d == null) TextButton(onClick = { vm.refresh() }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
+                        else Box {
+                            TextButton(onClick = { more = true }) { Text(stringResource(R.string.more)) }
+                            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.refresh)) }, onClick = { more = false; vm.refresh() }, enabled = !busy)
+                                listOf("repeats" to R.string.repeats_title, "trash" to R.string.trash_title, "journal" to R.string.journal_title).forEach { (to, label) ->
+                                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { more = false; section = to })
+                                }
+                            }
+                        }
+                    },
+                )
+                // Les onglets prolongent le bandeau d'ardoise. Un quart de la largeur chacun, plus si un grand texte
+                // le demande : la rangée défile alors, sans couper les mots.
+                OnBoard {
+                    BoxWithConstraints(Modifier.background(Board.background).windowInsetsPadding(ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal))) {
+                        PrimaryScrollableTabRow(selectedTabIndex = tab, containerColor = Board.background, contentColor = Board.Ink, edgePadding = 0.dp, minTabWidth = maxWidth / 4) {
+                            listOf(R.string.tab_bills, R.string.tab_balances, R.string.tab_stats, R.string.tab_project).forEachIndexed { i, label ->
+                                Tab(selected = tab == i, onClick = { tab = i; opening = null }, text = { Text(stringResource(label), maxLines = 1, softWrap = false) })
                             }
                         }
                     }
-                },
-            )
+                }
+            }
         },
         floatingActionButton = {
             if (canWrite && tab < 2) ExtendedFloatingActionButton(onClick = { editing = 0 }) { Text(stringResource(R.string.bill_add)) }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            // Les onglets prolongent le bandeau d'ardoise.
-            OnBoard {
-                PrimaryTabRow(selectedTabIndex = tab, containerColor = Board.background, contentColor = Board.Ink) {
-                    Tab(selected = tab == 0, onClick = { tab = 0; opening = null }, text = { Text(stringResource(R.string.tab_bills)) })
-                    Tab(selected = tab == 1, onClick = { tab = 1; opening = null }, text = { Text(stringResource(R.string.tab_balances)) })
-                    Tab(selected = tab == 2, onClick = { tab = 2; opening = null }, text = { Text(stringResource(R.string.tab_stats)) })
-                    Tab(selected = tab == 3, onClick = { tab = 3; opening = null }, text = { Text(stringResource(R.string.tab_project)) })
-                }
-            }
             if (busy) Loading()
             if (status != 0) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(status) }
             if (d == null) return@Column
