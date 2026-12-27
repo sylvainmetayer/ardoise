@@ -139,15 +139,18 @@ func (s *server) webSaveLabel(seg, table string) whandler {
 		id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
 		name, icon := strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("icon"))
 		err := s.st.SaveLabel(pid, table, id, name, icon, s.now())
+		if !errors.Is(err, errNotFound) {
+			c.at = seg + "-" + strconv.FormatInt(id, 10)
+		}
 		switch {
 		case errors.Is(err, errLabelInvalid):
-			return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Le nom est vide ou trop long, ou l’icône est trop longue."))
+			return s.settingsPage(w, c, "listes", http.StatusUnprocessableEntity, c.page.T("Le nom est vide ou trop long, ou l’icône est trop longue."))
 		case errors.Is(err, errLabelTaken):
-			return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.Tf("Il y a déjà « %s » dans ce projet.", name))
+			return s.settingsPage(w, c, "listes", http.StatusUnprocessableEntity, c.page.Tf("Il y a déjà « %s » dans ce projet.", name))
 		case errors.Is(err, errLabelFull):
-			return s.settingsPage(w, c, http.StatusUnprocessableEntity, c.page.T("Cette liste est pleine."))
+			return s.settingsPage(w, c, "listes", http.StatusUnprocessableEntity, c.page.T("Cette liste est pleine."))
 		case errors.Is(err, errNotFound):
-			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
+			return s.settingsPage(w, c, "listes", http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
 		case err != nil:
 			return err
 		}
@@ -155,7 +158,7 @@ func (s *server) webSaveLabel(seg, table string) whandler {
 		if id == 0 {
 			code = "label-added"
 		}
-		return done(w, r, c.page.Base+"/reglages", code+"&ouvert="+seg+"#liste-"+seg)
+		return done(w, r, c.page.Base+"/reglages/listes", code+"#liste-"+seg)
 	}
 }
 
@@ -167,9 +170,9 @@ func (s *server) webDeleteLabel(seg, table string) whandler {
 			return err
 		}
 		if !ok {
-			return s.settingsPage(w, c, http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
+			return s.settingsPage(w, c, "listes", http.StatusNotFound, c.page.T("Cette ligne n’existe plus."))
 		}
-		return done(w, r, c.page.Base+"/reglages", "label-removed&ouvert="+seg+"#liste-"+seg)
+		return done(w, r, c.page.Base+"/reglages/listes", "label-removed#liste-"+seg)
 	}
 }
 
@@ -180,7 +183,7 @@ func (s *server) webArchive(w http.ResponseWriter, r *http.Request, c wctx) erro
 	if r.PostFormValue("on") == "1" {
 		code = "archived"
 		if p.ArchivedTs != nil { // déjà archivé : la date d'origine reste
-			return done(w, r, c.page.Base+"/reglages", code)
+			return done(w, r, c.page.Base+"/reglages/projet", code)
 		}
 		p.ArchivedTs = &now
 	} else {
@@ -195,5 +198,5 @@ func (s *server) webArchive(w http.ResponseWriter, r *http.Request, c wctx) erro
 	if err := s.st.SaveProject(&p, false); err != nil {
 		return err
 	}
-	return done(w, r, c.page.Base+"/reglages", code)
+	return done(w, r, c.page.Base+"/reglages/projet", code)
 }

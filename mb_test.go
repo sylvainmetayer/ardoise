@@ -285,7 +285,7 @@ func TestLinkQRCode(t *testing.T) {
 	links, _ := srv.st.Links("trip")
 	token := links[0].Token
 
-	page := alice.page(base + "/reglages")
+	page := alice.page(base + "/reglages/acces")
 	qrURL := fmt.Sprintf("%s/liens/%d/qr.png", base, links[0].ID)
 	wants(t, page, "cospend://ardoise.example/index.php/apps/cospend/"+token+"/no-pass", `href="cospend://ardoise.example/`,
 		`src="`+qrURL+`"`, `alt="Code QR du lien MoneyBuster de Bruno"`, "Ouvrir dans MoneyBuster")
@@ -318,7 +318,7 @@ func TestLinkQRCode(t *testing.T) {
 	}
 	// Sans adresse publique : ni lien ni image.
 	srv.publicURL = ""
-	if page := alice.page(base + "/reglages"); strings.Contains(page, "cospend://") || strings.Contains(page, `class="qr"`) {
+	if page := alice.page(base + "/reglages/acces"); strings.Contains(page, "cospend://") || strings.Contains(page, `class="qr"`) {
 		t.Error("QR ou lien affiché sans adresse publique")
 	}
 	if rec := alice.do("GET", qrURL, nil); rec.Code != 404 {

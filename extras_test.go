@@ -173,7 +173,7 @@ func TestExtras(t *testing.T) {
 	if len(links) != 1 || len(links[0].Token) != 32 {
 		t.Fatalf("liens : %v", links)
 	}
-	wants(t, alice.page(base+"/reglages"), "https://ardoise.example/i/"+links[0].Token)
+	wants(t, alice.page(base+"/reglages/acces"), "https://ardoise.example/i/"+links[0].Token)
 	guest := browser{t, h, ""}
 	g := "/i/" + links[0].Token
 	body := guest.page(g)

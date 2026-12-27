@@ -150,7 +150,7 @@ func TestBudgetFormAndStats(t *testing.T) {
 	base := "/p/maison"
 	cats, _ := srv.st.Labels("maison", "categories", "a")
 	c1, c2 := itoa(cats[0].ID), itoa(cats[1].ID)
-	wants(t, alice.page(base+"/reglages"), "Plafonds par catégorie", `name="budget-`+c1+`"`)
+	wants(t, alice.page(base+"/reglages/plafonds"), "Plafonds du mois", `name="budget-`+c1+`"`)
 
 	// Valeurs refusées : rien n'est enregistré, l'erreur est rendue sur le champ, la saisie est gardée.
 	for _, bad := range []string{"abc", "-5", "1e3", "NaN", "Inf", "1000000000"} {
@@ -177,10 +177,10 @@ func TestBudgetFormAndStats(t *testing.T) {
 	}
 
 	// Un plafond, un vide, puis 0 est permis.
-	if loc := alice.post(base+"/budgets", url.Values{"budget-" + c1: {"100,50"}, "budget-" + c2: {""}}); loc != base+"/reglages?ok=budgets" {
+	if loc := alice.post(base+"/budgets", url.Values{"budget-" + c1: {"100,50"}, "budget-" + c2: {""}}); loc != base+"/reglages/plafonds?ok=budgets" {
 		t.Fatalf("arrivée : %q", loc)
 	}
-	wants(t, alice.page(base+"/reglages"), `value="100.5"`)
+	wants(t, alice.page(base+"/reglages/plafonds"), `value="100.5"`)
 	wants(t, alice.page(base+"/stats"), "Plafonds du mois", "0 % du plafond") // visibles avant la première dépense
 	ms, _ := srv.st.Members("maison", 0)
 	id := itoa(ms[0].ID)

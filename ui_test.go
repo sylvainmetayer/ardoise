@@ -108,9 +108,9 @@ func TestGuestLinkConfirmAndJournal(t *testing.T) {
 	links, _ := srv.st.Links("maison")
 	id := itoa(links[0].ID)
 
-	page := alice.page(base + "/reglages")
+	page := alice.page(base + "/reglages/acces")
 	// Un lien = un <details> fermé ; le retrait demande une confirmation dans un second <details>, sans script.
-	i := strings.Index(page, `<summary>Zoé, Saisie</summary>`)
+	i := strings.Index(page, `<summary><span class="two">Zoé<span>Saisie</span></span></summary>`)
 	if i < 0 || strings.Contains(page[i-30:i], "open") {
 		t.Fatalf("lien d'invité pas dans un details fermé")
 	}
@@ -154,30 +154,73 @@ func TestSettingsLayout(t *testing.T) {
 	alice.post(base+"/liens", url.Values{"member": {itoa(ms[1].ID)}, "level": {"2"}})
 	links, _ := srv.st.Links("maison")
 
-	page := alice.page(base + "/reglages")
-	// Un nom accessible distinct par ligne ; l'affichage n'est plus là, il est dans le compte ; le rare est replié.
-	wants(t, page, `aria-label="Nom : Zoé"`, `aria-label="Nom : alice"`, `aria-label="Parts : Zoé"`, `<summary>Autres réglages</summary>`)
-	if strings.Contains(page, "data-set-mode") || strings.Contains(page, `name="lang"`) {
-		t.Error("l'affichage reste dans les réglages d'un compte")
+	// Le menu : aucun formulaire, l'état de chaque page sous sa ligne ; l'affichage est dans le compte.
+	menu := alice.page(base + "/reglages")
+	wants(t, menu, "alice, Zoé", "1 compte, 1 lien d’invité", "Dernière action le", "Vide", "Aucune en cours")
+	if strings.Contains(menu, "<form") || strings.Contains(menu, "data-set-mode") {
+		t.Error("le menu a des formulaires ou l'affichage")
 	}
-	if strings.Index(page, "Autres réglages") > strings.Index(page, "Renommer") || strings.Index(page, "Personnes") > strings.Index(page, "Autres réglages") {
-		t.Error("ordre des sections")
+	// Un nom accessible distinct par champ.
+	wants(t, alice.page(base+"/reglages/personnes"), `aria-label="Nom : Zoé"`, `aria-label="Nom : alice"`, `aria-label="Parts : Zoé"`, "2 parts")
+	// L'erreur est à côté du champ, sa ligne ouverte, et pas en tête de page.
+	rec := alice.do("POST", base+"/membres", url.Values{"id": {itoa(ms[1].ID)}, "name": {"Zoé"}, "weight": {"0"}})
+	body := rec.Body.String()
+	if rec.Code != 422 || strings.Count(body, `<details class="more" open>`) != 1 || strings.Contains(body, `class="notice" role="alert"`) {
+		t.Errorf("parts refusées : %d", rec.Code)
 	}
+	wants(t, body, `<p class="help help-error" role="alert">`, "doivent être un nombre plus grand que zéro")
 	wants(t, alice.page("/compte"), "Affichage", "data-set-mode", `name="lang"`)
 	if strings.Contains(alice.page("/compte"), `<h2>Langue`) {
 		t.Error("la langue n'a plus de titre à part")
 	}
 
-	// L'invité : ses personnes en texte, plus de formulaires désactivés, et l'affichage là où il est.
+	// Chaque niveau : le menu ne montre que ce qui s'ouvre, et le serveur refuse le reste.
+	pages := map[string]int{"listes": levelMaintainer, "acces": levelAdmin, "plafonds": levelAdmin, "notifications": levelAdmin, "projet": levelAdmin}
+	for level, user := range map[int]string{levelViewer: "lea", levelParticipant: "paul", levelMaintainer: "marc", levelAdmin: "ada"} {
+		b := browser{t, h, user}
+		b.page("/projets")
+		if err := srv.st.SetUserShare("maison", user, level); err != nil {
+			t.Fatal(err)
+		}
+		menu := b.page(base + "/reglages")
+		wants(t, menu, base+"/repetees", base+"/corbeille", base+"/journal", base+"/reglages/personnes")
+		for section, need := range pages {
+			if rec := b.do("GET", base+"/reglages/"+section, nil); (rec.Code == 200) != (level >= need) {
+				t.Errorf("%s, %s : code %d", user, section, rec.Code)
+			}
+			// Les plafonds n'ont de ligne que s'il y a des catégories.
+			if got := strings.Contains(menu, base+"/reglages/"+section); got != (level >= need) {
+				t.Errorf("%s : ligne %s montrée %v", user, section, got)
+			}
+		}
+		if got := strings.Contains(menu, base+"/actual"); got != (level >= levelParticipant) {
+			t.Errorf("%s : ligne Actual %v", user, got)
+		}
+		if got := strings.Contains(b.page(base+"/reglages/personnes"), `name="weight"`); got != (level >= levelMaintainer) {
+			t.Errorf("%s : formulaires des personnes %v", user, got)
+		}
+	}
+
+	// L'invité : un menu très court, ses personnes en texte, et l'affichage en bas.
 	g := "/i/" + links[0].Token
-	body := (browser{t, h, ""}).page(g + "/reglages")
-	wants(t, body, "Zoé", "Parts : 2", `data-set-mode`, `action="`+g+`/langue"`)
-	if strings.Contains(body, "disabled") || strings.Contains(body, `name="weight"`) {
-		t.Error("l'invité voit encore des formulaires désactivés")
+	guest := browser{t, h, ""}
+	body = guest.page(g + "/reglages")
+	wants(t, body, g+"/repetees", g+"/corbeille", g+"/journal", g+"/reglages/personnes", g+"/export.csv", `data-set-mode`, `action="`+g+`/langue"`, "À propos")
+	for section := range pages {
+		if strings.Contains(body, "/reglages/"+section) {
+			t.Errorf("invité : ligne %s montrée", section)
+		}
+		if rec := guest.do("GET", g+"/reglages/"+section, nil); rec.Code != 404 {
+			t.Errorf("invité, %s : code %d", section, rec.Code)
+		}
 	}
-	if strings.Contains(body, "Liens d’invité") || strings.Contains(body, "Renommer") {
-		t.Error("l'invité voit les réglages d'administration")
+	people := guest.page(g + "/reglages/personnes")
+	wants(t, people, "Zoé", "2 parts, c’est toi")
+	if strings.Contains(people, "<form") {
+		t.Error("l'invité voit des formulaires")
 	}
+	wants(t, guest.do("GET", g+"/reglages", nil, "Accept-Language", "en").Body.String(), "Repeated expenses", "Who takes part")
+	wants(t, guest.page(g), g+"/repetees", `<summary class="btn btn-quiet">Plus</summary>`)
 }
 
 func TestResultCount(t *testing.T) {

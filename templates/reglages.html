@@ -1,44 +1,128 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.P.Name}}</h1></div>
-{{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
+{{if .Section}}<div class="page-head"><h1>{{.Heading}}</h1><a class="btn btn-quiet" href="{{.Base}}/reglages">{{.T "Retour"}}</a></div>
+{{else}}<div class="page-head"><h1>{{.P.Name}}</h1></div>{{end}}
+{{if and .Error (not .At)}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
+
+{{if eq .Section ""}}
 <section class="stack">
-  <h2>{{.T "Personnes"}}</h2>
-  {{if .Can 3}}
-  {{range .Members}}
-  <form class="inline" method="post" action="{{$.Base}}/membres">
-    <input type="hidden" name="id" value="{{.ID}}">
-    <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
-    <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}" aria-label="{{$.T "Parts"}} : {{.Name}}"></div>
-    <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}} aria-label="{{$.T "Dans le partage"}} : {{.Name}}"> {{$.T "Dans le partage"}}</label>
-    <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
-  </form>
-  {{if and (not $.Me) (not .UserID) ($.Can 2) (not $.Guest)}}<form method="post" action="{{$.Base}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
-  {{end}}
-  <form class="inline" method="post" action="{{.Base}}/membres">
-    <input type="hidden" name="id" value="0"><input type="hidden" name="activated" value="1">
-    <div class="field"><label for="name-new">{{.T "Nouvelle personne"}}</label><input class="input" id="name-new" name="name" autocomplete="off" required maxlength="100"></div>
-    <div class="field"><label for="weight-new">{{.T "Parts"}}</label><input class="input num" id="weight-new" name="weight" inputmode="decimal" autocomplete="off" value="1"></div>
-    <button class="btn btn-primary" type="submit">{{.T "Ajouter"}}</button>
-  </form>
-  {{else}}
-  <ul class="rows">
-    {{range .Members}}<li class="settle">
-      <span>{{.Name}} <span class="small muted">{{$.T "Parts"}} : {{.Weight}}{{if not .Activated}}, {{$.T "Hors du partage"}}{{end}}</span></span>
-      {{if and (not $.Me) (not .UserID) ($.Can 2) (not $.Guest)}}<form method="post" action="{{$.Base}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
-    </li>{{end}}
+  <h2 class="group">{{.T "Dépenses"}}</h2>
+  <ul class="menu">
+    <li><a href="{{.Base}}/repetees"><span class="two">{{.T "Dépenses répétées"}}<span>{{.Menu.Repeats}}</span></span></a></li>
+    <li><a href="{{.Base}}/corbeille"><span class="two">{{.T "Corbeille"}}<span>{{.Menu.Trash}}</span></span></a></li>
+    <li><a href="{{.Base}}/journal"><span class="two">{{.T "Journal"}}<span>{{.Menu.Journal}}</span></span></a></li>
+    {{if and (.Can 2) (not .Guest) (not .Demo)}}<li><a href="{{.Base}}/actual"><span class="two">{{.T "Ajouter depuis Actual Budget ou TREK"}}</span></a></li>{{end}}
   </ul>
+</section>
+<section class="stack">
+  <h2 class="group">{{.T "Qui participe"}}</h2>
+  <ul class="menu">
+    <li><a href="{{.Base}}/reglages/personnes"><span class="two">{{.T "Personnes"}}<span>{{.Menu.People}}</span></span></a></li>
+    {{if .Can 4}}<li><a href="{{.Base}}/reglages/acces"><span class="two">{{.T "Accès au projet"}}<span>{{.Menu.Access}}</span></span></a></li>{{end}}
+  </ul>
+</section>
+<section class="stack">
+  <h2 class="group">{{.T "Projet"}}</h2>
+  <ul class="menu">
+    {{if .Can 3}}<li id="liste-categories"><a id="liste-moyens" href="{{.Base}}/reglages/listes"><span class="two">{{.T "Catégories et moyens de paiement"}}<span>{{.Menu.Lists}}</span></span></a></li>{{end}}
+    {{if .Can 4}}
+    {{if .Budgets}}<li><a href="{{.Base}}/reglages/plafonds"><span class="two">{{.T "Plafonds du mois"}}<span>{{.Menu.Budgets}}</span></span></a></li>{{end}}
+    <li><a href="{{.Base}}/reglages/notifications"><span class="two">{{.T "Notifications"}}<span>{{.Menu.Ntfy}}</span></span></a></li>
+    <li><a href="{{.Base}}/reglages/projet"><span class="two">{{.T "Nom, export et archivage"}}{{if .P.ArchivedTs}}<span>{{.T "Ce projet est archivé."}}</span>{{end}}</span></a></li>
+    {{else}}<li><a href="{{.Base}}/export.csv"><span class="two">{{.T "Exporter en CSV"}}</span></a></li>{{end}}
+  </ul>
+</section>
+{{if .Guest}}{{template "display" .}}{{template "about" .}}{{end}}
+
+{{else if eq .Section "personnes"}}
+<section class="stack">
+  <div class="menu">
+  {{range .People}}
+  {{$claim := and (not $.Me) (not .UserID) ($.Can 2) (not $.Guest)}}
+  {{$at := printf "member-%d" .ID}}
+  {{if or ($.Can 3) $claim}}
+  <details class="more"{{if eq $.At $at}} open{{end}}>
+    <summary><span class="two">{{.Name}}<span>{{.State}}</span></span></summary>
+    <div>
+      {{if $.Can 3}}
+      <form class="inline" method="post" action="{{$.Base}}/membres">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <div class="field"><label for="name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
+        <div class="field"><label for="weight-{{.ID}}">{{$.T "Parts"}}</label><input class="input num" id="weight-{{.ID}}" name="weight" inputmode="decimal" autocomplete="off" value="{{.Weight}}" aria-label="{{$.T "Parts"}} : {{.Name}}"></div>
+        <label class="check"><input type="checkbox" name="activated" value="1"{{if .Activated}} checked{{end}} aria-label="{{$.T "Dans le partage"}} : {{.Name}}"> {{$.T "Dans le partage"}}</label>
+        <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
+      </form>
+      {{if eq $.At $at}}<p class="help help-error" role="alert">{{$.Error}}</p>{{end}}
+      {{end}}
+      {{if $claim}}<form method="post" action="{{$.Base}}/moi"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-quiet" type="submit">{{$.T "C’est moi"}} : {{.Name}}</button></form>{{end}}
+    </div>
+  </details>
+  {{else}}<ul class="menu"><li><span class="two">{{.Name}}<span>{{.State}}</span></span></li></ul>{{end}}
   {{end}}
+  {{if .Can 3}}
+  <details class="more"{{if or (not .Members) (eq .At "member-0")}} open{{end}}>
+    <summary><span class="two">{{.T "Ajouter une personne"}}</span></summary>
+    <div>
+      <form class="inline" method="post" action="{{.Base}}/membres">
+        <input type="hidden" name="id" value="0"><input type="hidden" name="activated" value="1">
+        <div class="field"><label for="name-new">{{.T "Nouvelle personne"}}</label><input class="input" id="name-new" name="name" autocomplete="off" required maxlength="100"></div>
+        <div class="field"><label for="weight-new">{{.T "Parts"}}</label><input class="input num" id="weight-new" name="weight" inputmode="decimal" autocomplete="off" value="1"></div>
+        <button class="btn btn-primary" type="submit">{{.T "Ajouter"}}</button>
+      </form>
+      {{if eq .At "member-0"}}<p class="help help-error" role="alert">{{.Error}}</p>{{end}}
+    </div>
+  </details>
+  {{end}}
+  </div>
   <p class="small muted">{{.T "Les parts règlent le partage : avec 2 parts, une personne paie le double d’une personne à 1 part. Changer une part recalcule aussi les anciennes dépenses."}}</p>
 </section>
-{{if .Can 4}}
+
+{{else if eq .Section "acces"}}
 <section class="stack">
-  <h2>{{.T "Liens d’invité"}}</h2>
+  <h2 class="group">{{.T "Avec un compte"}}</h2>
+  <div class="menu">
+    <ul class="menu"><li><span class="two">{{.Owner}}<span>{{.T "Propriétaire"}}</span></span></li></ul>
+    {{range .Shares}}{{$lvl := print .AccessLevel}}
+    <details class="more">
+      <summary><span class="two">{{.UserID}}<span>{{range $.Levels}}{{if eq .Value $lvl}}{{.Label}}{{end}}{{end}}</span></span></summary>
+      <div>
+        <form class="inline" method="post" action="{{$.Base}}/partages">
+          <input type="hidden" name="user" value="{{.UserID}}">
+          <div class="field"><label for="lvl-{{.ID}}">{{.UserID}}</label><select class="select" id="lvl-{{.ID}}" name="level">
+            {{range $.Levels}}<option value="{{.Value}}"{{if eq .Value $lvl}} selected{{end}}>{{.Label}}</option>{{end}}
+            <option value="0">{{$.T "Retirer le partage"}}</option>
+          </select></div>
+          <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.UserID}}">{{$.T "Enregistrer"}}</button>
+        </form>
+      </div>
+    </details>
+    {{end}}
+    {{if .Users}}
+    <details class="more">
+      <summary><span class="two">{{.T "Partager avec un compte"}}</span></summary>
+      <div>
+        <form class="inline" method="post" action="{{.Base}}/partages">
+          <div class="field"><label for="share-user">{{.T "Partager avec"}}</label><select class="select" id="share-user" name="user">
+            {{range .Users}}<option value="{{.}}">{{.}}</option>{{end}}
+          </select></div>
+          <div class="field"><label for="share-level">{{.T "Accès"}}</label><select class="select" id="share-level" name="level">
+            {{range .Levels}}<option value="{{.Value}}"{{if eq .Value "2"}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select></div>
+          <button class="btn" type="submit">{{.T "Partager"}}</button>
+        </form>
+      </div>
+    </details>
+    {{end}}
+  </div>
+  {{if not .Users}}<p class="small muted">{{.T "Un compte apparaît ici dès sa première connexion à Ardoise."}}</p>{{end}}
+</section>
+<section class="stack">
+  <h2 class="group">{{.T "Par lien, sans compte"}}</h2>
   <p class="small muted">{{.T "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne."}}</p>
   {{if .Links}}{{if (index .Links 0).MB}}<p class="small muted">{{.T "Sur le téléphone de la personne : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR)."}}</p>{{end}}{{end}}
-  <div>
+  <div class="menu">
   {{range .Links}}
   <details class="more">
-    <summary>{{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}, {{if eq .Level 1}}{{$.T "Lecture"}}{{else}}{{$.T "Saisie"}}{{end}}</summary>
+    <summary><span class="two">{{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}<span>{{if eq .Level 1}}{{$.T "Lecture"}}{{else}}{{$.T "Saisie"}}{{end}}</span></span></summary>
     <div>
       <div class="field"><label for="link-{{.ID}}">{{$.T "Lien d’invité"}}</label><input class="input" id="link-{{.ID}}" readonly value="{{.URL}}"></div>
       {{if .MB}}
@@ -56,67 +140,71 @@
     </div>
   </details>
   {{end}}
-  </div>
   {{if .Members}}
-  <form class="inline" method="post" action="{{.Base}}/liens">
-    <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member">
-      {{range .Members}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-    </select></div>
-    <div class="field"><label for="link-level">{{.T "Accès"}}</label><select class="select" id="link-level" name="level">
-      <option value="2">{{.T "Saisie"}}</option><option value="1">{{.T "Lecture"}}</option>
-    </select></div>
-    <button class="btn" type="submit">{{.T "Créer le lien"}}</button>
-  </form>
-  {{end}}
-</section>
-{{end}}
-{{range $l := .Lists}}
-<details class="more" id="liste-{{$l.Seg}}"{{if or $.Error (eq $.Open $l.Seg)}} open{{end}}>
-  <summary>{{$.T $l.Title}}</summary>
-  <div class="stack">
-  {{range $l.Rows}}
-  <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
-    <input type="hidden" name="id" value="{{.ID}}">
-    <div class="field"><label for="{{$l.Seg}}-icon-{{.ID}}">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-{{.ID}}" name="icon" autocomplete="off" size="4" maxlength="8" value="{{.Icon}}" aria-label="{{$.T "Icône"}} : {{.Name}}"></div>
-    <div class="field"><label for="{{$l.Seg}}-name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="{{$l.Seg}}-name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
-    <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
-  </form>
-  <details class="more">
-    <summary>{{$.Tf "Supprimer %s" .Name}}</summary>
+  <details class="more"{{if eq .At "link-new"}} open{{end}}>
+    <summary><span class="two">{{.T "Créer un lien"}}</span></summary>
     <div>
-      <p>{{$.T $l.Note}} {{$.T "C’est sans retour."}}</p>
-      <form method="post" action="{{$.Base}}/{{$l.Seg}}/{{.ID}}/supprimer"><button class="btn" type="submit">{{$.Tf "Oui, supprimer %s" .Name}}</button></form>
+      <form class="inline" method="post" action="{{.Base}}/liens">
+        <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member">
+          {{range .Members}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select></div>
+        <div class="field"><label for="link-level">{{.T "Accès"}}</label><select class="select" id="link-level" name="level">
+          <option value="2">{{.T "Saisie"}}</option><option value="1">{{.T "Lecture"}}</option>
+        </select></div>
+        <button class="btn" type="submit">{{.T "Créer le lien"}}</button>
+      </form>
+      {{if eq .At "link-new"}}<p class="help help-error" role="alert">{{.Error}}</p>{{end}}
     </div>
   </details>
   {{end}}
-  <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
-    <input type="hidden" name="id" value="0">
-    <div class="field"><label for="{{$l.Seg}}-icon-new">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-new" name="icon" autocomplete="off" size="4" maxlength="8"></div>
-    <div class="field"><label for="{{$l.Seg}}-name-new">{{$.T $l.New}}</label><input class="input" id="{{$l.Seg}}-name-new" name="name" autocomplete="off" required maxlength="100"></div>
-    <button class="btn btn-primary" type="submit">{{$.T "Ajouter"}}</button>
-  </form>
   </div>
-</details>
-{{end}}
-{{if .Can 4}}
-<details class="more"{{if .Error}} open{{end}}>
-  <summary>{{.T "Autres réglages"}}</summary>
-  <div>
-<section class="stack">
-  <h2>{{.T "Projet"}}</h2>
-  <form class="inline" method="post" action="{{.Base}}/nom">
-    <div class="field"><label for="pname">{{.T "Nom du projet"}}</label><input class="input" id="pname" name="name" autocomplete="off" value="{{.P.Name}}" required maxlength="100"></div>
-    <button class="btn" type="submit">{{.T "Renommer"}}</button>
-  </form>
-  <form class="inline" method="post" action="{{.Base}}/archiver">
-    {{if .P.ArchivedTs}}<button class="btn" type="submit">{{.T "Sortir le projet des archives"}}</button>
-    {{else}}<input type="hidden" name="on" value="1"><button class="btn" type="submit">{{.T "Archiver le projet"}}</button>{{end}}
-  </form>
-  <p class="small muted">{{if .P.ArchivedTs}}{{.T "Ce projet est archivé."}} {{end}}{{.T "Un projet archivé reste consultable, passe sous « Projets archivés » dans la liste, et ses rappels comme ses dépenses répétées s’arrêtent. À sa sortie des archives, les dépenses répétées manquées ne sont pas créées."}}</p>
 </section>
-{{if .Budgets}}
+
+{{else if eq .Section "listes"}}
+{{range $l := .Lists}}
+<section class="stack" id="liste-{{$l.Seg}}">
+  <h2 class="group">{{$.T $l.Title}}</h2>
+  <div class="menu">
+  {{range $l.Rows}}{{$at := printf "%s-%d" $l.Seg .ID}}
+  <details class="more"{{if eq $.At $at}} open{{end}}>
+    <summary><span class="two">{{.Icon}} {{.Name}}</span></summary>
+    <div>
+      <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <div class="field"><label for="{{$l.Seg}}-icon-{{.ID}}">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-{{.ID}}" name="icon" autocomplete="off" size="4" maxlength="8" value="{{.Icon}}" aria-label="{{$.T "Icône"}} : {{.Name}}"></div>
+        <div class="field"><label for="{{$l.Seg}}-name-{{.ID}}">{{$.T "Nom"}}</label><input class="input" id="{{$l.Seg}}-name-{{.ID}}" name="name" autocomplete="off" value="{{.Name}}" required maxlength="100" aria-label="{{$.T "Nom"}} : {{.Name}}"></div>
+        <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.Name}}">{{$.T "Enregistrer"}}</button>
+      </form>
+      {{if eq $.At $at}}<p class="help help-error" role="alert">{{$.Error}}</p>{{end}}
+      <details class="more">
+        <summary>{{$.Tf "Supprimer %s" .Name}}</summary>
+        <div>
+          <p>{{$.T $l.Note}} {{$.T "C’est sans retour."}}</p>
+          <form method="post" action="{{$.Base}}/{{$l.Seg}}/{{.ID}}/supprimer"><button class="btn" type="submit">{{$.Tf "Oui, supprimer %s" .Name}}</button></form>
+        </div>
+      </details>
+    </div>
+  </details>
+  {{end}}
+  {{$new := printf "%s-0" $l.Seg}}
+  <details class="more"{{if eq $.At $new}} open{{end}}>
+    <summary><span class="two">{{$.T $l.New}}</span></summary>
+    <div>
+      <form class="inline" method="post" action="{{$.Base}}/{{$l.Seg}}">
+        <input type="hidden" name="id" value="0">
+        <div class="field"><label for="{{$l.Seg}}-icon-new">{{$.T "Icône"}}</label><input class="input" id="{{$l.Seg}}-icon-new" name="icon" autocomplete="off" size="4" maxlength="8"></div>
+        <div class="field"><label for="{{$l.Seg}}-name-new">{{$.T $l.New}}</label><input class="input" id="{{$l.Seg}}-name-new" name="name" autocomplete="off" required maxlength="100"></div>
+        <button class="btn btn-primary" type="submit">{{$.T "Ajouter"}}</button>
+      </form>
+      {{if eq $.At $new}}<p class="help help-error" role="alert">{{$.Error}}</p>{{end}}
+    </div>
+  </details>
+  </div>
+</section>
+{{end}}
+
+{{else if eq .Section "plafonds"}}
 <section class="stack">
-  <h2>{{.T "Plafonds par catégorie"}}</h2>
   <p class="small muted">{{.T "Un plafond mensuel en euros par catégorie, facultatif : laisse vide pour ne pas en fixer. Si les notifications sont activées, ntfy prévient à 80 % et à 100 % du plafond."}}</p>
   <form class="stack" method="post" action="{{.Base}}/budgets">
     {{range .Budgets}}
@@ -127,36 +215,9 @@
     <button class="btn" type="submit">{{.T "Enregistrer les plafonds"}}</button>
   </form>
 </section>
-{{end}}
+
+{{else if eq .Section "notifications"}}
 <section class="stack">
-  <h2>{{.T "Partages"}}</h2>
-  <p class="small muted">{{.T "Propriétaire"}} : {{.Owner}}</p>
-  {{range .Shares}}
-  <form class="inline" method="post" action="{{$.Base}}/partages">
-    <input type="hidden" name="user" value="{{.UserID}}">
-    <div class="field"><label for="lvl-{{.ID}}">{{.UserID}}</label><select class="select" id="lvl-{{.ID}}" name="level">
-      {{$lvl := print .AccessLevel}}{{range $.Levels}}<option value="{{.Value}}"{{if eq .Value $lvl}} selected{{end}}>{{.Label}}</option>{{end}}
-      <option value="0">{{$.T "Retirer le partage"}}</option>
-    </select></div>
-    <button class="btn" type="submit" aria-label="{{$.T "Enregistrer"}} {{.UserID}}">{{$.T "Enregistrer"}}</button>
-  </form>
-  {{end}}
-  {{if .Users}}
-  <form class="inline" method="post" action="{{.Base}}/partages">
-    <div class="field"><label for="share-user">{{.T "Partager avec"}}</label><select class="select" id="share-user" name="user">
-      {{range .Users}}<option value="{{.}}">{{.}}</option>{{end}}
-    </select></div>
-    <div class="field"><label for="share-level">{{.T "Accès"}}</label><select class="select" id="share-level" name="level">
-      {{range .Levels}}<option value="{{.Value}}"{{if eq .Value "2"}} selected{{end}}>{{.Label}}</option>{{end}}
-    </select></div>
-    <button class="btn" type="submit">{{.T "Partager"}}</button>
-  </form>
-  {{else}}
-  <p class="small muted">{{.T "Un compte apparaît ici dès sa première connexion à Ardoise."}}</p>
-  {{end}}
-</section>
-<section class="stack">
-  <h2>{{.T "Notifications"}}</h2>
   {{if .NtfyReady}}
   <form class="inline" method="post" action="{{.Base}}/ntfy">
     <label class="check"><input type="checkbox" name="ntfy" value="1"{{if .Ntfy}} checked{{end}}> {{.T "Prévenir par ntfy à chaque dépense ajoutée, modifiée ou supprimée"}}</label>
@@ -175,19 +236,23 @@
   <p class="small muted">{{.T "ntfy n’est pas configuré sur ce serveur."}}</p>
   {{end}}
 </section>
-  </div>
-</details>
-{{end}}
+
+{{else if eq .Section "projet"}}
 <section class="stack">
-  <h2>{{.T "Suivi"}}</h2>
+  <form class="inline" method="post" action="{{.Base}}/nom">
+    <div class="field"><label for="pname">{{.T "Nom du projet"}}</label><input class="input" id="pname" name="name" autocomplete="off" value="{{.P.Name}}" required maxlength="100"></div>
+    <button class="btn" type="submit">{{.T "Renommer"}}</button>
+  </form>
+  {{if eq .At "pname"}}<p class="help help-error" role="alert">{{.Error}}</p>{{end}}
   <div class="inline">
-    <a class="btn" href="{{.Base}}/corbeille">{{.T "Corbeille"}}</a>
-    <a class="btn" href="{{.Base}}/repetees">{{.T "Dépenses répétées"}}</a>
-    <a class="btn" href="{{.Base}}/journal">{{.T "Journal"}}</a>
-    {{if and (.Can 2) (not .Guest) (not .Demo)}}<a class="btn" href="{{.Base}}/actual">{{.T "Ajouter depuis Actual Budget ou TREK"}}</a>{{end}}
     <a class="btn" href="{{.Base}}/export.csv">{{.T "Exporter en CSV"}}</a>
-    {{if .Can 4}}<a class="btn" href="{{.Base}}/export.json" download>{{.T "Exporter le projet (JSON)"}}</a>{{end}}
+    <a class="btn" href="{{.Base}}/export.json" download>{{.T "Exporter le projet (JSON)"}}</a>
   </div>
+  <form class="inline" method="post" action="{{.Base}}/archiver">
+    {{if .P.ArchivedTs}}<button class="btn" type="submit">{{.T "Sortir le projet des archives"}}</button>
+    {{else}}<input type="hidden" name="on" value="1"><button class="btn" type="submit">{{.T "Archiver le projet"}}</button>{{end}}
+  </form>
+  <p class="small muted">{{if .P.ArchivedTs}}{{.T "Ce projet est archivé."}} {{end}}{{.T "Un projet archivé reste consultable, passe sous « Projets archivés » dans la liste, et ses rappels comme ses dépenses répétées s’arrêtent. À sa sortie des archives, les dépenses répétées manquées ne sont pas créées."}}</p>
 </section>
-{{if .Guest}}{{template "display" .}}{{template "about" .}}{{end}}
+{{end}}
 {{template "foot" .}}

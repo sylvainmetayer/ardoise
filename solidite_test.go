@@ -146,7 +146,7 @@ func TestProjectExportImportRoundTrip(t *testing.T) {
 	if rec := (browser{t, h, "carol"}).do("GET", "/p/maison/export.json", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("export par un inconnu : %d", rec.Code)
 	}
-	wants(t, alice.page("/p/maison/reglages"), "/p/maison/export.json")
+	wants(t, alice.page("/p/maison/reglages/projet"), "/p/maison/export.json")
 
 	rec := alice.do("GET", "/p/maison/export.json", nil)
 	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {

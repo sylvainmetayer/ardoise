@@ -1,10 +1,14 @@
 {{template "head" .}}
-<div class="page-head"><h1>{{.P.Name}}</h1>{{if not .Guest}}<a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a>{{end}}</div>
+<div class="page-head"><h1>{{.P.Name}}</h1><div class="head-acts">
+  <details class="drop"><summary class="btn btn-quiet">{{.T "Plus"}}</summary>
+    <ul><li><a href="{{.Base}}/repetees">{{.T "Dépenses répétées"}}</a></li><li><a href="{{.Base}}/corbeille">{{.T "Corbeille"}}</a></li><li><a href="{{.Base}}/journal">{{.T "Journal"}}</a></li></ul>
+  </details>
+  {{if not .Guest}}<a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a>{{end}}</div></div>
 {{if not .HasMembers}}
 <div class="empty">
   <h2>{{.T "L’ardoise est vide"}}</h2>
   <p>{{.T "Ajoute d’abord les personnes qui partagent les frais, puis la première dépense."}}</p>
-  <a class="btn btn-primary" href="{{.Base}}/reglages">{{.T "Ajouter des personnes"}}</a>
+  <a class="btn btn-primary" href="{{.Base}}/reglages/personnes">{{.T "Ajouter des personnes"}}</a>
 </div>
 {{else}}
 {{if .Me}}<div class="board">
