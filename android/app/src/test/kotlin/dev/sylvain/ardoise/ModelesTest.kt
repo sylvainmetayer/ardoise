@@ -61,6 +61,14 @@ private class FakeDepot : Depot {
     override suspend fun links(pid: String): List<GuestLink> { net(); return guests.toList() }
     override suspend fun newLink(pid: String, memberId: Long, level: Int): GuestLink { net(); return GuestLink(7, "Zoé", level, "https://ardoise.example/i/jeton").also { guests += it } }
     override suspend fun deleteLink(pid: String, id: Long) { net(); guests.removeAll { it.id == id } }
+    override suspend fun claim(pid: String, member: Long) { net(); calls += "claim $member" }
+    override suspend fun updateProject(pid: String, name: String?, archived: Boolean?) { net(); calls += "project $name $archived" }
+    override suspend fun access(pid: String): Access { net(); return Access("alice", emptyList(), listOf("bob")) }
+    override suspend fun setShare(pid: String, user: String, level: Int): Access { net(); calls += "share $user $level"; return Access("alice", listOf(AccountShare(user, level)), emptyList()) }
+    override suspend fun notifications(pid: String): Notifications { net(); return Notifications(true, false, "") }
+    override suspend fun setNotifications(pid: String, ntfy: Boolean, remind: String): Notifications { net(); return Notifications(true, ntfy, remind) }
+    override suspend fun purge(pid: String, id: Long) { net(); calls += "purge $id" }
+    override suspend fun emptyTrash(pid: String) { net(); calls += "empty" }
 }
 
 /** Une fausse porte : un serveur qui propose son fournisseur d'identité, un coffre qui refuse à la demande. */
@@ -171,6 +179,23 @@ class ModelesTest {
         }
         vm.moveSeen()
         assertNull(vm.uiState.value.moveFailed)
+    }
+
+    @Test fun reglagesDuProjet() {
+        val depot = FakeDepot()
+        val vm = ProjectViewModel(depot, "p")
+        vm.claim(3)
+        vm.rename("Maison")
+        vm.archive(true)
+        vm.setShare("bob", 2)
+        vm.setNotifications(true, "w")
+        vm.purge(9)
+        vm.emptyTrash()
+        assertEquals(listOf("claim 3", "project Maison null", "project null true", "share bob 2", "purge 9", "empty"), depot.calls.filter { c -> listOf("claim", "project", "share", "purge", "empty").any { c.startsWith(it) } })
+        assertEquals(0, vm.uiState.value.manageError)
+        depot.failure = ApiException(404, "unknown route") // serveur plus ancien
+        vm.purge(9)
+        assertEquals(R.string.manage_missing, vm.uiState.value.manageError)
     }
 
     @Test fun journalDuProjet() = kotlinx.coroutines.test.runTest {

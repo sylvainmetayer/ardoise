@@ -166,9 +166,8 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     var retry by remember { mutableStateOf<Refusal?>(null) } // la saisie refusée que la personne corrige
     var settling by remember { mutableStateOf<Transfer?>(null) }
     var opening by rememberSaveable { mutableStateOf<Opening?>(null) } // la catégorie touchée dans les stats : la liste s'ouvre déjà filtrée
-    var listing by rememberSaveable { mutableStateOf(false) } // l'écran des dépenses répétées
-    var labelling by rememberSaveable { mutableStateOf(false) } // les catégories et les moyens de paiement
-    var journaling by rememberSaveable { mutableStateOf(false) } // le journal du projet
+    var section by rememberSaveable { mutableStateOf("") } // la page des réglages ouverte ; vide : les onglets
+    var more by remember { mutableStateOf(false) } // le menu « Plus » de l'onglet Dépenses
     val kept = rememberSaveableStateHolder() // la période des stats, retrouvée au retour
 
     // À l'ouverture, et à chaque retour dans l'appli.
@@ -286,19 +285,16 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         }
     }
 
-    if (d != null && listing) {
-        BackHandler { listing = false }
-        RepeatsScreen(d, canWrite, busy, onBack = { listing = false }, onSave = { vm.saveBill(it) }, onOpen = { editing = it })
-        return
-    }
-    if (d != null && labelling) {
-        BackHandler { labelling = false }
-        LabelsScreen(vm, d, ui, onBack = { labelling = false })
-        return
-    }
-    if (d != null && journaling) {
-        BackHandler { journaling = false }
-        JournalScreen(vm, onBack = { journaling = false })
+    if (d != null && section != "") {
+        val back = { section = "" }
+        BackHandler(onBack = back)
+        when (section) {
+            "repeats" -> RepeatsScreen(d, canWrite, busy, onBack = back, onSave = { vm.saveBill(it) }, onOpen = { editing = it })
+            "labels" -> LabelsScreen(vm, d, ui, onBack = back)
+            "journal" -> JournalScreen(vm, onBack = back)
+            "trash" -> TrashScreen(vm, d, ui, onBack = back)
+            else -> SettingsScreen(section, vm, d, ui, me, onBack = back)
+        }
         return
     }
     BackHandler(onBack = onBack)
@@ -342,7 +338,17 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             BoardBar(
                 d?.project?.name.orEmpty(),
                 navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
-                actions = { TextButton(onClick = { vm.refresh() }, enabled = !busy) { Text(stringResource(R.string.refresh)) } },
+                actions = {
+                    TextButton(onClick = { vm.refresh() }, enabled = !busy) { Text(stringResource(R.string.refresh)) }
+                    if (tab == 0 && d != null) Box {
+                        TextButton(onClick = { more = true }) { Text(stringResource(R.string.more)) }
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            listOf("repeats" to R.string.repeats_title, "trash" to R.string.trash_title, "journal" to R.string.journal_title).forEach { (to, label) ->
+                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { more = false; section = to })
+                            }
+                        }
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -397,14 +403,13 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
-                    Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onRestore = { b -> vm.restoreBill(b)
-                    }, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history) { editing = it }
+                    Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history, onTrash = { section = "trash" }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
                     kept.SaveableStateProvider("stats") { StatsTab(d, ui.budgets) { opening = it; tab = 0 } }
                 } else {
-                    ManageTab(vm, d, ui, guest = me == null, onRepeats = { listing = true }, onLabels = { labelling = true }, onJournal = { journaling = true })
+                    ManageTab(vm, d, ui, guest = me == null) { section = it }
                 }
             }
         }
@@ -414,7 +419,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 @Composable
 private fun Bills(
     d: ProjectData, canWrite: Boolean, shared: Boolean, busy: Boolean, status: Int,
-    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onRestore: (Bill) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onFilter: () -> Unit, onHistory: suspend (Long) -> History?, onOpen: (Long) -> Unit,
+    onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onFilter: () -> Unit, onHistory: suspend (Long) -> History?, onTrash: () -> Unit, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
@@ -445,7 +450,6 @@ private fun Bills(
     }
     var query by rememberSaveable { mutableStateOf("") }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
-    var trash by rememberSaveable { mutableStateOf(false) }
     // Les filtres s'ajoutent à la recherche. 0 ou nul : tout.
     var fCategory by rememberSaveable { mutableStateOf(opening?.category) }
     var fMode by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -623,29 +627,6 @@ private fun Bills(
         )
     }
 
-    if (d.trashed.isEmpty()) trash = false // sinon elle se rouvrirait seule à la prochaine dépense jetée
-    if (trash) {
-        AlertDialog(
-            onDismissRequest = { trash = false },
-            title = { Text(stringResource(R.string.trash_title)) },
-            text = {
-                LazyColumn {
-                    item { Text(stringResource(R.string.trash_help), style = MaterialTheme.typography.bodySmall) }
-                    items(d.trashed, key = { it.id }) { b ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                                Text(b.what)
-                                Text(showDate(dateOf(b.timestamp)) + ", " + money(b.amount, d.project.currency), style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (canWrite) TextButton(onClick = { onRestore(b) }) { Text(stringResource(R.string.trash_restore)) }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { trash = false }) { Text(stringResource(R.string.close)) } },
-        )
-    }
-
     // De la place sous la liste : le bouton « Ajouter » ne cache pas la dernière dépense.
     Column(Modifier.fillMaxSize()) {
     if (picking) {
@@ -731,7 +712,7 @@ private fun Bills(
             HorizontalDivider()
         }
         if (d.trashed.isNotEmpty() && query.isBlank()) {
-            item(key = "trash") { TextButton(onClick = { trash = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.trash_open, d.trashed.size)) } }
+            item(key = "trash") { TextButton(onClick = onTrash, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.trash_open, d.trashed.size)) } }
         }
     }
 }

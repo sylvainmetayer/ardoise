@@ -178,12 +178,23 @@ func (s *server) webDeleteLabel(seg, table string) whandler {
 
 // webArchive archive le projet (on=1) ou le sort des archives.
 func (s *server) webArchive(w http.ResponseWriter, r *http.Request, c wctx) error {
-	p, now := *c.page.P, s.now()
+	p, on := *c.page.P, r.PostFormValue("on") == "1"
+	if err := s.setArchived(&p, on); err != nil {
+		return err
+	}
 	code := "unarchived"
-	if r.PostFormValue("on") == "1" {
+	if on {
 		code = "archived"
-		if p.ArchivedTs != nil { // déjà archivé : la date d'origine reste
-			return done(w, r, c.page.Base+"/reglages/projet", code)
+	}
+	return done(w, r, c.page.Base+"/reglages/projet", code)
+}
+
+// setArchived : la même règle pour le site et l'API ; l'archive déjà faite garde sa date, la sortie reprend les répétitions.
+func (s *server) setArchived(p *Project, on bool) error {
+	now := s.now()
+	if on {
+		if p.ArchivedTs != nil {
+			return nil
 		}
 		p.ArchivedTs = &now
 	} else {
@@ -195,8 +206,5 @@ func (s *server) webArchive(w http.ResponseWriter, r *http.Request, c wctx) erro
 		p.ArchivedTs = nil
 	}
 	p.LastChanged = now
-	if err := s.st.SaveProject(&p, false); err != nil {
-		return err
-	}
-	return done(w, r, c.page.Base+"/reglages/projet", code)
+	return s.st.SaveProject(p, false)
 }
