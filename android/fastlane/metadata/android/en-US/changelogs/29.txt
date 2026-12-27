@@ -1,0 +1,6 @@
+• Split an expense by amounts, percentages or personal shares
+• Move an expense to another project
+• Your balance in each project, and the total
+• Fuller statistics, activity log
+• Project settings sorted into pages: name, archiving, people, categories, notifications
+• Trash: delete an expense for good, or empty it all
