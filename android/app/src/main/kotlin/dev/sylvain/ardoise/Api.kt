@@ -59,6 +59,27 @@ fun sameOrigin(a: String, b: String): Boolean {
 
 data class GuestLink(val id: Long, val label: String, val level: Int, val url: String)
 
+/** Les comptes qui ont le projet, et ceux à qui le proposer. */
+data class Access(val owner: String, val shares: List<AccountShare>, val others: List<String>)
+data class AccountShare(val user: String, val level: Int)
+
+/** available : le serveur a ntfy. remind : "" jamais, "w" chaque semaine, "m" chaque mois. */
+data class Notifications(val available: Boolean, val ntfy: Boolean, val remind: String)
+
+fun parseAccess(json: String): Access {
+    val o = JSONObject(json)
+    val shares = o.getJSONArray("shares")
+    val others = o.getJSONArray("others")
+    return Access(
+        o.getString("owner"),
+        (0 until shares.length()).map { shares.getJSONObject(it).run { AccountShare(getString("user_id"), getInt("access_level")) } },
+        (0 until others.length()).map { others.getString(it) },
+    )
+}
+
+fun parseNotifications(json: String): Notifications =
+    JSONObject(json).run { Notifications(getBoolean("available"), getBoolean("ntfy"), getString("remind")) }
+
 /** L'API /api/v1 d'un serveur Ardoise. Appels bloquants : à lancer hors du fil de l'interface. */
 class Api(private val server: String, private val token: String? = null) : Remote {
     /** La page du projet sur le site, pour ce que l'appli ne fait pas. */
@@ -107,6 +128,37 @@ class Api(private val server: String, private val token: String? = null) : Remot
     fun history(pid: String, id: Long): History = parseHistory(call("GET", "${project(pid)}/bills/$id/history", null))
 
     fun journal(pid: String): List<HistoryRow> = parseJournal(call("GET", "${project(pid)}/journal", null))
+
+    fun claim(pid: String, member: Long) {
+        call("POST", "${project(pid)}/members/$member/claim", null)
+    }
+
+    /** Seul le champ non nul change. */
+    fun updateProject(pid: String, name: String?, archived: Boolean?) {
+        val o = JSONObject()
+        name?.let { o.put("name", it) }
+        archived?.let { o.put("archived", it) }
+        call("PATCH", project(pid), o.toString())
+    }
+
+    fun access(pid: String): Access = parseAccess(call("GET", "${project(pid)}/shares", null))
+
+    /** level 0 : retirer le partage. */
+    fun setShare(pid: String, user: String, level: Int): Access =
+        parseAccess(call("PUT", "${project(pid)}/shares", JSONObject().put("user_id", user).put("access_level", level).toString()))
+
+    fun notifications(pid: String): Notifications = parseNotifications(call("GET", "${project(pid)}/notifications", null))
+
+    fun setNotifications(pid: String, ntfy: Boolean, remind: String): Notifications =
+        parseNotifications(call("PUT", "${project(pid)}/notifications", JSONObject().put("ntfy", ntfy).put("remind", remind).toString()))
+
+    fun purge(pid: String, id: Long) {
+        call("DELETE", "${project(pid)}/trash/$id", null)
+    }
+
+    fun emptyTrash(pid: String) {
+        call("DELETE", "${project(pid)}/trash", null)
+    }
 
     private fun caps(json: String): Map<Long, Double> =
         org.json.JSONArray(json).let { a -> (0 until a.length()).associate { a.getJSONObject(it).run { getLong("category_id") to getDouble("amount") } } }

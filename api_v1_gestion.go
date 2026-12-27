@@ -12,7 +12,7 @@ import (
 
 // La gestion d'un projet par l'API de l'appli : créer un projet, ses personnes, ses liens d'invité, ses
 // plafonds. Les mêmes règles que les pages du site (web.go) ; les routes Cospend (compat.go) ne changent pas.
-// Partager un projet avec un autre compte et changer un niveau d'accès restent sur le site, derrière le SSO.
+// Les niveaux sont ceux de webRoutes : un lien d'invité est plafonné à la saisie, comme sous /i/.
 
 // readJSON lit le corps d'une demande. Faux : la réponse est déjà écrite.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -419,4 +419,238 @@ func (s *server) apiSetBudgets(w http.ResponseWriter, r *http.Request, c apiCtx)
 		return err
 	}
 	return s.writeBudgets(w, p.ID)
+}
+
+// apiSaveProject renomme le projet, l'archive ou le sort des archives : seuls les champs envoyés changent.
+func (s *server) apiSaveProject(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelAdmin)
+	if !ok || err != nil {
+		return err
+	}
+	var in struct {
+		Name     *string `json:"name"`
+		Archived *bool   `json:"archived"`
+	}
+	if !readJSON(w, r, &in) {
+		return nil
+	}
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if name == "" || len(name) > 100 {
+			apiError(w, http.StatusUnprocessableEntity, "name must have 1 to 100 characters")
+			return nil
+		}
+		p.Name, p.LastChanged = name, s.now()
+		if err := s.st.SaveProject(&p, false); err != nil {
+			return err
+		}
+	}
+	if in.Archived != nil {
+		if err := s.setArchived(&p, *in.Archived); err != nil {
+			return err
+		}
+	}
+	writeJSON(w, http.StatusOK, apiProject(p, levelAdmin))
+	return nil
+}
+
+// apiShares : les comptes qui ont le projet, et ceux à qui le proposer.
+func (s *server) apiShares(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelAdmin)
+	if !ok || err != nil {
+		return err
+	}
+	return s.writeShares(w, p)
+}
+
+func (s *server) writeShares(w http.ResponseWriter, p Project) error {
+	shares, err := s.st.Shares(p.ID)
+	if err != nil {
+		return err
+	}
+	users, err := s.st.Users()
+	if err != nil {
+		return err
+	}
+	owner := ""
+	if p.UserID != nil {
+		owner = *p.UserID
+	}
+	taken, list, others := map[string]bool{owner: true}, []map[string]any{}, []string{}
+	for _, sh := range shares {
+		if sh.Type == "u" {
+			taken[sh.UserID] = true
+			list = append(list, map[string]any{"user_id": sh.UserID, "access_level": sh.AccessLevel})
+		}
+	}
+	for _, u := range users {
+		if !taken[u] {
+			others = append(others, u)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"owner": owner, "shares": list, "others": others})
+	return nil
+}
+
+func (s *server) apiSetShare(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelAdmin)
+	if !ok || err != nil {
+		return err
+	}
+	var in struct {
+		UserID      string `json:"user_id"`
+		AccessLevel *int   `json:"access_level"`
+	}
+	if !readJSON(w, r, &in) {
+		return nil
+	}
+	who, err := s.apiActor(c, p.ID)
+	if err != nil {
+		return err
+	}
+	done := false
+	if in.AccessLevel != nil { // un corps tronqué ne retire pas un partage
+		if done, err = s.setShare(&p, who, strings.TrimSpace(in.UserID), *in.AccessLevel); err != nil {
+			return err
+		}
+	}
+	if !done {
+		apiError(w, http.StatusUnprocessableEntity, "user_id must be a known account other than the owner, access_level 0 to 4")
+		return nil
+	}
+	return s.writeShares(w, p)
+}
+
+// apiClaimMember est « C'est moi » : comptes seulement, comme sur le site (pas de route /i/).
+func (s *server) apiClaimMember(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	if c.share != nil {
+		apiError(w, http.StatusForbidden, "a guest link is not an account")
+		return nil
+	}
+	p, ok, err := s.apiProj(w, r, c, levelParticipant)
+	if !ok || err != nil {
+		return err
+	}
+	members, err := s.st.Members(p.ID, 0)
+	if err != nil {
+		return err
+	}
+	m, ok := memberByID(members, pathID(r, "mid"))
+	if !ok {
+		apiError(w, http.StatusNotFound, "person not found")
+		return nil
+	}
+	linked := m.UserID != nil
+	for _, o := range members {
+		linked = linked || (o.UserID != nil && *o.UserID == c.uid)
+	}
+	if linked {
+		apiError(w, http.StatusUnprocessableEntity, "this person is already linked to an account, or your account already is")
+		return nil
+	}
+	m.UserID, m.LastChanged = &c.uid, s.now()
+	if err := s.st.SaveMember(&m); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, apiMember(m, false))
+	return nil
+}
+
+// apiNotifications : ntfy et le rappel des soldes.
+func (s *server) apiNotifications(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelAdmin)
+	if !ok || err != nil {
+		return err
+	}
+	return s.writeNotifications(w, p.ID)
+}
+
+func (s *server) writeNotifications(w http.ResponseWriter, pid string) error {
+	ntfy, err := s.st.ProjectNtfy(pid)
+	if err != nil {
+		return err
+	}
+	remind, err := s.st.ProjectRemind(pid)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"available": s.ntfyURL != "", "ntfy": ntfy, "remind": remind})
+	return nil
+}
+
+func (s *server) apiSetNotifications(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelAdmin)
+	if !ok || err != nil {
+		return err
+	}
+	var in struct {
+		Ntfy   *bool   `json:"ntfy"`
+		Remind *string `json:"remind"`
+	}
+	if !readJSON(w, r, &in) {
+		return nil
+	}
+	if in.Remind != nil && *in.Remind != "" && *in.Remind != "w" && *in.Remind != "m" {
+		apiError(w, http.StatusUnprocessableEntity, `remind must be "", "w" or "m"`)
+		return nil
+	}
+	if in.Ntfy != nil {
+		if err := s.st.SetProjectNtfy(p.ID, *in.Ntfy); err != nil {
+			return err
+		}
+	}
+	if in.Remind != nil {
+		if err := s.st.SetProjectRemind(p.ID, *in.Remind, s.now()); err != nil {
+			return err
+		}
+	}
+	return s.writeNotifications(w, p.ID)
+}
+
+// apiPurgeBill supprime pour de bon une dépense de la corbeille.
+func (s *server) apiPurgeBill(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelParticipant)
+	if !ok || err != nil {
+		return err
+	}
+	if p.DeletionDisabled {
+		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
+		return nil
+	}
+	b, err := s.st.Bill(p.ID, pathID(r, "bid"))
+	if errors.Is(err, errNotFound) || err == nil && b.Deleted == 0 {
+		apiError(w, http.StatusNotFound, "not in the trash")
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := s.st.DeleteBill(p.ID, b.ID, s.now()); err != nil {
+		return err
+	}
+	if err := s.apiRecord(c, &p, "delete", b); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *server) apiEmptyTrash(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelMaintainer)
+	if !ok || err != nil {
+		return err
+	}
+	if p.DeletionDisabled {
+		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
+		return nil
+	}
+	who, err := s.apiActor(c, p.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.st.EmptyTrash(p.ID, s.now()); err != nil {
+		return err
+	}
+	s.record(&p, who, "empty", "", 0, false)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }

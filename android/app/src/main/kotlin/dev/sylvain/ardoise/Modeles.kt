@@ -245,6 +245,8 @@ data class ProjectUi(
     val status: Int = 0, // le message sous les onglets
     val budgets: Map<Long, Double>? = null, // pas dans la copie du téléphone : nul hors ligne
     val links: List<GuestLink>? = null, // pour les administrateurs seulement
+    val access: Access? = null, // pour les administrateurs ; nul hors ligne ou serveur plus ancien
+    val notifications: Notifications? = null, // de même
     val managing: Boolean = false, // une action de l'onglet Projet est en cours
     val manageError: Int = 0,
     val piece: Piece? = null, // une pièce téléchargée, à montrer
@@ -310,6 +312,9 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
         extras = viewModelScope.launch {
             runCatching { depot.budgets(pid) }.onSuccess { b -> _uiState.update { it.copy(budgets = b) } }
             if (d.project.accessLevel >= 4) {
+                // Absents d'un serveur plus ancien : l'écran le dit, sans message d'erreur sur les autres.
+                runCatching { depot.access(pid) }.onSuccess { a -> _uiState.update { it.copy(access = a) } }
+                runCatching { depot.notifications(pid) }.onSuccess { n -> _uiState.update { it.copy(notifications = n) } }
                 runCatching { depot.links(pid) }
                     .onSuccess { l -> _uiState.update { it.copy(links = l) } }
                     .onFailure { e -> if (e !is CancellationException) _uiState.update { it.copy(manageError = R.string.error_network) } }
@@ -481,6 +486,21 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
         depot.deleteLink(pid, id)
         _uiState.update { it.copy(links = it.links.orEmpty().filter { l -> l.id != id }) }
     }
+
+    fun claim(member: Long) = manage { depot.claim(pid, member) }
+    fun rename(name: String) = manage { depot.updateProject(pid, name, null) }
+    fun archive(on: Boolean) = manage { depot.updateProject(pid, null, on) }
+    fun setShare(user: String, level: Int) = manage {
+        val a = depot.setShare(pid, user, level)
+        _uiState.update { it.copy(access = a) }
+    }
+    fun setNotifications(ntfy: Boolean, remind: String) = manage {
+        val n = depot.setNotifications(pid, ntfy, remind)
+        _uiState.update { it.copy(notifications = n) }
+    }
+    // Suppressions définitives : par le réseau, jamais mises en file ; l'écran les confirme.
+    fun purge(id: Long) = manage { depot.purge(pid, id) }
+    fun emptyTrash() = manage { depot.emptyTrash(pid) }
 
     fun shareDone() = _uiState.update { it.copy(share = null) }
 

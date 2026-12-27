@@ -116,7 +116,6 @@
     <string name="form_error_every">Enter a step between 1 and 1000.</string>
     <string name="form_until_clear">Clear</string>
     <string name="repeats_title">Repeated expenses</string>
-    <string name="repeats_entry_help">Next dates and estimated total per month.</string>
     <string name="repeats_total">Estimated total per month</string>
     <string name="repeats_help">Each expense is brought back to an average month. Refunds are not counted.</string>
     <string name="repeats_stopped">Repeats are stopped on this archived project: no date is planned.</string>
@@ -148,7 +147,6 @@
     </plurals>
     <string name="trash_open">Trash (%1$d)</string>
     <string name="trash_title">Trash</string>
-    <string name="trash_help">The trash is emptied from the website.</string>
     <string name="trash_restore">Restore</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_project">Project</string>
@@ -217,8 +215,7 @@
     <string name="manage_budgets">Caps for the month</string>
     <string name="manage_budgets_help">An amount per category, empty for no cap.</string>
     <string name="manage_budgets_save">Save the caps</string>
-    <string name="manage_more">Everything else</string>
-    <string name="manage_site_help">Sharing with another account, archiving, import and export happen on the website.</string>
+    <string name="manage_site_help">Import, export and adding from Actual Budget or TREK happen on the website.</string>
     <string name="manage_site">Open on the website</string>
     <string name="project_new">New project</string>
     <string name="project_name">Project name</string>
@@ -383,4 +380,67 @@
     <string name="journal_help">Who added, changed or removed what. A connection is needed.</string>
     <string name="journal_none">Nothing in the log yet.</string>
     <string name="journal_last">The last 200 actions of the project.</string>
+    <string name="more">More</string>
+    <string name="group_expenses">Expenses</string>
+    <string name="group_people">Who takes part</string>
+    <string name="group_project">Project</string>
+    <string name="menu_none_running">None running</string>
+    <string name="menu_trash_empty">Empty</string>
+    <string name="menu_access">Project access</string>
+    <string name="menu_notifications">Notifications</string>
+    <string name="menu_project">Name and archiving</string>
+    <string name="menu_no_cap">No cap</string>
+    <string name="menu_no_one">Nobody yet</string>
+    <string name="settings_unread">Not available: no connection, or the server is not up to date.</string>
+    <string name="claim">That’s me</string>
+    <string name="access_owner">Owner</string>
+    <string name="access_accounts">With an account</string>
+    <string name="access_share">Share with an account</string>
+    <string name="access_no_other">An account appears here after its first sign-in to Ardoise.</string>
+    <string name="access_remove">Remove the access</string>
+    <string name="level_1">Read</string>
+    <string name="level_2">Add expenses</string>
+    <string name="level_3">Expenses and people</string>
+    <string name="level_4">Everything, sharing included</string>
+    <string name="link_remove_title">Remove the link of %1$s?</string>
+    <string name="link_remove_text">It will stop working. This cannot be undone.</string>
+    <string name="notif_unavailable">ntfy is not configured on this server.</string>
+    <string name="notif_off">Off</string>
+    <string name="notif_on">On every expense</string>
+    <string name="notif_on_week">On every expense, weekly reminder</string>
+    <string name="notif_on_month">On every expense, monthly reminder</string>
+    <string name="notif_switch">Notify through ntfy when an expense is added, changed or deleted</string>
+    <string name="remind_label">Remind of the balances to settle</string>
+    <string name="remind_never">Never</string>
+    <string name="remind_week">Every week</string>
+    <string name="remind_month">Every month</string>
+    <string name="remind_help">An ntfy message lists the suggested repayments, only if some remain and notifications are on.</string>
+    <string name="project_rename">Rename</string>
+    <string name="project_archive">Archive the project</string>
+    <string name="project_unarchive">Unarchive the project</string>
+    <string name="project_archived_state">This project is archived.</string>
+    <string name="project_archive_help">An archived project stays readable; its reminders and repeated expenses stop.</string>
+    <string name="trash_none">The trash is empty.</string>
+    <string name="trash_purge">Delete for good</string>
+    <string name="trash_purge_title">Delete “%1$s” for good?</string>
+    <string name="trash_final">This cannot be undone.</string>
+    <string name="trash_empty">Empty the trash</string>
+    <string name="trash_empty_title">Empty the trash?</string>
+    <string name="trash_empty_text">Every expense in the trash will be deleted for good.</string>
+    <plurals name="menu_running">
+        <item quantity="one">%d running</item>
+        <item quantity="other">%d running</item>
+    </plurals>
+    <plurals name="menu_expenses">
+        <item quantity="one">%d expense</item>
+        <item quantity="other">%d expenses</item>
+    </plurals>
+    <plurals name="menu_accounts">
+        <item quantity="one">%d account</item>
+        <item quantity="other">%d accounts</item>
+    </plurals>
+    <plurals name="menu_links">
+        <item quantity="one">%d guest link</item>
+        <item quantity="other">%d guest links</item>
+    </plurals>
 </resources>

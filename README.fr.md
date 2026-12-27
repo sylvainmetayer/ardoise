@@ -309,8 +309,10 @@ reçoit un code à usage unique qu'elle échange sur `/api/v1/auth/code`. Se dé
 l'appli retire son mot de passe d'appli du serveur (`DELETE /api/v1/token`).
 
 L'API gère aussi le projet : en créer un, ajouter ou modifier ses personnes, créer et retirer
-ses liens d'invité, régler ses plafonds par catégorie. Partager un projet avec un autre compte
-et changer un niveau d'accès restent sur le site. Une notification ntfy porte un bouton
+ses liens d'invité, régler ses plafonds par catégorie, le renommer ou l'archiver, le partager
+avec un autre compte, régler ses notifications ntfy et son rappel des soldes, et supprimer pour
+de bon ce qui est à la corbeille, avec les mêmes niveaux d'accès que le site. L'import et
+l'export restent sur le site. Une notification ntfy porte un bouton
 « Appli » qui ouvre le projet dans l'appli Android.
 
 ### L'appli Android

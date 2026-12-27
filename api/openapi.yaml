@@ -219,6 +219,174 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    patch:
+      summary: Rename, archive or unarchive a project (administrators)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string }
+                archived: { type: boolean }
+      responses:
+        "200":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Project" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: Invalid name. }
+  /projects/{pid}/shares:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    get:
+      summary: Accounts that have the project (administrators)
+      responses:
+        "200":
+          description: Shares.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owner: { type: string }
+                  shares:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id: { type: string }
+                        access_level: { type: integer }
+                  others: { type: array, items: { type: string }, description: Accounts the project can be shared with. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      summary: Share with an account, change its level, or remove it with 0 (administrators)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                user_id: { type: string }
+                access_level: { type: integer, minimum: 0, maximum: 4 }
+      responses:
+        "200":
+          description: Shares after the change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owner: { type: string }
+                  shares:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id: { type: string }
+                        access_level: { type: integer }
+                  others: { type: array, items: { type: string }, description: Accounts the project can be shared with. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: Unknown account, the owner, or a level out of range. }
+  /projects/{pid}/members/{mid}/claim:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { name: mid, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: '"That is me": link a person to the account (accounts allowed to add expenses, not guest links)'
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Member" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: The person or the account is already linked. }
+  /projects/{pid}/notifications:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    get:
+      summary: ntfy notifications and balance reminder (administrators)
+      responses:
+        "200":
+          description: Settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available: { type: boolean, description: False when the server has no ntfy. }
+                  ntfy: { type: boolean }
+                  remind: { type: string, enum: ["", w, m] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      summary: Change them; only the fields sent change (administrators)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ntfy: { type: boolean }
+                remind: { type: string, enum: ["", w, m] }
+      responses:
+        "200":
+          description: Settings after the change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available: { type: boolean, description: False when the server has no ntfy. }
+                  ntfy: { type: boolean }
+                  remind: { type: string, enum: ["", w, m] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: Unknown reminder period. }
+  /projects/{pid}/trash:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    delete:
+      summary: Empty the trash for good (people managers and administrators)
+      responses:
+        "204": { description: Emptied. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{pid}/trash/{bid}:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+      - { name: bid, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: Delete an expense of the trash for good
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /projects/{pid}/journal:
     parameters:
       - { $ref: "#/components/parameters/pid" }

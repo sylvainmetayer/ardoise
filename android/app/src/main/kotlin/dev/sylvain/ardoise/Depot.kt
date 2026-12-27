@@ -65,6 +65,14 @@ interface Depot {
     suspend fun links(pid: String): List<GuestLink>
     suspend fun newLink(pid: String, memberId: Long, level: Int): GuestLink
     suspend fun deleteLink(pid: String, id: Long)
+    suspend fun claim(pid: String, member: Long)
+    suspend fun updateProject(pid: String, name: String?, archived: Boolean?)
+    suspend fun access(pid: String): Access
+    suspend fun setShare(pid: String, user: String, level: Int): Access
+    suspend fun notifications(pid: String): Notifications
+    suspend fun setNotifications(pid: String, ntfy: Boolean, remind: String): Notifications
+    suspend fun purge(pid: String, id: Long)
+    suspend fun emptyTrash(pid: String)
 }
 
 /** La dépense à déplacer a une modification que le serveur a refusée. */
@@ -151,6 +159,14 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun links(pid: String) = io { api.links(pid) }
     override suspend fun newLink(pid: String, memberId: Long, level: Int) = io { api.newLink(pid, memberId, level) }
     override suspend fun deleteLink(pid: String, id: Long) = io { api.deleteLink(pid, id) }
+    override suspend fun claim(pid: String, member: Long) = io { api.claim(pid, member) }
+    override suspend fun updateProject(pid: String, name: String?, archived: Boolean?) = io { api.updateProject(pid, name, archived) }
+    override suspend fun access(pid: String) = io { api.access(pid) }
+    override suspend fun setShare(pid: String, user: String, level: Int) = io { api.setShare(pid, user, level) }
+    override suspend fun notifications(pid: String) = io { api.notifications(pid) }
+    override suspend fun setNotifications(pid: String, ntfy: Boolean, remind: String) = io { api.setNotifications(pid, ntfy, remind) }
+    override suspend fun purge(pid: String, id: Long) = io { api.purge(pid, id) }
+    override suspend fun emptyTrash(pid: String) = io { api.emptyTrash(pid) }
 }
 
 /** Ce que l'écran de connexion demande au serveur choisi et au téléphone. */

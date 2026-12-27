@@ -985,25 +985,32 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 // --- Partages, liens d'invité, notifications
 
 func (s *server) webSetShare(w http.ResponseWriter, r *http.Request, c wctx) error {
-	user := strings.TrimSpace(r.PostFormValue("user"))
 	level, _ := strconv.Atoi(r.PostFormValue("level"))
-	users, err := s.st.Users()
+	ok, err := s.setShare(c.page.P, c.actor, strings.TrimSpace(r.PostFormValue("user")), level)
 	if err != nil {
 		return err
 	}
-	known := false
-	for _, u := range users {
-		known = known || u == user
-	}
-	owner := c.page.P.UserID != nil && *c.page.P.UserID == user
-	if !known || owner || level < 0 || level > levelAdmin {
+	if !ok {
 		return s.settingsPage(w, c, "acces", http.StatusUnprocessableEntity, c.page.T("Ce partage n’est pas valide : compte inconnu, ou c’est le propriétaire du projet."))
 	}
-	if err := s.st.SetUserShare(c.page.P.ID, user, level); err != nil {
-		return err
-	}
-	s.record(c.page.P, c.actor, "share", user, 0, false)
 	return done(w, r, c.page.Base+"/reglages/acces", "shared")
+}
+
+// setShare partage le projet avec un compte, change son niveau ou retire le partage (0). Faux : compte inconnu,
+// propriétaire ou niveau hors bornes. La même règle pour le site et l'API.
+func (s *server) setShare(p *Project, actor, user string, level int) (bool, error) {
+	users, err := s.st.Users()
+	if err != nil {
+		return false, err
+	}
+	if !slices.Contains(users, user) || (p.UserID != nil && *p.UserID == user) || level < 0 || level > levelAdmin {
+		return false, nil
+	}
+	if err := s.st.SetUserShare(p.ID, user, level); err != nil {
+		return false, err
+	}
+	s.record(p, actor, "share", user, 0, false)
+	return true, nil
 }
 
 func (s *server) webNewLink(w http.ResponseWriter, r *http.Request, c wctx) error {

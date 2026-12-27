@@ -304,8 +304,10 @@ one-time code it redeems at `/api/v1/auth/code`. Signing out in the app removes 
 password from the server (`DELETE /api/v1/token`).
 
 The API also manages the project: create one, add or change its persons, create and remove
-its guest links, set its caps per category. Sharing a project with another account and
-changing an access level stay on the website. An ntfy notification carries an "Appli" button
+its guest links, set its caps per category, rename or archive it, share it with another
+account, turn on its ntfy notifications and balance reminder, and delete for good what is
+in the trash, with the same access levels as the website. Import and export stay on the
+website. An ntfy notification carries an "Appli" button
 that opens the project in the Android app.
 
 ### The Android app

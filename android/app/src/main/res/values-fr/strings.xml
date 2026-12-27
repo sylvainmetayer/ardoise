@@ -113,7 +113,6 @@
     <string name="form_error_every">Indiquez un intervalle de 1 à 1000.</string>
     <string name="form_until_clear">Effacer</string>
     <string name="repeats_title">Dépenses répétées</string>
-    <string name="repeats_entry_help">Prochaines dates et total estimé par mois.</string>
     <string name="repeats_total">Total estimé par mois</string>
     <string name="repeats_help">Chaque dépense est ramenée à un mois moyen. Les remboursements ne comptent pas.</string>
     <string name="repeats_stopped">Les répétitions sont arrêtées sur ce projet archivé : aucune date n’est prévue.</string>
@@ -149,7 +148,6 @@
     </plurals>
     <string name="trash_open">Corbeille (%1$d)</string>
     <string name="trash_title">Corbeille</string>
-    <string name="trash_help">La corbeille se vide depuis le site.</string>
     <string name="trash_restore">Restaurer</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_project">Projet</string>
@@ -220,8 +218,7 @@
     <string name="manage_budgets">Plafonds du mois</string>
     <string name="manage_budgets_help">Un montant par catégorie, vide pour aucun plafond.</string>
     <string name="manage_budgets_save">Enregistrer les plafonds</string>
-    <string name="manage_more">Le reste</string>
-    <string name="manage_site_help">Partage avec un autre compte, archivage, import et export se font sur le site.</string>
+    <string name="manage_site_help">L’import, l’export et l’ajout depuis Actual Budget ou TREK se font sur le site.</string>
     <string name="manage_site">Ouvrir sur le site</string>
     <string name="project_new">Nouveau projet</string>
     <string name="project_name">Nom du projet</string>
@@ -393,4 +390,67 @@
     <string name="journal_help">Qui a ajouté, modifié ou retiré quoi. Il faut du réseau.</string>
     <string name="journal_none">Rien dans le journal pour l’instant.</string>
     <string name="journal_last">Les 200 dernières actions du projet.</string>
+    <string name="more">Plus</string>
+    <string name="group_expenses">Dépenses</string>
+    <string name="group_people">Qui participe</string>
+    <string name="group_project">Projet</string>
+    <string name="menu_none_running">Aucune en cours</string>
+    <string name="menu_trash_empty">Vide</string>
+    <string name="menu_access">Accès au projet</string>
+    <string name="menu_notifications">Notifications</string>
+    <string name="menu_project">Nom et archivage</string>
+    <string name="menu_no_cap">Aucun plafond</string>
+    <string name="menu_no_one">Personne pour l’instant</string>
+    <string name="settings_unread">Indisponible : pas de réseau, ou le serveur n’est pas à jour.</string>
+    <string name="claim">C’est moi</string>
+    <string name="access_owner">Propriétaire</string>
+    <string name="access_accounts">Avec un compte</string>
+    <string name="access_share">Partager avec un compte</string>
+    <string name="access_no_other">Un compte apparaît ici dès sa première connexion à Ardoise.</string>
+    <string name="access_remove">Retirer le partage</string>
+    <string name="level_1">Lecture</string>
+    <string name="level_2">Saisie</string>
+    <string name="level_3">Saisie et personnes</string>
+    <string name="level_4">Tout, partages compris</string>
+    <string name="link_remove_title">Retirer le lien de %1$s ?</string>
+    <string name="link_remove_text">Il cessera de fonctionner. C’est sans retour.</string>
+    <string name="notif_unavailable">ntfy n’est pas configuré sur ce serveur.</string>
+    <string name="notif_off">Désactivées</string>
+    <string name="notif_on">À chaque dépense</string>
+    <string name="notif_on_week">À chaque dépense, rappel chaque semaine</string>
+    <string name="notif_on_month">À chaque dépense, rappel chaque mois</string>
+    <string name="notif_switch">Prévenir par ntfy à chaque dépense ajoutée, modifiée ou supprimée</string>
+    <string name="remind_label">Rappeler les soldes à régler</string>
+    <string name="remind_never">Jamais</string>
+    <string name="remind_week">Chaque semaine</string>
+    <string name="remind_month">Chaque mois</string>
+    <string name="remind_help">Un message ntfy liste les remboursements proposés, seulement s’il en reste et si les notifications sont activées.</string>
+    <string name="project_rename">Renommer</string>
+    <string name="project_archive">Archiver le projet</string>
+    <string name="project_unarchive">Sortir le projet des archives</string>
+    <string name="project_archived_state">Ce projet est archivé.</string>
+    <string name="project_archive_help">Un projet archivé reste consultable ; ses rappels et ses dépenses répétées s’arrêtent.</string>
+    <string name="trash_none">La corbeille est vide.</string>
+    <string name="trash_purge">Supprimer pour de bon</string>
+    <string name="trash_purge_title">Supprimer « %1$s » pour de bon ?</string>
+    <string name="trash_final">C’est sans retour.</string>
+    <string name="trash_empty">Vider la corbeille</string>
+    <string name="trash_empty_title">Vider la corbeille ?</string>
+    <string name="trash_empty_text">Toutes les dépenses de la corbeille seront supprimées pour de bon.</string>
+    <plurals name="menu_running">
+        <item quantity="one">%d en cours</item>
+        <item quantity="other">%d en cours</item>
+    </plurals>
+    <plurals name="menu_expenses">
+        <item quantity="one">%d dépense</item>
+        <item quantity="other">%d dépenses</item>
+    </plurals>
+    <plurals name="menu_accounts">
+        <item quantity="one">%d compte</item>
+        <item quantity="other">%d comptes</item>
+    </plurals>
+    <plurals name="menu_links">
+        <item quantity="one">%d lien d’invité</item>
+        <item quantity="other">%d liens d’invité</item>
+    </plurals>
 </resources>
