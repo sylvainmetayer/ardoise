@@ -31,9 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -250,9 +247,10 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 }
                 Text(stringResource(R.string.stats_last_year, today.year - 1, money(prev.total, cur)) + note, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            // Des pastilles, qui passent à la ligne : des boutons accolés coupaient les mots en grand texte.
+            FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(R.string.stats_categories, R.string.stats_people, R.string.stats_expenses).forEachIndexed { i, label ->
-                    SegmentedButton(selected = view == i, onClick = { view = i }, shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(stringResource(label)) }
+                    FilterChip(selected = view == i, onClick = { view = i }, label = { Text(stringResource(label)) })
                 }
             }
         }
@@ -304,8 +302,9 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
             // Même catégorie, même période : la liste des dépenses qui font ce montant. 4 : le mois touché, 5 : les dates libres.
             val open = Opening(id, when (period) { 0 -> 1; 1 -> 3; 2 -> 0; 3 -> 4; else -> 5 }, if (period == 3) touched else "", if (period == 4) sFrom else "", if (period == 4) sTo else "")
             Column(Modifier.clickable(onClickLabel = stringResource(R.string.stats_open_bills)) { onOpen(open) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row {
-                    Text(categoryName(id), Modifier.weight(1f))
+                // Le montant passe sous le nom quand les deux ne tiennent pas.
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(categoryName(id))
                     Text(if (cap == null) money(spent, cur) else stringResource(R.string.stats_of_cap, money(spent, cur), money(cap, cur)))
                 }
                 if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
