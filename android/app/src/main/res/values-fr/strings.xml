@@ -439,18 +439,22 @@
     <string name="trash_empty_text">Toutes les dépenses de la corbeille seront supprimées pour de bon.</string>
     <plurals name="menu_running">
         <item quantity="one">%d en cours</item>
+        <item quantity="many">%d en cours</item>
         <item quantity="other">%d en cours</item>
     </plurals>
     <plurals name="menu_expenses">
         <item quantity="one">%d dépense</item>
+        <item quantity="many">%d dépenses</item>
         <item quantity="other">%d dépenses</item>
     </plurals>
     <plurals name="menu_accounts">
         <item quantity="one">%d compte</item>
+        <item quantity="many">%d comptes</item>
         <item quantity="other">%d comptes</item>
     </plurals>
     <plurals name="menu_links">
         <item quantity="one">%d lien d’invité</item>
+        <item quantity="many">%d liens d’invité</item>
         <item quantity="other">%d liens d’invité</item>
     </plurals>
 </resources>
