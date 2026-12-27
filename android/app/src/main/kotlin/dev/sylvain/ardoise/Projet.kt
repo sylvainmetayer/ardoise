@@ -910,7 +910,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     var error by remember { mutableIntStateOf(0) }
     // La répartition, à la création seulement. perPerson : ce qui est écrit pour chaque personne (montant ou pourcentage).
     var split by rememberSaveable { mutableStateOf(Split.PARTS) }
-    var perPerson by rememberSaveable { mutableStateOf(HashMap<Long, String>()) }
+    var perPerson by rememberSaveable { mutableStateOf<Map<Long, String>>(emptyMap()) }
     val byItems = split == Split.ITEMS // article par article : chaque article a son prix et ses preneurs
     // La catégorie reprise de la dernière dépense du même libellé ; jamais après un choix fait à la main.
     var categoryChosen by rememberSaveable { mutableStateOf(false) }
@@ -1256,7 +1256,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
                 val unit = if (percent) "%" else d.project.currency
                 people.forEach { m ->
                     OutlinedTextField(
-                        value = perPerson[m.id].orEmpty(), onValueChange = { perPerson = HashMap(perPerson).apply { put(m.id, it) } },
+                        value = perPerson[m.id].orEmpty(), onValueChange = { perPerson = perPerson + (m.id to it) },
                         singleLine = true, modifier = Modifier.fillMaxWidth(), isError = m.id in written && written[m.id] == null,
                         label = { Text(stringResource(if (percent) R.string.form_part_percent else R.string.form_part_amount, m.name)) },
                         suffix = { Text(unit) },
