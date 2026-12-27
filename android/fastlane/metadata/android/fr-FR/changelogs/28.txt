@@ -1,0 +1,1 @@
+• Corrigé : après la sortie d'un projet des archives, la prochaine date d'une dépense répétée est la bonne (les dates manquées ne sont pas créées)

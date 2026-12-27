@@ -1,0 +1,1 @@
+• Fixed: once a project leaves the archives, the next date of a recurring expense is the right one (missed dates are not created)
