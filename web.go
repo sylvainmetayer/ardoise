@@ -1134,6 +1134,18 @@ func memberByID(members []Member, id int64) (Member, bool) {
 	return Member{}, false
 }
 
+// webFull répond à l'invité que le projet est plein (guestFull), et rend vrai s'il l'a fait.
+func (s *server) webFull(w http.ResponseWriter, c wctx) (bool, error) {
+	if !c.page.Guest {
+		return false, nil
+	}
+	full, err := s.guestFull(c.page.P.ID)
+	if full && err == nil {
+		s.errorPage(w, c.page, http.StatusForbidden, "Projet plein", "Ce projet a trop de dépenses pour en ajouter par un lien d’invité.")
+	}
+	return full, err
+}
+
 func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) error {
 	fromID, _ := strconv.ParseInt(r.PostFormValue("from"), 10, 64)
 	toID, _ := strconv.ParseInt(r.PostFormValue("to"), 10, 64)
@@ -1144,6 +1156,9 @@ func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) er
 	if !ok1 || !ok2 || !ok3 || amount <= 0 || fromID == toID {
 		s.errorPage(w, c.page, http.StatusBadRequest, "Remboursement refusé", "Ce remboursement n’est pas valide. Reviens aux soldes et réessaie.")
 		return nil
+	}
+	if stop, err := s.webFull(w, c); stop || err != nil {
+		return err
 	}
 	now := s.now()
 	b := Bill{ProjectID: c.page.P.ID, What: from.Name + " → " + to.Name, Amount: amount, Timestamp: now,
@@ -1386,6 +1401,11 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			return err
 		} else if seen {
 			return done(w, r, c.page.Base, "added")
+		}
+	}
+	if old == nil {
+		if stop, err := s.webFull(w, c); stop || err != nil {
+			return err
 		}
 	}
 	var data []byte // la pièce jointe d'une nouvelle dépense, s'il y en a une

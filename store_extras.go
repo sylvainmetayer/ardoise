@@ -460,7 +460,8 @@ func (s *Store) DeleteAppPassword(userID string, id int64) error {
 
 // RepeatingBills rend, tous projets confondus, les dépenses hors corbeille qui se répètent.
 func (s *Store) RepeatingBills() ([]Bill, error) {
-	rows, err := s.db.Query(`SELECT project_id, id FROM bills WHERE repeat<>'n' AND deleted=0 ORDER BY id`)
+	// La plus récente d'abord : le loyer du mois passe avant une série de 1970 qui épuiserait le passage (maxRepeats).
+	rows, err := s.db.Query(`SELECT project_id, id FROM bills WHERE repeat<>'n' AND deleted=0 ORDER BY timestamp DESC, id`)
 	if err != nil {
 		return nil, err
 	}

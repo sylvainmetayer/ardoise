@@ -8,13 +8,25 @@ import (
 // nextRepeat rend la date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter ou
 // que le projet a passées aux archives exclues.
 func nextRepeat(b Bill) (time.Time, bool) {
-	for {
+	// Un pas en jours saute d'un coup jusqu'à la date : jour par jour, une série de 1970 sautée jusqu'en 2100 prenait
+	// des secondes sur chaque page.
+	if step := repeatDays(b); step > 0 {
+		t := time.Unix(b.Timestamp, 0)
+		if to, err := time.Parse("2006-01-02", max(b.RepeatSkip, b.RepeatResume)); err == nil {
+			from := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+			if n := int(to.Sub(from).Hours()/24) / step; n > 1 {
+				b.Timestamp = t.AddDate(0, 0, (n-1)*step).Unix()
+			}
+		}
+	}
+	for range 10000 { // au-delà de tous les mois de 1970 à 2100 : un pas absurde déjà en base ne tourne pas sans fin
 		next, ok := stepRepeat(b)
 		if day := next.Format("2006-01-02"); !ok || day > b.RepeatSkip && day >= b.RepeatResume {
 			return next, ok
 		}
 		b.RepeatDay, b.Timestamp = wantedDay(b), next.Unix()
 	}
+	return time.Time{}, false
 }
 
 // wantedDay : le jour du mois qu'une répétition au mois ou à l'an vise. Une dépense du 31 passe par le 28 février
@@ -29,13 +41,26 @@ func validSkip(day string) bool {
 	return day == "" || err == nil && t.Year() <= 2100
 }
 
+// repeatFreq : le pas, dans la borne de toutes les saisies ; plus grand, le calcul de la date déborderait.
+func repeatFreq(b Bill) int { return int(min(max(b.RepeatFreq, 1), 1000)) }
+
+// repeatDays : le pas en jours, zéro pour un pas en mois.
+func repeatDays(b Bill) int {
+	switch b.Repeat {
+	case "d":
+		return repeatFreq(b)
+	case "w":
+		return 7 * repeatFreq(b)
+	case "b":
+		return 14
+	}
+	return 0
+}
+
 // stepRepeat avance d'un pas.
 func stepRepeat(b Bill) (time.Time, bool) {
 	t := time.Unix(b.Timestamp, 0)
-	freq := int(b.RepeatFreq)
-	if freq < 1 {
-		freq = 1
-	}
+	freq := repeatFreq(b)
 	// Le jour voulu, ou le dernier quand le mois est plus court. Cospend, lui, laisse une dépense du 31 au 28 après février.
 	addMonths := func(n int) time.Time {
 		first := time.Date(t.Year(), t.Month()+time.Month(n), 1, t.Hour(), t.Minute(), t.Second(), 0, t.Location())
@@ -43,12 +68,8 @@ func stepRepeat(b Bill) (time.Time, bool) {
 		return first.AddDate(0, 0, min(int(wantedDay(b)), last)-1)
 	}
 	switch b.Repeat {
-	case "d":
-		return t.AddDate(0, 0, freq), true
-	case "w":
-		return t.AddDate(0, 0, 7*freq), true
-	case "b":
-		return t.AddDate(0, 0, 14), true
+	case "d", "w", "b":
+		return t.AddDate(0, 0, repeatDays(b)), true
 	case "s": // le 1er et le 15
 		if t.Day() < 15 {
 			return t.AddDate(0, 0, 15-t.Day()), true
@@ -90,7 +111,7 @@ func upcoming(bills []Bill, now time.Time) map[int64]float64 {
 	end := start.AddDate(0, 1, 0)
 	out := map[int64]float64{}
 	for _, b := range bills {
-		for guard := 0; guard < 1000; guard++ { // la même borne que repeatBill
+		for guard := 0; guard < 1000; guard++ { // la même borne que runRepeats
 			next, ok := nextRepeat(b)
 			if !ok || !next.Before(end) || (b.RepeatUntil != nil && *b.RepeatUntil != "" && next.Format("2006-01-02") > *b.RepeatUntil) {
 				break
@@ -111,27 +132,44 @@ func (s *server) runRepeats() error {
 	if err != nil {
 		return err
 	}
+	left := map[string]int{} // occurrences que chaque projet peut encore créer pendant ce passage
 	for _, b := range bills {
+		if _, ok := left[b.ProjectID]; !ok {
+			n, err := s.st.CountBills(b.ProjectID, BillFilter{})
+			if err != nil {
+				return err
+			}
+			left[b.ProjectID] = int(min(maxRepeats, max(maxRepeatedBills-n, 0)))
+		}
 		// Une dépense en panne ne doit pas bloquer celles des autres projets.
-		if err := s.repeatBill(b); err != nil {
+		n, err := s.repeatBill(b, left[b.ProjectID])
+		if left[b.ProjectID] -= n; err != nil {
 			log.Printf("répétition de la dépense %d : %v", b.ID, err)
 		}
 	}
 	return nil
 }
 
-func (s *server) repeatBill(b Bill) error {
+// maxRepeats borne un passage : une date absurde ou beaucoup de séries en retard ne doivent pas remplir la base d'un coup.
+// La suite attend le passage suivant.
+const maxRepeats = 1000
+
+// maxRepeatedBills : un projet si gros ne se répète plus. Aucun foyer n'y arrive ; des séries posées par un lien d'invité, si.
+var maxRepeatedBills = 5 * int64(maxImportBills) // variable pour les essais
+
+// repeatBill crée au plus limit occurrences et rend leur nombre.
+func (s *server) repeatBill(b Bill, limit int) (int, error) {
 	p, err := s.st.Project(b.ProjectID)
 	if err != nil || p.ArchivedTs != nil {
-		return err
+		return 0, err
 	}
 	// Relue : une sortie des archives a pu passer depuis la liste.
 	if b, err = s.st.Bill(b.ProjectID, b.ID); err != nil || b.Deleted != 0 {
-		return err
+		return 0, err
 	}
 	now := s.now()
-	today, created := time.Unix(now, 0).Format("2006-01-02"), false
-	for guard := 0; guard < 1000; guard++ { // borne : une date absurde ne doit pas remplir la base
+	today, created := time.Unix(now, 0).Format("2006-01-02"), 0
+	for created < limit {
 		next, ok := nextRepeat(b)
 		day := next.Format("2006-01-02")
 		if !ok || day > today || (b.RepeatUntil != nil && *b.RepeatUntil != "" && day > *b.RepeatUntil) {
@@ -141,7 +179,7 @@ func (s *server) repeatBill(b Bill) error {
 		if b.RepeatAllActive != 0 {
 			members, err := s.st.Members(b.ProjectID, 0)
 			if err != nil {
-				return err
+				return created, err
 			}
 			owers = nil
 			for _, m := range members {
@@ -159,17 +197,17 @@ func (s *server) repeatBill(b Bill) error {
 		}
 		nb.TicketTotal = 0 // l'occurrence ne vient pas du ticket
 		if err := s.st.RepeatBill(&b, &nb, owers); err != nil {
-			return err
+			return created, err
 		}
 		s.record(&p, "Ardoise", "repeat", billLine(nb), nb.ID, false)
 		s.checkBudget(&p, nb)
 		nb.OwerIDs = owers
-		b, created = nb, true
+		b, created = nb, created+1
 	}
-	if created { // une seule notification, même après un long rattrapage
+	if created > 0 { // une seule notification, même après un long rattrapage
 		s.notify(&p, "Ardoise", "repeat")
 	}
-	return nil
+	return created, nil
 }
 
 // repeatLoop passe au démarrage puis chaque heure : répétitions, puis rappels des soldes.

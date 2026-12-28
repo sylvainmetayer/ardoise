@@ -3,7 +3,6 @@ package main
 // Pièce jointe d'une dépense (une photo ou un PDF), visible de qui voit la dépense, modifiable de qui peut la saisir.
 // Les pages d'invité reçoivent donc des fichiers d'inconnus munis d'un lien : le type se juge sur le contenu, le nom
 // sur le disque est choisi par le serveur, et le fichier n'est jamais servi comme une page du site.
-// shortcut: pas de quota par projet (10 Mo par fichier, une pièce par dépense, c'est tout) ; à borner si un lien d'invité est abusé.
 
 import (
 	"bytes"

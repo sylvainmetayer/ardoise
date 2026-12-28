@@ -327,6 +327,14 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 			return err
 		}
 	}
+	if c.share != nil {
+		if full, err := s.guestFull(p.ID); err != nil {
+			return err
+		} else if full {
+			apiError(w, http.StatusForbidden, "this project has too many expenses for a guest link")
+			return nil
+		}
+	}
 	in, ok := readBillInput(w, r)
 	if !ok {
 		return nil

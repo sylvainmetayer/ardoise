@@ -306,6 +306,13 @@ func (s *server) mcpAdd(c apiCtx, p Project, a mcpArgs) (any, error) {
 	if p.ArchivedTs != nil {
 		return nil, mcpRefusal("this project is archived")
 	}
+	if c.share != nil {
+		if full, err := s.guestFull(p.ID); err != nil {
+			return nil, err
+		} else if full {
+			return nil, mcpRefusal("this project has too many expenses for a guest link")
+		}
+	}
 	ts := s.now()
 	if a.Date != "" && a.Date != time.Unix(ts, 0).Format("2006-01-02") {
 		day, err := time.ParseInLocation("2006-01-02", a.Date, time.Local)

@@ -282,6 +282,15 @@ type pctx struct {
 	actor string // invité : la personne du lien, comme le web (« Nom (invité) »), jamais le jeton
 }
 
+// guestFull : un lien d'invité n'ajoute plus rien au-delà de ce qu'un export sait rapporter, pour ne pas remplir le
+// disque de la base. Les comptes, eux, n'ont pas de limite.
+func (s *server) guestFull(pid string) (bool, error) {
+	n, err := s.st.CountBills(pid, BillFilter{})
+	return n >= maxGuestBills, err
+}
+
+var maxGuestBills = int64(maxImportBills) // variable pour les essais
+
 type phandler func(w http.ResponseWriter, r *http.Request, c pctx, p params)
 
 // basicUser vérifie l'identifiant et le mot de passe d'appli. plain : réponse hors enveloppe OCS.
@@ -486,9 +495,13 @@ func memberJSON(m Member) map[string]any {
 		"lastchanged": m.LastChanged, "userid": m.UserID, "color": memberColor(m)}
 }
 
-func membersJSON(ms []Member) []map[string]any {
+// membersJSON : un invité n'a pas à connaître les identifiants de compte (comme apiMember).
+func membersJSON(ms []Member, guest bool) []map[string]any {
 	out := make([]map[string]any, 0, len(ms))
 	for _, m := range ms {
+		if guest {
+			m.UserID = nil
+		}
 		out = append(out, memberJSON(m))
 	}
 	return out
@@ -556,7 +569,7 @@ func (s *server) labelsJSON(pid, table, sort string) (any, error) {
 	return phpMap(out), nil
 }
 
-func (s *server) projectInfo(pid string, level int) (map[string]any, error) {
+func (s *server) projectInfo(pid string, level int, guest bool) (map[string]any, error) {
 	p, err := s.st.Project(pid)
 	if err != nil {
 		return nil, err
@@ -596,6 +609,9 @@ func (s *server) projectInfo(pid string, level int) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if guest {
+		shares, p.UserID = nil, sp("") // ni les comptes, ni les liens des autres invités
+	}
 	sharesOut := make([]map[string]any, 0, len(shares))
 	for _, sh := range shares {
 		j := map[string]any{"id": sh.ID, "accesslevel": sh.AccessLevel, "type": sh.Type}
@@ -603,7 +619,7 @@ func (s *server) projectInfo(pid string, level int) (map[string]any, error) {
 			j["userid"], j["name"], j["manually_added"] = sh.UserID, sh.UserID, sh.ManuallyAdded
 		} else {
 			j["label"], j["hasPassword"] = sh.Label, sh.Passwd != nil && *sh.Passwd != ""
-			if sh.AccessLevel <= level { // le jeton d'un lien plus puissant que l'appelant reste caché
+			if level >= levelAdmin { // qui lit un jeton entre à la place de son invité, même après le retrait de son propre accès
 				j["userid"] = sh.UserID
 			}
 		}
@@ -613,7 +629,7 @@ func (s *server) projectInfo(pid string, level int) (map[string]any, error) {
 		"id": p.ID, "userid": p.UserID, "name": p.Name, "email": "", "autoexport": p.AutoEx,
 		"lastchanged": p.LastChanged, "deletiondisabled": p.DeletionDisabled, "categorysort": p.CategorySort,
 		"paymentmodesort": p.PaymentModeSort, "currencyname": p.CurrencyName, "archived_ts": p.ArchivedTs,
-		"active_members": membersJSON(active), "members": membersJSON(members), "balance": balanceJSON(bal),
+		"active_members": membersJSON(active, guest), "members": membersJSON(members, guest), "balance": balanceJSON(bal),
 		"nb_bills": nb, "total_spent": total, "nb_trashbin_bills": trash, "shares": sharesOut,
 		"currencies": []any{}, "categories": cats, "paymentmodes": pms, "myaccesslevel": level,
 	}, nil
@@ -632,7 +648,7 @@ func (s *server) listProjects(w http.ResponseWriter, r *http.Request, uid string
 			serverError(w, err)
 			return
 		}
-		info, err := s.projectInfo(id, level)
+		info, err := s.projectInfo(id, level, false)
 		if err != nil {
 			serverError(w, err)
 			return
@@ -688,7 +704,7 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 }
 
 func (s *server) getProject(w http.ResponseWriter, r *http.Request, c pctx, _ params) {
-	info, err := s.projectInfo(c.pid, c.level)
+	info, err := s.projectInfo(c.pid, c.level, c.uid == "")
 	if errors.Is(err, errNotFound) {
 		fail(w, 404, "error", "project not found")
 		return
@@ -815,7 +831,7 @@ func (s *server) getMembers(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		serverError(w, err)
 		return
 	}
-	ocs(w, 200, membersJSON(ms))
+	ocs(w, 200, membersJSON(ms, c.uid == ""))
 }
 
 func validColor(c string) bool {
@@ -1133,29 +1149,38 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 	} else if create {
 		return nil, "payed_for", "payed_for is not valid", nil
 	}
-	if v := p.int("repeatFreq", "repeatfreq"); v != nil {
+	// Les bornes de l'import. Une valeur déjà en base ne bloque pas le reste : MoneyBuster renvoie la dépense entière.
+	if v := p.int("repeatFreq", "repeatfreq"); v != nil && *v != b.RepeatFreq {
+		if *v < 0 || *v > 1000 {
+			return nil, "repeatfreq", "Invalid value", nil
+		}
 		b.RepeatFreq = *v
 	}
-	if v := p.str("repeatUntil", "repeatuntil"); v != nil {
+	if v := p.str("repeatUntil", "repeatuntil"); v != nil && (b.RepeatUntil == nil || *v != *b.RepeatUntil) {
 		b.RepeatUntil = v
 		if *v == "" {
 			b.RepeatUntil = nil
+		} else if _, perr := time.Parse("2006-01-02", *v); perr != nil {
+			return nil, "repeatuntil", "Invalid value", nil
 		}
 	}
 	if v := p.int("repeatAllActive", "repeatallactive"); v != nil {
-		b.RepeatAllActive = *v
+		b.RepeatAllActive = min(max(*v, 0), 1)
 	}
 	if v := p.int("categoryId", "categoryid"); v != nil {
 		b.CategoryID = *v
 	}
 	if !create {
 		if v := p.int("deleted"); v != nil {
-			b.Deleted = *v
+			b.Deleted = min(max(*v, 0), 1) // toute autre valeur la cacherait de la liste et de la corbeille
 		}
 	}
 	// Le moyen de paiement arrive par identifiant (clients récents) ou par lettre (anciens) :
 	// l'un fixe l'autre.
 	pmID, pmOld := p.int("paymentModeId", "paymentmodeid"), p.str("paymentMode", "paymentmode")
+	if pmOld != nil && !okText(*pmOld, 8) {
+		return nil, "paymentmode", "Invalid value", nil
+	}
 	if pmID != nil || pmOld != nil {
 		modes, lerr := s.st.Labels(b.ProjectID, "payment_modes", "a")
 		if lerr != nil {
@@ -1182,6 +1207,15 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 }
 
 func (s *server) createBill(w http.ResponseWriter, r *http.Request, c pctx, p params) {
+	if c.uid == "" {
+		if full, err := s.guestFull(c.pid); err != nil {
+			serverError(w, err)
+			return
+		} else if full {
+			fail(w, 403, "message", "this project has too many expenses for a guest link")
+			return
+		}
+	}
 	b := Bill{ProjectID: c.pid, PaymentMode: "n", Repeat: "n", RepeatFreq: 1}
 	owers, key, msg, err := s.billInput(&b, p, true)
 	if err != nil {
@@ -1211,7 +1245,7 @@ func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p para
 		serverError(w, err)
 		return
 	}
-	was, wasFreq := b.Repeat, b.RepeatFreq
+	was, wasFreq, wasDeleted := b.Repeat, b.RepeatFreq, b.Deleted != 0
 	owers, key, msg, err := s.billInput(&b, p, false)
 	if err != nil {
 		serverError(w, err)
@@ -1220,6 +1254,17 @@ func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p para
 	if key != "" {
 		fail(w, 400, key, msg)
 		return
+	}
+	if b.Deleted != 0 && !wasDeleted {
+		proj, err := s.st.Project(c.pid)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if proj.DeletionDisabled {
+			fail(w, 403, "error", "project deletion is disabled")
+			return
+		}
 	}
 	// MoneyBuster renvoie la dépense entière : pas encore synchronisé, il remet la répétition que le passage horaire
 	// a donnée à la suivante, et la série tournerait en double. La remettre exprès au même rythme se fait sur le site.
