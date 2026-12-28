@@ -1,0 +1,3 @@
+• "This month" and "This year" stop at today, as on the website
+• Balances exact to the cent: no more one-cent gap between two people
+• Budgets: a zero limit is shown, no more false overspending
