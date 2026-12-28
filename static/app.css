@@ -74,12 +74,6 @@ details.more > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 
 .drop > ul { position: absolute; right: 0; z-index: var(--z-sticky-nav); min-width: min(14rem, 100%); margin: 0; padding: 0 var(--space-sm); list-style: none; background: var(--color-paper); border: 1.5px solid var(--color-control-edge); border-radius: var(--radius-control); }
 .drop > ul a { display: flex; align-items: center; min-height: 48px; }
 
-/* L'écran : une colonne. */
-.screen { display: flex; flex-direction: column; background: var(--color-paper); min-width: 0; }
-.screen-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 56px; padding: 0 var(--space-md); }
-.screen-body { flex: 1; display: grid; align-content: start; gap: var(--space-md); padding: var(--space-xs) var(--space-md) var(--space-lg); }
-.screen-foot { padding: var(--space-sm) var(--space-md); background: var(--color-paper); border-top: var(--rule-hair) solid var(--color-rule); }
-
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-top: var(--rule-hair) solid var(--color-rule); background: var(--color-paper-2); }
 .tabs a { display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: min(var(--text-sm), 4.4vw); font-weight: 500; text-decoration: none; color: var(--color-ink-2); border-top: 3px solid transparent; }
 .tabs a:hover { background: var(--color-paper-3); color: var(--color-ink); }
