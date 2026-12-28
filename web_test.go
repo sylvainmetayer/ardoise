@@ -62,7 +62,7 @@ func wants(t *testing.T, body string, parts ...string) {
 }
 
 func TestMoney(t *testing.T) {
-	for in, want := range map[float64]string{0: "0,00 €", 12.5: "12,50 €", -1234.567: "1 234,57 €", 1e6: "1 000 000,00 €"} {
+	for in, want := range map[float64]string{0: "0,00 €", 12.5: "12,50 €", -1234.567: "−\u00a01 234,57 €", 1e6: "1 000 000,00 €"} {
 		if got := money(in); got != want {
 			t.Errorf("money(%v) = %q, attendu %q", in, got, want)
 		}

@@ -437,4 +437,18 @@ class CalculTest {
         assertEquals(0L, lastCategory(bills, trois, "Thé"))
         assertEquals(0L, lastCategory(bills, trois, ""))
     }
+
+    // « Ce mois-ci » et « Cette année » s'arrêtent à aujourd'hui, comme le site.
+    @Test fun cesPeriodesSArretentAAujourdhui() {
+        val today = java.time.LocalDate.parse("2026-12-15")
+        assertEquals(java.time.LocalDate.parse("2026-12-01") to java.time.LocalDate.parse("2026-12-16"), soFar(today, false))
+        assertEquals(java.time.LocalDate.parse("2026-01-01") to java.time.LocalDate.parse("2026-12-16"), soFar(today, true))
+    }
+
+    @Test fun plafonds() {
+        assertEquals(false, overCap(0.1 + 0.2, 0.3))
+        assertEquals(true, overCap(0.31, 0.3))
+        assertEquals(1.0, budgetPart(0.01, 0.0), 0.0) // un plafond à zéro est atteint à la moindre dépense
+        assertEquals(0.0, budgetPart(0.0, 0.0), 0.0)
+    }
 }

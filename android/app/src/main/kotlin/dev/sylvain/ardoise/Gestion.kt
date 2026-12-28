@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import kotlin.math.abs
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
@@ -152,14 +153,14 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     val free = freeRange(sFrom, sTo, zone)
     val from = when (period) {
         4 -> free.first
-        1 -> today.withDayOfYear(1).atStartOfDay(zone).toEpochSecond()
+        1 -> soFar(today, true).first.atStartOfDay(zone).toEpochSecond()
         2 -> 0L
         else -> month.atDay(1).atStartOfDay(zone).toEpochSecond()
     }
-    // Un mois ou une année s'arrête à sa fin, comme ses colonnes : une dépense datée de la suite n'y compte pas.
+    // « Ce mois-ci » et « Cette année » s'arrêtent à aujourd'hui ; un mois touché va jusqu'à sa fin, comme sa colonne.
     val to = when (period) {
         4 -> free.second
-        1 -> today.withDayOfYear(1).plusYears(1).atStartOfDay(zone).toEpochSecond()
+        0, 1 -> soFar(today, period == 1).second.atStartOfDay(zone).toEpochSecond()
         2 -> Long.MAX_VALUE
         else -> month.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond()
     }
@@ -171,9 +172,15 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
     val prevShares = remember(prev, d.members) { prev?.shares(d.members) }
     val modes = d.paymentModes.associate { it.id to it.name }
     // Ce qui tombera encore ce mois-ci ; les répétitions d'un projet archivé sont arrêtées.
-    val coming = remember(bills, today, period, d.project.archived) { if (period == 0 && !d.project.archived) upcoming(bills, today, zone) else emptyMap() }
-    // Une catégorie plafonnée sans dépense se montre si quelque chose y est à venir.
-    val expected = coming.filter { (id, next) -> next >= 0.005 && id !in s.byCategory && (budgets?.get(id) ?: 0.0) > 0 }.keys.map { it to 0.0 }
+    val current = period == 0 || period == 3 && month == thisMonth
+    val coming = remember(bills, today, current, d.project.archived) { if (current && !d.project.archived) upcoming(bills, today, zone) else emptyMap() }
+    // Comme le site, un plafond compte tout le mois civil, dépenses datées de la suite comprises.
+    val wholeMonth = remember(bills, thisMonth, d.reimbursementCategory) {
+        stats(bills, thisMonth.atDay(1).atStartOfDay(zone).toEpochSecond(), thisMonth.plusMonths(1).atDay(1).atStartOfDay(zone).toEpochSecond(), d.reimbursementCategory).byCategory
+    }
+    // Une catégorie plafonnée sans dépense à ce jour se montre si le mois en porte plus tard, ou si quelque chose y est à venir.
+    val expected = if (!current) emptyList() else budgets.orEmpty().keys
+        .filter { it !in s.byCategory && ((wholeMonth[it] ?: 0.0) >= 0.005 || (coming[it] ?: 0.0) >= 0.005) }.map { it to 0.0 }
     val rows = s.byCategory.entries.sortedByDescending { it.value }.map { it.key to it.value } + expected
     val cur = d.project.currency
     val usual = remember(d.bills, one, month, period, d.reimbursementCategory) {
@@ -234,12 +241,10 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                     else -> stringResource(periods[period])
                 }, money(s.total, cur), evol,
                 on = { period == 2 || (period == 1 && it.year == today.year) || it == month && period != 1 && period != 4 }, cur = cur,
-            ) { if (it == thisMonth) period = 0 else { touched = it.toString(); period = 3 } }
+            ) { touched = it.toString(); period = 3 } // le mois entier, comme la colonne et comme le site
             if (usual != null) Text(stringResource(R.string.stats_usual_total, money(usual.total, cur)), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
             if (prev != null) {
-                // Jusqu'à aujourd'hui des deux côtés : une dépense datée de la suite ne fausse pas l'écart.
-                val sofar = stats(bills, from, today.plusDays(1).atStartOfDay(zone).toEpochSecond(), d.reimbursementCategory).total
-                val pct = change(sofar, prev.total)
+                val pct = change(s.total, prev.total)
                 val note = when {
                     pct == null || pct == 0 -> ""
                     pct > 0 -> " (" + stringResource(R.string.stats_more, pct) + ")"
@@ -279,7 +284,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
             }
         } else if (view == 1) {
             val top = d.members.maxOfOrNull { maxOf(s.byPayer[it.id] ?: 0.0, shares[it.id] ?: 0.0) } ?: 0.0
-            items(d.members.filter { (s.byPayer[it.id] ?: 0.0) >= 0.005 || (shares[it.id] ?: 0.0) >= 0.005 }, key = { "p" + it.id }) { m ->
+            items(d.members.filter { abs(s.byPayer[it.id] ?: 0.0) >= 0.005 || abs(shares[it.id] ?: 0.0) >= 0.005 }, key = { "p" + it.id }) { m ->
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(m.name, style = MaterialTheme.typography.titleMedium)
                     listOf(R.string.stats_paid to s.byPayer[m.id], R.string.stats_share to shares[m.id]).forEachIndexed { i, (label, v) ->
@@ -298,23 +303,24 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
             }
         } else items(rows, key = { "c" + it.first }) { (id, spent) ->
             // Le plafond est mensuel : il ne se compare qu'au mois en cours.
-            val cap = budgets?.get(id)?.takeIf { period == 0 && it > 0 }
+            val cap = budgets?.get(id)?.takeIf { current }
+            val used = wholeMonth[id] ?: 0.0
             // Même catégorie, même période : la liste des dépenses qui font ce montant. 4 : le mois touché, 5 : les dates libres.
             val open = Opening(id, when (period) { 0 -> 1; 1 -> 3; 2 -> 0; 3 -> 4; else -> 5 }, if (period == 3) touched else "", if (period == 4) sFrom else "", if (period == 4) sTo else "")
             Column(Modifier.clickable(onClickLabel = stringResource(R.string.stats_open_bills)) { onOpen(open) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 // Le montant passe sous le nom quand les deux ne tiennent pas.
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(categoryName(id))
-                    Text(if (cap == null) money(spent, cur) else stringResource(R.string.stats_of_cap, money(spent, cur), money(cap, cur)))
+                    Text(if (cap == null) money(spent, cur) else stringResource(R.string.stats_of_cap, money(used, cur), money(cap, cur)))
                 }
-                if (cap != null) Bar(spent / cap, if (spent > cap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                if (cap != null) Bar(budgetPart(used, cap), if (overCap(used, cap)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 else Bar(if (s.total > 0) spent / s.total else 0.0, MaterialTheme.colorScheme.outline) // plus pâle : une part du total, pas un plafond
                 val often = usual?.byCategory?.get(id) ?: 0.0
                 if (prev != null) Text(stringResource(R.string.stats_cat_last_year, money(prev.byCategory[id] ?: 0.0, cur), today.year - 1), style = MaterialTheme.typography.bodySmall)
                 if (often >= 0.005) Text(stringResource(R.string.stats_usual, money(often, cur)), style = MaterialTheme.typography.bodySmall)
                 val next = if (cap == null) 0.0 else coming[id] ?: 0.0
                 if (cap != null && next >= 0.005) Text(
-                    if (spent <= cap && spent + next - cap >= 0.005) stringResource(R.string.stats_coming_over, money(next, cur), money(spent + next - cap, cur))
+                    if (!overCap(used, cap) && overCap(used + next, cap)) stringResource(R.string.stats_coming_over, money(next, cur), money(used + next - cap, cur))
                     else stringResource(R.string.stats_coming, money(next, cur)),
                     style = MaterialTheme.typography.bodySmall,
                 )

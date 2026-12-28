@@ -54,6 +54,60 @@ class AccordServeurTest {
         assertEquals("cas $n, ${c.getString("repeat")} depuis ${c.getString("from")}", want, got)
     }
 
+    // Les chiffres de l'onglet Stats sont ceux de la page du site.
+    @Test fun statistiques() = file.getJSONArray("stats").objects().forEachIndexed { n, c ->
+        val zone = java.time.ZoneId.of("Europe/Paris")
+        val today = java.time.LocalDate.parse(c.getString("today"))
+        val month = java.time.YearMonth.from(today)
+        val members = c.getJSONArray("members").objects().map { Member(it.getLong("id"), "p", it.getDouble("weight"), true) }
+        val bills = c.getJSONArray("bills").objects().mapIndexed { i, b ->
+            Bill(
+                i + 1L, "x", "", b.getDouble("amount"), java.time.LocalDateTime.parse(b.getString("at")).atZone(zone).toEpochSecond(), b.getLong("payer"),
+                b.getJSONArray("owers").longs(), b.getLong("category"), 0, deleted = b.getBoolean("deleted"),
+                repeat = b.getString("repeat"), repeatFreq = b.getLong("freq"), repeatUntil = b.getString("until").ifEmpty { null },
+            )
+        }
+        fun at(d: java.time.LocalDate) = d.atStartOfDay(zone).toEpochSecond()
+        fun between(from: java.time.LocalDate, to: java.time.LocalDate) = stats(bills, at(from), at(to), -11)
+        fun cents(o: JSONObject) = o.keys().asSequence().associate { it.toLong() to o.getLong(it) }
+        fun same(label: String, want: JSONObject, got: Map<Long, Double>) {
+            val expected = cents(want)
+            for (id in expected.keys + got.keys) assertEquals("cas $n, $label $id", expected[id] ?: 0L, toCents(got[id] ?: 0.0))
+        }
+        fun period(label: String, got: Stats) = c.getJSONObject(label).let { want ->
+            assertEquals("cas $n, $label, total", want.getLong("total"), toCents(got.total))
+            same("$label, catégorie", want.getJSONObject("byCategory"), got.byCategory)
+            same("$label, payé", want.getJSONObject("paid"), got.byPayer)
+            same("$label, part", want.getJSONObject("share"), got.shares(members))
+        }
+        soFar(today, false).let { period("month", between(it.first, it.second)) }
+        val year = soFar(today, true).let { between(it.first, it.second) }
+        period("year", year)
+        period("all", stats(bills, 0, Long.MAX_VALUE, -11))
+
+        val last = sameLastYear(bills, today, zone, -11)
+        val wanted = c.getJSONObject("lastYear")
+        assertEquals("cas $n, l'an passé", wanted.getLong("total"), toCents(last.total))
+        for ((id, v) in cents(wanted.getJSONObject("byCategory"))) assertEquals("cas $n, l'an passé, catégorie $id", v, toCents(last.byCategory[id] ?: 0.0))
+        for ((id, v) in cents(wanted.getJSONObject("share"))) assertEquals("cas $n, l'an passé, part $id", v, toCents(last.shares(members).getValue(id)))
+        val pct = change(year.total, last.total)?.takeIf { it != 0 }
+        assertEquals("cas $n, écart", if (c.isNull("change")) null else c.getInt("change"), pct)
+
+        val usual = usualMonth(bills, month, zone, -11)
+        assertEquals("cas $n, habitude", if (c.isNull("usual")) null else c.getLong("usual"), usual?.let { toCents(it.total) })
+        for ((id, v) in cents(c.getJSONObject("usualByCategory"))) assertEquals("cas $n, habitude $id", v, toCents(usual!!.byCategory.getValue(id)))
+
+        val whole = between(month.atDay(1), month.plusMonths(1).atDay(1)).byCategory
+        same("mois entier", c.getJSONObject("spent"), whole)
+        val coming = upcoming(bills, today, zone)
+        for ((id, cap) in cents(c.getJSONObject("caps"))) {
+            val next = coming[id] ?: 0.0
+            assertEquals("cas $n, à venir $id", cents(c.getJSONObject("coming"))[id] ?: 0L, if (next >= 0.005) toCents(next) else 0L)
+            assertEquals("cas $n, dépassement $id", (cents(c.getJSONObject("spent"))[id] ?: 0L) > cap, overCap(whole[id] ?: 0.0, cap / 100.0))
+        }
+        assertEquals("cas $n, douze mois", c.getJSONArray("months").longs(), evolution(bills, today, zone, -11).map { toCents(it.second) })
+    }
+
     // Le centime en trop va à la même personne que sur le site, quel que soit l'ordre où l'on a coché.
     @Test fun articlesDansLOrdreDesPersonnes() {
         val members = (1L..3).map { Member(it, "p$it", 1.0, true) }
