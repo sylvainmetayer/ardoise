@@ -27,11 +27,11 @@ func TestDemo(t *testing.T) {
 		t.Errorf("projet créé par l'import : %v", ids)
 	}
 	// La page le dit et ne montre pas le formulaire qu'elle refuserait.
-	if body := alice.page("/projets"); !strings.Contains(body, "Démonstration publique") || strings.Contains(body, "/projets/importer") {
+	if body := alice.page("/projets"); !strings.Contains(body, "Démonstration publique") || !strings.Contains(body, "https://ardoise.sylvain.dev/og-fr.png") || strings.Contains(body, "/projets/importer") {
 		t.Error("page des projets : bandeau absent ou formulaire d'import montré")
 	}
 	srv.demo = false
-	if body := alice.page("/projets"); strings.Contains(body, "Démonstration publique") || !strings.Contains(body, "/projets/importer") {
+	if body := alice.page("/projets"); strings.Contains(body, "Démonstration publique") || strings.Contains(body, "og:image") || !strings.Contains(body, "/projets/importer") {
 		t.Error("hors démonstration : bandeau montré ou formulaire d'import absent")
 	}
 }
