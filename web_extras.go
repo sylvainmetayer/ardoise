@@ -403,11 +403,11 @@ func statRows(totals map[string]float64, order []string) []statRow {
 	}
 	rows := make([]statRow, 0, len(order))
 	for _, k := range order {
-		if v := totals[k]; v >= cent {
+		if v := totals[k]; math.Abs(v) >= cent {
 			// Une dépense négative venue de l'API peut annuler le total : la barre reste entre 0 et 100.
 			part := 0.0
 			if sum > 0 {
-				part = min(v/sum*100, 100)
+				part = max(0, min(v/sum*100, 100))
 			}
 			rows = append(rows, statRow{Label: k, Amount: v, Part: part, Pct: int(part + 0.5)})
 		}
@@ -519,11 +519,21 @@ func usualMonth(bills []Bill, month time.Time) (byCat map[int64]float64, total f
 	byCat = map[int64]float64{}
 	for _, b := range bills {
 		if i := index(time.Unix(b.Timestamp, 0)); b.CategoryID != categoryReimburse && i < last && i >= last-n {
-			byCat[b.CategoryID] += b.Amount / float64(n)
-			total += b.Amount / float64(n)
+			byCat[b.CategoryID] += b.Amount
+			total += b.Amount
 		}
 	}
-	return byCat, total, n
+	// La somme au centime puis divisée, comme l'appli : sinon un demi-centime tombe d'un côté ou de l'autre.
+	mean := func(sum float64) float64 { return math.Round(sum*100) / 100 / float64(n) }
+	for id, sum := range byCat {
+		byCat[id] = mean(sum)
+	}
+	return byCat, mean(total), n
+}
+
+// statShare : « sa part » d'une personne, « payé moins solde » au centime, avec l'arrondi des soldes (comme l'appli).
+func statShare(paid, owed float64) float64 {
+	return (math.Round(paid*100) - float64(balanceCents(paid-owed))) / 100
 }
 
 // budgetStat : le plafond d'une catégorie et ce qui en est dépensé ce mois-ci.
@@ -971,12 +981,13 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	var most float64
 	for _, m := range c.members {
-		most = max(most, paid[m.ID], owed[m.ID])
+		most = max(most, paid[m.ID], statShare(paid[m.ID], owed[m.ID]))
 	}
 	for _, m := range c.members {
-		if paid[m.ID] >= cent || owed[m.ID] >= cent || prevPaid[m.ID] >= cent || prevOwed[m.ID] >= cent {
+		share, prevShare := statShare(paid[m.ID], owed[m.ID]), statShare(prevPaid[m.ID], prevOwed[m.ID])
+		if math.Abs(paid[m.ID]) >= cent || math.Abs(share) >= cent || math.Abs(prevPaid[m.ID]) >= cent || math.Abs(prevShare) >= cent {
 			pct := func(v float64) int { return int(max(v, 0)/most*100 + 0.5) }
-			data.Members = append(data.Members, memberStat{m.Name, paid[m.ID], owed[m.ID], prevPaid[m.ID], prevOwed[m.ID], pct(paid[m.ID]), pct(owed[m.ID])})
+			data.Members = append(data.Members, memberStat{m.Name, paid[m.ID], share, prevPaid[m.ID], prevShare, pct(paid[m.ID]), pct(share)})
 		}
 	}
 	return s.render(w, http.StatusOK, "stats.html", data)

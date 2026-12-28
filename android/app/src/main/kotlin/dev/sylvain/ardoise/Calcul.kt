@@ -159,7 +159,7 @@ fun found(query: String, text: String) = fold(query).split(' ').all { it in text
 
 data class Stats(val total: Double, val byCategory: Map<Long, Double>, val byPayer: Map<Long, Double>, val bills: List<Bill>) {
     /** La part de chacun dans ces dépenses. Un solde vaut « payé moins part » : la part est donc « payé moins solde ». */
-    fun shares(members: List<Member>): Map<Long, Double> = balances(members, bills).mapValues { (id, balance) -> (byPayer[id] ?: 0.0) - balance }
+    fun shares(members: List<Member>): Map<Long, Double> = balances(members, bills).mapValues { (id, balance) -> (toCents(byPayer[id] ?: 0.0) - balanceCents(balance)) / 100.0 }
 }
 
 /** Les dépenses datées de from (compris) à to (exclu), hors remboursements, qui ne sont pas des dépenses. */
@@ -172,6 +172,16 @@ fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long):
         kept,
     )
 }
+
+/** « Ce mois-ci » ou, avec year, « Cette année », comme le site : jusqu'à aujourd'hui compris. Rend (du, au exclu). */
+fun soFar(today: java.time.LocalDate, year: Boolean): Pair<java.time.LocalDate, java.time.LocalDate> =
+    (if (year) today.withDayOfYear(1) else today.withDayOfMonth(1)) to today.plusDays(1)
+
+/** La part du plafond dépensée, comme budgetPct du serveur : un plafond à zéro est atteint à la moindre dépense. */
+fun budgetPart(spent: Double, cap: Double): Double = if (spent < 0.005) 0.0 else if (cap < 0.005) 1.0 else spent / cap
+
+/** Dépassé d'au moins un demi-centime : 0,10 + 0,20 ne dépasse pas 0,30. */
+fun overCap(spent: Double, cap: Double) = spent - cap >= 0.005
 
 /** Les plus grosses dépenses de ces statistiques, comme le site : à montant égal, la plus ancienne d'abord. */
 fun biggest(bills: List<Bill>): List<Bill> = bills.sortedWith(compareByDescending<Bill> { it.amount }.thenBy { it.timestamp }.thenBy { it.id }).take(5)
@@ -227,7 +237,9 @@ fun usualMonth(bills: List<Bill>, month: java.time.YearMonth, zone: java.time.Zo
     val n = minOf(6, java.time.temporal.ChronoUnit.MONTHS.between(first, month).toInt() - 1)
     if (n < 3) return null
     val kept = dated.filter { it.first < month && it.first >= month.minusMonths(n.toLong()) }.map { it.second }
-    return Usual(kept.sumOf { it.amount } / n, kept.groupBy { it.categoryId }.mapValues { e -> e.value.sumOf { it.amount } / n })
+    // La somme au centime puis divisée, comme le serveur.
+    fun mean(l: List<Bill>) = toCents(l.sumOf { it.amount }) / 100.0 / n
+    return Usual(mean(kept), kept.groupBy { it.categoryId }.mapValues { mean(it.value) })
 }
 
 /** Un calcul simple, comme « 12,50+8 » ou « 45/3 » : + - × ÷ sans parenthèses, virgule ou point. Nul s'il ne se lit pas. */

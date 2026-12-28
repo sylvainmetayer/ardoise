@@ -8,13 +8,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"html"
 	"math"
 	"math/big"
 	"math/rand"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -310,6 +313,7 @@ func TestAccordAppli(t *testing.T) {
 		Cases   []accordCase    `json:"cases"`
 		Percent []accordPercent `json:"percent"`
 		Repeats []accordRepeat  `json:"repeats"`
+		Stats   []accordStats   `json:"stats"`
 	}
 	for len(f.Cases) < 60 {
 		members, bills := randomProject(r)
@@ -361,6 +365,7 @@ func TestAccordAppli(t *testing.T) {
 		}
 		f.Repeats = append(f.Repeats, c)
 	}
+	f.Stats = statsCases(t)
 	got, err := json.Marshal(f)
 	if err != nil {
 		t.Fatal(err)
@@ -413,5 +418,333 @@ func TestPartsPersoResteAuCentime(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, []float64{0.1, 0.2}) {
 		t.Errorf("montants enregistrés %v, attendu [0.1 0.2]", got)
+	}
+}
+
+// Les statistiques : la page du site contre un calcul en centimes entiers, puis, par calculs.json, l'appli contre la page.
+
+type accordStatBill struct {
+	At       string  `json:"at"` // heure locale
+	Amount   float64 `json:"amount"`
+	Payer    int64   `json:"payer"`
+	Owers    []int64 `json:"owers"`
+	Category int64   `json:"category"`
+	Repeat   string  `json:"repeat"`
+	Freq     int64   `json:"freq"`
+	Until    string  `json:"until"`
+	Deleted  bool    `json:"deleted"`
+}
+
+// accordPeriod : les montants d'une période, en centimes ; les clés sont les identifiants de catégorie ou de personne.
+type accordPeriod struct {
+	Total      int64           `json:"total"`
+	ByCategory map[int64]int64 `json:"byCategory"`
+	Paid       map[int64]int64 `json:"paid"`
+	Share      map[int64]int64 `json:"share"`
+}
+
+type accordStats struct {
+	Today    string           `json:"today"`
+	Members  []accordMember   `json:"members"`
+	Bills    []accordStatBill `json:"bills"`
+	Month    accordPeriod     `json:"month"`
+	Year     accordPeriod     `json:"year"`
+	All      accordPeriod     `json:"all"`
+	LastYear accordPeriod     `json:"lastYear"` // byCategory : les seules catégories de cette année
+	Change   *int             `json:"change"`
+	Usual    *int64           `json:"usual"`
+	UsualCat map[int64]int64  `json:"usualByCategory"`
+	Caps     map[int64]int64  `json:"caps"`
+	Spent    map[int64]int64  `json:"spent"`  // le mois civil entier, contre les plafonds
+	Coming   map[int64]int64  `json:"coming"` // à venir
+	Months   []int64          `json:"months"` // douze mois, celui d'aujourd'hui en dernier
+}
+
+var (
+	reTotal  = regexp.MustCompile(`class="board-fig">([^<]*)<`)
+	reCat    = regexp.MustCompile(`<span class="row-what">(?:<a [^>]*>)?([^<]*)(?:</a>)?</span><span class="row-amount">([^<]*)</span>(?s:(.*?))</li>`)
+	rePerson = regexp.MustCompile(`(?s)<h3>([^<]*)</h3>.*?class="num">([^<]*)<.*?class="num muted">([^<]*)<(.*?)</li>`)
+	rePrev   = regexp.MustCompile(`Même période en \d+(?: \((\d+) % de (plus|moins)\))?</span><span class="num">([^<]*)<`)
+	reUsual  = regexp.MustCompile(`moyenne des (\d+) mois d’avant\)</span><span class="num">([^<]*)<`)
+	reOften  = regexp.MustCompile(`d’habitude ([^<]*)<`)
+	rePrevOf = regexp.MustCompile(`, ([^<]*) en \d{4}<`)
+	rePaidOf = regexp.MustCompile(`a payé (.*?), sa part ([^<]*)<`)
+	reNext   = regexp.MustCompile(`stat-next">([^<]*) à venir`)
+	reCol    = regexp.MustCompile(`aria-label="[^":]* : ([^"]*)"`)
+)
+
+func readCents(t *testing.T, s string) int64 {
+	t.Helper()
+	clean := strings.NewReplacer("\u00a0", "", "\u202f", "", "€", "", " ", "", ",", "", "−", "-").Replace(s)
+	c, err := strconv.ParseInt(clean, 10, 64)
+	if err != nil {
+		t.Fatalf("montant illisible : %q", s)
+	}
+	return c
+}
+
+func statsCases(t *testing.T) []accordStats {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	r := rand.New(rand.NewSource(6))
+	// Fins de mois et d'année, 29 février et son lendemain d'un an.
+	days := []string{"2026-12-31", "2027-01-01", "2028-02-29", "2029-02-28", "2027-03-31", "2026-10-15", "2028-12-01", "2027-06-30"}
+	var out []accordStats
+	for it := range 24 {
+		today, err := time.ParseInLocation("2006-01-02", days[it%len(days)], time.Local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		today = today.Add(12 * time.Hour)
+		srv.now = func() int64 { return today.Unix() }
+		pid, uid := "s"+itoa(int64(it)), "alice"
+		if err := srv.st.SaveProject(&Project{ID: pid, Name: pid, UserID: &uid, CategorySort: "a", PaymentModeSort: "a", AutoEx: "n"}, true); err != nil {
+			t.Fatal(err)
+		}
+		c := accordStats{Today: today.Format("2006-01-02"), Caps: map[int64]int64{}, Coming: map[int64]int64{}, UsualCat: map[int64]int64{}}
+		var members []Member
+		ids, names := []int64{}, map[string]int64{}
+		for i := range 2 + r.Intn(4) {
+			m := Member{ProjectID: pid, Name: "n" + itoa(int64(i+1)), Weight: []float64{1, 1, 2, 0.5}[r.Intn(4)], Activated: true}
+			if err := srv.st.SaveMember(&m); err != nil {
+				t.Fatal(err)
+			}
+			members = append(members, Member{ID: int64(i + 1), Weight: m.Weight})
+			c.Members = append(c.Members, accordMember{ID: int64(i + 1), Weight: m.Weight})
+			ids, names[m.Name] = append(ids, m.ID), int64(i+1)
+		}
+		cats, catIDs := map[string]int64{"Sans catégorie": 0}, map[int64]int64{0: 0, categoryReimburse: categoryReimburse}
+		for i := range int64(4) {
+			name := "c" + itoa(i+1)
+			if err := srv.st.SaveLabel(pid, "categories", 0, name, "", 1); err != nil {
+				t.Fatal(err)
+			}
+			labels, err := srv.st.Labels(pid, "categories", "a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range labels {
+				if l.Name != nil && *l.Name == name {
+					catIDs[i+1], cats[name] = l.ID, i+1
+				}
+			}
+			c.Caps[i+1] = []int64{0, 10, 30, 5000, 100000}[r.Intn(5)]
+		}
+		caps := map[int64]float64{}
+		for id, v := range c.Caps {
+			caps[catIDs[id]] = float64(v) / 100
+		}
+		if err := srv.st.SetBudgets(pid, []int64{catIDs[1], catIDs[2], catIDs[3], catIDs[4]}, caps); err != nil {
+			t.Fatal(err)
+		}
+		month := time.Date(today.Year(), today.Month(), 1, 12, 0, 0, 0, time.Local)
+		anchors := []time.Time{today, today.AddDate(0, 0, 1), month, month.AddDate(0, 0, -1), month.AddDate(0, 1, -1), month.AddDate(0, 1, 0),
+			time.Date(today.Year(), 1, 1, 12, 0, 0, 0, time.Local), time.Date(today.Year()-1, 12, 31, 12, 0, 0, 0, time.Local),
+			time.Date(today.Year()-1, today.Month(), min(today.Day(), 28), 12, 0, 0, 0, time.Local), today.AddDate(-1, 0, 1)}
+		for range 10 + r.Intn(60) {
+			d := today.AddDate(0, 0, r.Intn(440)-400)
+			if r.Intn(3) == 0 {
+				d = anchors[r.Intn(len(anchors))]
+			}
+			hms := []string{"00:00:00", "12:00:00", "23:59:59"}[r.Intn(3)]
+			b := accordStatBill{At: d.Format("2006-01-02") + "T" + hms, Payer: int64(1 + r.Intn(len(members))), Category: int64(r.Intn(5)), Repeat: "n", Freq: 1, Deleted: r.Intn(12) == 0}
+			cents := int64(1 + r.Intn(20000))
+			switch r.Intn(15) {
+			case 0:
+				cents = int64(1 + r.Intn(5))
+			case 1:
+				cents = -cents
+			case 2:
+				b.Category = categoryReimburse
+			}
+			b.Amount = float64(cents) / 100
+			for i := range members {
+				if r.Intn(3) > 0 {
+					b.Owers = append(b.Owers, int64(i+1))
+				}
+			}
+			if len(b.Owers) == 0 {
+				b.Owers = []int64{1}
+			}
+			if r.Intn(8) == 0 {
+				b.Repeat, b.Freq = []string{"d", "w", "b", "s", "m", "y"}[r.Intn(6)], int64(1+r.Intn(3))
+				if r.Intn(3) == 0 {
+					b.Until = today.AddDate(0, 0, r.Intn(20)).Format("2006-01-02")
+				}
+			}
+			c.Bills = append(c.Bills, b)
+			at, err := time.ParseInLocation("2006-01-02T15:04:05", b.At, time.Local)
+			if err != nil {
+				t.Fatal(err)
+			}
+			nb := Bill{ProjectID: pid, What: "x", Amount: b.Amount, Timestamp: at.Unix(), PayerID: ids[b.Payer-1], CategoryID: catIDs[b.Category], PaymentMode: "n", Repeat: b.Repeat, RepeatFreq: b.Freq}
+			if b.Until != "" {
+				nb.RepeatUntil = &b.Until
+			}
+			if b.Deleted {
+				nb.Deleted = 1
+			}
+			var owers []int64
+			for _, o := range b.Owers {
+				owers = append(owers, ids[o-1])
+			}
+			if err := srv.st.SaveBill(&nb, owers); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// La référence, en centimes entiers : les dépenses d'un jour à l'autre, compris, hors corbeille et remboursements.
+		exact := func(from, to string) accordPeriod {
+			p := accordPeriod{ByCategory: map[int64]int64{}, Paid: map[int64]int64{}, Share: map[int64]int64{}}
+			var kept []Bill
+			for _, b := range c.Bills {
+				if day := b.At[:10]; b.Deleted || b.Category == categoryReimburse || day < from || day > to {
+					continue
+				}
+				cents := int64(math.Round(b.Amount * 100))
+				p.Total += cents
+				p.ByCategory[b.Category] += cents
+				p.Paid[b.Payer] += cents
+				kept = append(kept, Bill{Amount: b.Amount, PayerID: b.Payer, OwerIDs: b.Owers})
+			}
+			for id, v := range exactBalances(members, kept) {
+				p.Share[id] = p.Paid[id] - exactCents(v)
+			}
+			return p
+		}
+		page := func(query string) string {
+			return html.UnescapeString(alice.do("GET", "/p/"+pid+"/stats?"+query, nil).Body.String())
+		}
+		// shown lit les chiffres de la page d'une période, et les compare à la référence.
+		shown := func(periode string, want accordPeriod) (accordPeriod, string, string) {
+			got := accordPeriod{ByCategory: map[int64]int64{}, Paid: map[int64]int64{}, Share: map[int64]int64{}}
+			cat, people := page("periode="+periode), page("periode="+periode+"&vue=personnes")
+			got.Total = readCents(t, reTotal.FindStringSubmatch(cat)[1])
+			rows, _, _ := strings.Cut(cat, "stats-caps")
+			for _, m := range reCat.FindAllStringSubmatch(rows, -1) {
+				if id, ok := cats[m[1]]; ok {
+					got.ByCategory[id] = readCents(t, m[2])
+				}
+			}
+			for _, m := range rePerson.FindAllStringSubmatch(people, -1) {
+				got.Paid[names[m[1]]], got.Share[names[m[1]]] = readCents(t, m[2]), readCents(t, m[3])
+			}
+			if got.Total != want.Total {
+				t.Fatalf("cas %d, %s : total %d, exact %d", it, periode, got.Total, want.Total)
+			}
+			var sum int64
+			for _, v := range got.ByCategory {
+				sum += v
+			}
+			if sum != got.Total {
+				t.Fatalf("cas %d, %s : les catégories font %d, le total %d", it, periode, sum, got.Total)
+			}
+			for what, m := range map[string][2]map[int64]int64{"catégorie": {got.ByCategory, want.ByCategory}, "payé": {got.Paid, want.Paid}, "part": {got.Share, want.Share}} {
+				for id := range int64(8) {
+					if m[0][id] != m[1][id] {
+						t.Fatalf("cas %d, %s, %s %d : %d, exact %d", it, periode, what, id, m[0][id], m[1][id])
+					}
+				}
+			}
+			return got, cat, people
+		}
+		first, end := c.Today[:8]+"01", month.AddDate(0, 1, -1).Format("2006-01-02")
+		var monthPage, yearPage, yearPeople string
+		c.Month, monthPage, _ = shown("mois", exact(first, c.Today))
+		c.Year, yearPage, yearPeople = shown("annee", exact(c.Today[:4]+"-01-01", c.Today))
+		c.All, _, _ = shown("tout", exact("0000", "9999"))
+
+		before := today.AddDate(-1, 0, 0)
+		if before.Month() != today.Month() {
+			before = before.AddDate(0, 0, -1)
+		}
+		last := exact(before.Format("2006")+"-01-01", before.Format("2006-01-02"))
+		c.LastYear = accordPeriod{ByCategory: map[int64]int64{}, Paid: map[int64]int64{}, Share: map[int64]int64{}}
+		prev := rePrev.FindStringSubmatch(yearPage)
+		c.LastYear.Total = readCents(t, prev[3])
+		if prev[1] != "" {
+			pct, _ := strconv.Atoi(prev[1])
+			if prev[2] == "moins" {
+				pct = -pct
+			}
+			c.Change = &pct
+		}
+		for _, m := range reCat.FindAllStringSubmatch(yearPage, -1) {
+			if p := rePrevOf.FindStringSubmatch(m[3]); p != nil {
+				c.LastYear.ByCategory[cats[m[1]]] = readCents(t, p[1])
+				if got := readCents(t, p[1]); got != last.ByCategory[cats[m[1]]] {
+					t.Fatalf("cas %d : l'an passé, catégorie %s : %d, exact %d", it, m[1], got, last.ByCategory[cats[m[1]]])
+				}
+			}
+		}
+		for _, m := range rePerson.FindAllStringSubmatch(yearPeople, -1) {
+			p := rePaidOf.FindStringSubmatch(m[4])
+			id := names[m[1]]
+			c.LastYear.Paid[id], c.LastYear.Share[id] = readCents(t, p[1]), readCents(t, p[2])
+			if c.LastYear.Paid[id] != last.Paid[id] || c.LastYear.Share[id] != last.Share[id] {
+				t.Fatalf("cas %d : l'an passé, personne %d : %d et %d, exact %d et %d", it, id, c.LastYear.Paid[id], c.LastYear.Share[id], last.Paid[id], last.Share[id])
+			}
+		}
+		if c.LastYear.Total != last.Total {
+			t.Fatalf("cas %d : l'an passé %d, exact %d", it, c.LastYear.Total, last.Total)
+		}
+
+		whole := exact(first, end)
+		c.Spent = whole.ByCategory
+		_, capsPage, _ := strings.Cut(monthPage, "stats-caps")
+		seen := 0
+		for _, m := range reCat.FindAllStringSubmatch(capsPage, -1) {
+			id := cats[m[1]]
+			spent, limit, _ := strings.Cut(m[2], " sur ")
+			if seen++; readCents(t, spent) != whole.ByCategory[id] || readCents(t, limit) != c.Caps[id] {
+				t.Fatalf("cas %d : plafond de %s : %s, exact %d sur %d", it, m[1], m[2], whole.ByCategory[id], c.Caps[id])
+			}
+			if over := whole.ByCategory[id] > c.Caps[id]; over != strings.Contains(m[3], "Plafond dépassé") {
+				t.Fatalf("cas %d : dépassement de %s : %s", it, m[1], m[3])
+			}
+			if n := reNext.FindStringSubmatch(m[3]); n != nil {
+				c.Coming[id] = readCents(t, n[1])
+			}
+		}
+		if seen != 4 {
+			t.Fatalf("cas %d : %d plafonds lus", it, seen)
+		}
+		if u := reUsual.FindStringSubmatch(monthPage); u != nil {
+			v := readCents(t, u[2])
+			c.Usual = &v
+			n, _ := strconv.Atoi(u[1])
+			sum := exact(month.AddDate(0, -n, 0).Format("2006-01-02"), month.AddDate(0, 0, -1).Format("2006-01-02")).Total
+			if diff := 2 * (v*int64(n) - sum); diff > int64(n) || diff < -int64(n) {
+				t.Fatalf("cas %d : d’habitude %d sur %d mois, exact %d/%d", it, v, n, sum, n)
+			}
+			rows, _, _ := strings.Cut(monthPage, "stats-caps")
+			for _, m := range reCat.FindAllStringSubmatch(rows, -1) {
+				if o := reOften.FindStringSubmatch(m[3]); o != nil {
+					c.UsualCat[cats[m[1]]] = readCents(t, o[1])
+				}
+			}
+		}
+		cols := reCol.FindAllStringSubmatch(page("periode=12m"), -1)
+		if len(cols) != 12 {
+			t.Fatalf("cas %d : %d colonnes", it, len(cols))
+		}
+		for i, m := range cols {
+			start := month.AddDate(0, i-11, 0)
+			want := exact(start.Format("2006-01-02"), start.AddDate(0, 1, -1).Format("2006-01-02")).Total
+			if c.Months = append(c.Months, readCents(t, m[1])); c.Months[i] != want {
+				t.Fatalf("cas %d : colonne %s : %d, exact %d", it, start.Format("2006-01"), c.Months[i], want)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// Un montant négatif (import, MoneyBuster) garde son signe, et sa catégorie reste dans la somme affichée.
+func TestStatsMontantNegatif(t *testing.T) {
+	rows := statRows(map[string]float64{"a": 10, "b": -3}, []string{"a", "b"})
+	if len(rows) != 2 || money(rows[1].Amount) != "−\u00a03,00\u00a0€" || rows[0].Pct != 100 || rows[1].Pct != 0 {
+		t.Errorf("lignes %+v", rows)
 	}
 }

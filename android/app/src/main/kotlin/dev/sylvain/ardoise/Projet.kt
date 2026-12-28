@@ -482,11 +482,12 @@ private fun Bills(
         if (opening != null && (fCategory != opening.category || fPeriod != opening.period || fFrom != opening.from || fTo != opening.to)) onFilter()
     }
     val filter = remember(fCategory, fMode, fPerson, fPeriod, fMonth, fFrom, fTo) {
-        val month = LocalDate.now().withDayOfMonth(1)
+        val today = LocalDate.now()
+        val month = today.withDayOfMonth(1)
         val (from, to) = when (fPeriod) {
-            1 -> month to month.plusMonths(1)
+            1 -> soFar(today, false) // jusqu'à aujourd'hui, comme les stats et le site
             2 -> month.minusMonths(1) to month
-            3 -> month.withDayOfYear(1) to month.withDayOfYear(1).plusYears(1)
+            3 -> soFar(today, true)
             4 -> YearMonth.parse(fMonth).atDay(1) to YearMonth.parse(fMonth).plusMonths(1).atDay(1)
             else -> null to null
         }

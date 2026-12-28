@@ -56,12 +56,15 @@ func dict(kv ...any) map[string]any {
 	return m
 }
 
-// money écrit un montant à la française, sans signe : 1 234,50 €.
+// money écrit un montant à la française : 1 234,50 €, et « − » devant un montant négatif (import, MoneyBuster).
 func money(f float64) string {
 	c := int64(math.Round(math.Abs(f) * 100))
 	whole := strconv.FormatInt(c/100, 10)
 	for i := len(whole) - 3; i > 0; i -= 3 {
 		whole = whole[:i] + " " + whole[i:]
+	}
+	if f < 0 && c != 0 {
+		whole = "−\u00a0" + whole
 	}
 	return fmt.Sprintf("%s,%02d €", whole, c%100)
 }
@@ -72,7 +75,7 @@ func signed(f float64) string {
 	case f >= cent:
 		return "+ " + money(f)
 	case f <= -cent:
-		return "− " + money(f)
+		return money(f)
 	}
 	return money(0)
 }
@@ -541,7 +544,7 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		case "pos":
 			data.Total = c.page.Tf("En tout : on te doit %s", money(total))
 		case "neg":
-			data.Total = c.page.Tf("En tout : tu dois %s", money(total))
+			data.Total = c.page.Tf("En tout : tu dois %s", money(-total))
 		default:
 			data.Total = c.page.T("En tout : tu es à l’équilibre")
 		}
