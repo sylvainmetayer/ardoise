@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"math"
+	"math/big"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -154,5 +157,130 @@ func TestCSVImportBoundsPeopleEarly(t *testing.T) {
 	}
 	if ids, _ := srv.st.ProjectIDsOf("alice"); len(ids) != 0 {
 		t.Errorf("%d projets créés", len(ids))
+	}
+}
+
+// Des fichiers au hasard gardent leurs comptes au centime : la référence est tenue en centimes entiers ou en fractions.
+func TestImportsAuHasard(t *testing.T) {
+	r := rand.New(rand.NewSource(7))
+	euros := func(c int64) string { return new(big.Rat).SetFrac64(c, 100).FloatString(2) }
+	day := func() string { return fmt.Sprintf("202%d-%02d-%02d", 4+r.Intn(3), 1+r.Intn(12), 1+r.Intn(28)) }
+	names := []string{"Ana", "Bob", "Chloé", "Dan", "Eve"}
+	balances := func(f *projectFile, it int) map[string]float64 {
+		var ms []Member
+		for _, m := range f.Members {
+			ms = append(ms, Member{ID: m.ID, Name: m.Name, Weight: m.Weight, Activated: true})
+		}
+		var bills []Bill
+		for _, b := range f.Bills {
+			bills = append(bills, Bill{Amount: b.Amount, PayerID: b.PayerID, OwerIDs: b.OwerIDs})
+		}
+		f.Project.Name = "X"
+		if e := validateProject(f); e != nil {
+			t.Fatalf("cas %d : le projet converti est refusé : %v", it, e)
+		}
+		out, bal := map[string]float64{}, Balances(ms, bills)
+		for _, m := range ms {
+			out[m.Name] = bal[m.ID]
+		}
+		return out
+	}
+	for it := range 500 {
+		n := 2 + r.Intn(4)
+
+		// Splitwise : chaque ligne donne les soldes, plusieurs payeurs compris.
+		var sw strings.Builder
+		sw.WriteString("Date,Description,Category,Cost,Currency," + strings.Join(names[:n], ",") + "\n")
+		want := make([]int64, n)
+		for range 1 + r.Intn(12) {
+			row, sum := make([]string, n), int64(0)
+			for i := range n {
+				c := int64(r.Intn(40001) - 20000)
+				if i == n-1 {
+					c = -sum
+				}
+				sum += c
+				want[i] += c
+				row[i] = euros(c)
+			}
+			fmt.Fprintf(&sw, "%s,Achat,General,%s,EUR,%s\n", day(), euros(int64(r.Intn(90000))), strings.Join(row, ","))
+		}
+		f, e := decodeUpload([]byte(sw.String()), "x.csv")
+		if e != nil {
+			t.Fatalf("cas %d, Splitwise : %v", it, e)
+		}
+		got := balances(f, it)
+		for i, w := range want {
+			if math.Abs(got[names[i]]*100-float64(w)) > 1e-4 {
+				t.Fatalf("cas %d, Splitwise, %s : %v, attendu %d centimes\n%s", it, names[i], got[names[i]], w, &sw)
+			}
+		}
+
+		// IHateMoney : parts au poids, montants négatifs et remboursements compris.
+		ihm, exact, weights := strings.Builder{}, map[string]*big.Rat{}, map[string]int64{}
+		ihm.WriteString("what,bill_type,amount,currency,date,payer_name,payer_weight,owers\n")
+		type line struct {
+			cents int64
+			payer string
+			owers []string
+		}
+		var ls []line
+		for range 1 + r.Intn(12) {
+			p := r.Perm(n)
+			l := line{int64(r.Intn(60000) - 5000), names[r.Intn(n)], nil}
+			for _, i := range p[:1+r.Intn(n)] {
+				l.owers = append(l.owers, names[i])
+			}
+			if weights[l.payer] == 0 {
+				weights[l.payer] = int64(1 + r.Intn(4))
+			}
+			ls = append(ls, l)
+			fmt.Fprintf(&ihm, "Achat,%s,%s,EUR,%s,%s,%d.0,\"%s\"\n", []string{"Expense", "Reimbursement"}[r.Intn(2)], euros(l.cents), day(), l.payer, weights[l.payer], strings.Join(l.owers, ", "))
+		}
+		for _, nm := range names {
+			exact[nm] = new(big.Rat)
+		}
+		for _, l := range ls {
+			var tot int64
+			for _, o := range l.owers {
+				tot += max(weights[o], 1)
+			}
+			exact[l.payer].Add(exact[l.payer], big.NewRat(l.cents, 1))
+			for _, o := range l.owers {
+				exact[o].Sub(exact[o], big.NewRat(l.cents*max(weights[o], 1), tot))
+			}
+		}
+		if f, e = decodeUpload([]byte(ihm.String()), "x.csv"); e != nil {
+			t.Fatalf("cas %d, IHateMoney : %v", it, e)
+		}
+		for nm, v := range balances(f, it) {
+			if w, _ := exact[nm].Float64(); math.Abs(v*100-w) > 1e-4 {
+				t.Fatalf("cas %d, IHateMoney, %s : %v, attendu %v centimes\n%s", it, nm, v, w, &ihm)
+			}
+		}
+
+		// Actual : les sorties d'argent, au centime, et les rentrées comptées à part.
+		act, out, in := strings.Builder{}, int64(0), 0
+		act.WriteString("Account,Date,Payee,Notes,Category,Amount,Split_Amount,Cleared\n")
+		for range 1 + r.Intn(40) {
+			c := int64(r.Intn(50001) - 40000)
+			if c < 0 {
+				out -= c
+			} else if c > 0 {
+				in++
+			}
+			fmt.Fprintf(&act, "Compte,%s,Magasin,,Courses,%s,0,Cleared\n", day(), euros(c))
+		}
+		rows, income, e := readActual([]byte(act.String()))
+		if e != nil {
+			t.Fatalf("cas %d, Actual : %v", it, e)
+		}
+		var sum int64
+		for _, x := range rows {
+			sum += int64(math.Round(x.Amount * 100))
+		}
+		if sum != out || income != in {
+			t.Fatalf("cas %d, Actual : %d centimes et %d rentrées, attendu %d et %d", it, sum, income, out, in)
+		}
 	}
 }
