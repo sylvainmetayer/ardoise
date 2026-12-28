@@ -118,6 +118,7 @@ var en = map[string]string{
 	"Renommer": "Rename", "Partages": "Sharing", "Propriétaire": "Owner", "Retirer le partage": "Stop sharing",
 	"Partager avec": "Share with", "Accès": "Access", "Partager": "Share",
 	"Un compte apparaît ici dès sa première connexion à Ardoise.": "An account shows up here after its first sign-in to Ardoise.", "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne.": "One link per guest, tied to their person: whoever opens it sees the project without an account. The link works as a password, send it to that person only.",
+	"Suppression impossible": "Cannot delete", "Un lien d’invité peut mettre une dépense à la corbeille et la restaurer, pas la supprimer pour de bon.": "A guest link can move an expense to the trash and restore it, not delete it for good.",
 	"Lecture": "Read only", "Saisie": "Read and add", "Saisie et personnes": "Add, and manage people",
 	"Tout, partages compris": "Everything, sharing included", "Retirer le lien": "Remove the link", "Créer le lien": "Create the link",
 	"Notifications": "Notifications",

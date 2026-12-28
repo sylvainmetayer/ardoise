@@ -161,7 +161,7 @@ func TestAPIv1Reglages(t *testing.T) {
 	for _, x := range routes {
 		for tok, level := range map[string]int{viewer: levelViewer, writer: levelParticipant, manager: levelMaintainer, admin: levelAdmin, guest: levelParticipant} {
 			code, _, _ := apiDo(t, h, tok, x.method, "/projects/maison"+x.path, x.body)
-			allowed := level >= x.need && !(tok == guest && strings.HasSuffix(x.path, "/claim"))
+			allowed := level >= x.need && !(tok == guest && (strings.HasSuffix(x.path, "/claim") || strings.HasPrefix(x.path, "/trash")))
 			if (code == http.StatusForbidden) == allowed {
 				t.Errorf("%s %s au niveau %d (invité %v) : %d", x.method, x.path, level, tok == guest, code)
 			}

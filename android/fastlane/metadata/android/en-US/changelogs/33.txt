@@ -1,3 +1,4 @@
 • Offline: editing one field no longer overwrites what someone else changed on the same expense
 • An expense whose reply was lost is never counted twice
 • Fixing a refused entry only sends your fix
+• Guests can move an expense to the trash, no longer delete it for good

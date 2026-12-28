@@ -349,3 +349,40 @@ func TestEveryRouteIsolatesProjects(t *testing.T) {
 	}
 	t.Logf("%d routes essayées", len(routes))
 }
+
+// Un invité met à la corbeille et restaure ; seuls les comptes suppriment pour de bon, par aucun des trois chemins.
+func TestGuestNeverDeletesForGood(t *testing.T) {
+	srv, alice, tokens, _, _ := attaques(t)
+	id := itoa(allBills(t, srv, "p")[0].ID)
+	guest, web := client{t: t, h: alice.h}, browser{t, alice.h, ""}
+	for level, tok := range tokens {
+		if level == 0 {
+			continue // lecture seule
+		}
+		guest.ok("DELETE", invite(tok)+"/bills/"+id, nil)
+		if code, _ := guest.call("DELETE", invite(tok)+"/bills/"+id+"?moveToTrash=false", nil); code != 403 {
+			t.Errorf("API Cospend, lien %d : %d", level, code)
+		}
+		if strings.Contains(web.page("/i/"+tok+"/corbeille"), "/supprimer") {
+			t.Errorf("lien %d : la corbeille propose de supprimer pour de bon", level)
+		}
+		if code := web.do("POST", "/i/"+tok+"/corbeille/"+id+"/supprimer", nil).Code; code != 403 {
+			t.Errorf("site, lien %d : %d", level, code)
+		}
+		for _, path := range []string{"/projects/p/trash/" + id, "/projects/p/trash"} {
+			req := httptest.NewRequest("DELETE", apiV1+path, nil)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			rec := httptest.NewRecorder()
+			alice.h.ServeHTTP(rec, req)
+			if rec.Code != 403 {
+				t.Errorf("API, lien %d, %s : %d", level, path, rec.Code)
+			}
+		}
+		if code := web.do("POST", "/i/"+tok+"/corbeille/"+id+"/restaurer", nil).Code; code >= 400 {
+			t.Errorf("restaurer, lien %d : %d", level, code)
+		}
+	}
+	if bs := allBills(t, srv, "p"); len(bs) != 1 || bs[0].Deleted != 0 {
+		t.Errorf("après les essais : %+v", bs)
+	}
+}

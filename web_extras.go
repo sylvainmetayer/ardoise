@@ -303,6 +303,10 @@ func (s *server) webRestoreBill(w http.ResponseWriter, r *http.Request, c wctx) 
 }
 
 func (s *server) webPurgeBill(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if c.page.Guest {
+		s.errorPage(w, c.page, http.StatusForbidden, "Suppression impossible", "Un lien d’invité peut mettre une dépense à la corbeille et la restaurer, pas la supprimer pour de bon.")
+		return nil
+	}
 	if c.page.P.DeletionDisabled {
 		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
 		return nil

@@ -303,7 +303,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             "repeats" -> RepeatsScreen(d, canWrite, busy, onBack = back, onSave = { b, was -> vm.saveBills(listOf(b), opened = listOf(was)) }, onOpen = { editing = it })
             "labels" -> LabelsScreen(vm, d, ui, onBack = back)
             "journal" -> JournalScreen(vm, onBack = back)
-            "trash" -> TrashScreen(vm, d, ui, onBack = back)
+            "trash" -> TrashScreen(vm, d, ui, guest = me == null, onBack = back)
             else -> SettingsScreen(section, vm, d, ui, me, onBack = back)
         }
         return
