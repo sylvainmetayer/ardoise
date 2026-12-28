@@ -98,7 +98,9 @@ class SyncTest {
         var refused = 0
         val refusedStatus = mutableListOf<Int>()
         override fun nextOp(pid: String) = ops.firstOrNull()
-        override fun sending(op: Op) {}
+        val sent = mutableSetOf<Long>()
+        override fun sending(op: Op) = sent.add(op.seq)
+        override fun unsent(op: Op) { sent.remove(op.seq) }
         override fun done(pid: String, op: Op, bill: Bill?) {
             ops.remove(op)
             if (op.kind == Op.CREATE) bills.remove(op.billId)
@@ -170,7 +172,7 @@ class SyncTest {
 
     @Test fun seulsLesChampsChangesPartent() {
         val stored = bill(7, "pain")
-        assertEquals("""{"amount":12}""", sentBody(stored.copy(amount = 12.0), stored, emptyList(), false).toString())
+        assertEquals(setOf("amount"), sentBody(stored.copy(amount = 12.0), stored, emptyList(), false).keys().asSequence().toSet())
         assertEquals("rien de changé, rien à envoyer", 0, sentBody(stored, stored, emptyList(), false).length())
         // Déjà en file, et remis comme la copie : il part encore.
         assertEquals("pain", sentBody(stored, stored, listOf(org.json.JSONObject("""{"what":"brioche"}""")), false).getString("what"))
@@ -201,6 +203,47 @@ class SyncTest {
         assertTrue(phone.ops.isEmpty() && phone.refused == 0)
     }
 
+    @Test fun sansReseauRienNEstParti() {
+        val phone = Phone()
+        phone.create(bill(-1), "cle-de-seize-car-7")
+        var failure: IOException = java.net.UnknownHostException()
+        val dead = object : Remote by Server(project) {
+            override fun createBill(pid: String, key: String, body: String): Bill = throw failure
+        }
+        runCatching { synchronize("p", phone, dead) }
+        assertTrue("serveur jamais joint : jetée, elle s'oublie", phone.sent.isEmpty())
+        failure = java.net.SocketTimeoutException()
+        runCatching { synchronize("p", phone, dead) }
+        failure = java.net.ConnectException()
+        runCatching { synchronize("p", phone, dead) }
+        assertEquals("peut-être reçue une fois : on ne l'oublie plus", setOf(1L), phone.sent)
+    }
+
+    @Test fun apresUnRejeuSeulLeChangementRepart() {
+        val typed = billJson(bill(-1, "pain").copy(repeat = "m", ticketTotal = 30.0)).toString()
+        // Entre la création et le rejeu, une autre personne a changé le montant, et le serveur a passé la répétition à la suite.
+        val server = bill(100, "pain").copy(amount = 20.0, repeat = "n")
+        fun left(sent: String, now: String) = leftover(sent, now, server).apply { remove("id") }.toString()
+        assertEquals("{}", left(typed, typed))
+        assertEquals("""{"what":"brioche"}""", left(typed, org.json.JSONObject(typed).put("what", "brioche").toString()))
+        val until = org.json.JSONObject(left(typed, org.json.JSONObject(typed).put("repeat_until", "2027-06-30").toString()))
+        assertEquals(setOf("repeat", "repeat_until"), until.keys().asSequence().toSet())
+        // Partie avant la mise à jour de l'appli : comparée au serveur, comme avant.
+        assertEquals("brioche", org.json.JSONObject(left("", org.json.JSONObject(typed).put("what", "brioche").toString())).getString("what"))
+    }
+
+    @Test fun corrigerUnRefusNEcrasePasLesAutres() {
+        // A change le commentaire, le serveur refuse, B change le montant ; A corrige le commentaire, ou le renvoie tel quel.
+        val refused = bill(7, "pain").copy(comment = "refusé")
+        val now = bill(7, "pain").copy(amount = 20.0)
+        val asked = askedIn("""{"comment":"refusé"}""")
+        assertEquals(now.copy(comment = "corrigé"), rebase(refused.copy(comment = "corrigé"), refused, now, asked))
+        assertEquals(now.copy(comment = "refusé"), rebase(refused, refused, now, asked))
+        // Le serveur pas encore relu : la copie porte la saisie refusée, elle repart quand même.
+        assertEquals("""{"comment":"refusé"}""", sentBody(refused, refused, listOf(org.json.JSONObject("""{"comment":true}""")), false).toString())
+        assertEquals("corps perdu : toute la saisie repart", refused, rebase(refused, refused, now, askedIn("")))
+    }
+
     @Test fun reponsePerdueSansDoublon() {
         val server = Server(project)
         val phone = Phone()
@@ -227,6 +270,9 @@ class SyncTest {
         assertTrue(phone.ops.isEmpty())
         assertEquals("relu en entier après un refus", "sync null", server.calls.last())
         assertEquals("serveur", phone.bills.getValue(7).what)
+        phone.since = 0 // le réseau est tombé après un refus : la base l'a noté ainsi
+        synchronize("p", phone, server)
+        assertEquals("sync null", server.calls.last())
     }
 
     @Test fun refusDUnProxyGardeLaFile() {

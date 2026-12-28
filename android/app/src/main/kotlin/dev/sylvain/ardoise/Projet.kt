@@ -264,7 +264,10 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     if (d != null && edited != null) {
         // Lue à l'ouverture seulement : la synchronisation peut changer l'identifiant d'une dépense provisoire
         // pendant la saisie, la base la retrouve à l'enregistrement.
-        val bill = remember(edited) { d.bills.firstOrNull { it.id == edited } }
+        // Gardée aussi quand l'écran tourne : relue alors, elle ferait passer le changement d'une autre personne pour une saisie.
+        val opened = rememberSaveable(edited) { d.bills.firstOrNull { it.id == edited }?.let { billJson(it).toString() }.orEmpty() }
+        // Provisoire et partie depuis, l'appli tuée entre-temps : son nouvel identifiant est oublié, l'enregistrer la créerait deux fois.
+        val bill = remember(opened) { if (opened.isEmpty() || edited < 0 && d.bills.none { it.id == edited }) null else parseBill(org.json.JSONObject(opened)) }
         if (edited == 0L || bill != null) {
             BackHandler { closeForm() }
             // Proposé comme payeur : la personne liée au compte, ou celle du lien d'invité.
@@ -281,7 +284,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                 },
                 onSave = { bs, ticket ->
                     closeForm()
-                    vm.saveBills(bs, ticket, bill)
+                    vm.saveBills(bs, ticket, listOfNotNull(bill))
                 },
                 onTrash = {
                     closeForm()
@@ -297,7 +300,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         val back = { section = "" }
         BackHandler(onBack = back)
         when (section) {
-            "repeats" -> RepeatsScreen(d, canWrite, busy, onBack = back, onSave = { vm.saveBill(it) }, onOpen = { editing = it })
+            "repeats" -> RepeatsScreen(d, canWrite, busy, onBack = back, onSave = { b, was -> vm.saveBills(listOf(b), opened = listOf(was)) }, onOpen = { editing = it })
             "labels" -> LabelsScreen(vm, d, ui, onBack = back)
             "journal" -> JournalScreen(vm, onBack = back)
             "trash" -> TrashScreen(vm, d, ui, onBack = back)
@@ -417,7 +420,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
-                    Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onBulk = { vm.saveBills(it) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history, onTrash = { section = "trash" }) { editing = it }
+                    Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onBulk = { vm.saveBills(it, opened = d.bills) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history, onTrash = { section = "trash" }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {

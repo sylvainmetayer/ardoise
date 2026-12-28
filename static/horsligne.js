@@ -151,7 +151,8 @@
       return send(item).then(function (o) {
         if (o.outcome === "sent") return queue.del(item.id).then(function () { return loop(items); });
         if (o.outcome === "invalid") { item.status = "invalid"; return queue.put(item).then(function () { return loop(items); }); }
-        setExpired(o.outcome === "expired"); // expirée, serveur en panne ou réseau coupé : on s'arrête, on réessaiera
+        if (o.outcome === "server") return loop(items); // elle reste ; une dépense que le serveur n'arrive pas à traiter ne retient pas les suivantes
+        setExpired(o.outcome === "expired"); // expirée ou réseau coupé : on s'arrête, on réessaiera
       });
     }
     function go() {

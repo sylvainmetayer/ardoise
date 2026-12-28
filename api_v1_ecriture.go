@@ -358,7 +358,7 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 		err = s.st.SaveBill(&b, owers)
 	} else {
 		var fresh bool
-		if fresh, err = s.st.SaveBillOnce(&b, owers, idem); err == nil && !fresh {
+		if fresh, err = s.st.SaveBillsOnce([]*Bill{&b}, [][]int64{owers}, idem); err == nil && !fresh {
 			// Deux envois de la même demande en même temps : l'autre a gagné.
 			_, err = s.apiReplay(w, p.ID, idem)
 			return err
@@ -379,28 +379,30 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 	return nil
 }
 
-// SaveBillOnce crée la dépense et lui lie la clé anti-doublon dans la même transaction : jamais de clé sans
+// SaveBillsOnce crée les dépenses d'une saisie et leur lie la clé anti-doublon dans la même transaction : jamais de clé sans
 // dépense, ni l'inverse. Faux : la clé a déjà servi, rien n'est écrit.
-func (s *Store) SaveBillOnce(b *Bill, owers []int64, key string) (bool, error) {
+func (s *Store) SaveBillsOnce(bills []*Bill, owers [][]int64, key string) (bool, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM idempotency WHERE ts < ?`, b.LastChanged-idempotencyKeep); err != nil {
+	if _, err := tx.Exec(`DELETE FROM idempotency WHERE ts < ?`, bills[0].LastChanged-idempotencyKeep); err != nil {
 		return false, err
 	}
-	res, err := tx.Exec(`INSERT OR IGNORE INTO idempotency(key, project_id, ts) VALUES(?,?,?)`, key, b.ProjectID, b.LastChanged)
+	res, err := tx.Exec(`INSERT OR IGNORE INTO idempotency(key, project_id, ts) VALUES(?,?,?)`, key, bills[0].ProjectID, bills[0].LastChanged)
 	if err != nil {
 		return false, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return false, nil
 	}
-	if err := saveBill(tx, b, owers); err != nil {
-		return false, err
+	for i, b := range bills {
+		if err := saveBill(tx, b, owers[i]); err != nil {
+			return false, err
+		}
 	}
-	if _, err := tx.Exec(`UPDATE idempotency SET bill_id=? WHERE key=?`, b.ID, key); err != nil {
+	if _, err := tx.Exec(`UPDATE idempotency SET bill_id=? WHERE key=?`, bills[0].ID, key); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()

@@ -334,8 +334,8 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     fun saveBill(b: Bill) = change { depot.saveBill(pid, b) }
     // Une modification en masse passe par la même file, dépense par dépense : elle marche hors ligne.
     // ticket : la photo du ticket lu, jointe à chacune (une dépense par personne : chacun retrouve le ticket sur la sienne).
-    fun saveBills(bs: List<Bill>, ticket: File? = null, opened: Bill? = null) = change {
-        try { bs.forEach { depot.saveBill(pid, it, ticket, opened?.takeIf { o -> o.id == it.id }) } } finally { ticket?.delete() }
+    fun saveBills(bs: List<Bill>, ticket: File? = null, opened: List<Bill> = emptyList()) = change {
+        try { bs.forEach { depot.saveBill(pid, it, ticket, opened.firstOrNull { o -> o.id == it.id }) } } finally { ticket?.delete() }
     }
     fun trashBill(id: Long) = change { depot.trashBill(pid, id) }
     fun restoreBill(b: Bill) = change { depot.restoreBill(pid, b) }
@@ -350,7 +350,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
 
     /** La saisie refusée est corrigée et renvoyée : l'ancienne ne se montre plus. */
     fun correct(refusal: Refusal, bills: List<Bill>, ticket: File?) = change {
-        try { bills.forEach { depot.saveBill(pid, it, ticket) } } finally { ticket?.delete() }
+        try { bills.forEach { depot.saveBill(pid, it, ticket, refusal.bill.takeIf { r -> r.id == it.id }, refusal.asked) } } finally { ticket?.delete() }
         depot.dropRefusal(pid, refusal.seq)
     }
 

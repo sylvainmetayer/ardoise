@@ -24,7 +24,8 @@ class SchemaTest {
     )
     private val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
     private val refusal = "CREATE TABLE refusal(seq INTEGER PRIMARY KEY, pid TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status INTEGER NOT NULL)"
-    private val sent = "ALTER TABLE outbox ADD COLUMN sent INTEGER NOT NULL DEFAULT 0"
+    private val sent = listOf("ALTER TABLE outbox ADD COLUMN sent TEXT", "ALTER TABLE refusal ADD COLUMN body TEXT NOT NULL DEFAULT ''")
+    private val gone = sent + "UPDATE outbox SET sent='' WHERE kind='create'"
     private val balance = "ALTER TABLE project ADD COLUMN my_balance REAL"
     private val published = mapOf(
         3 to tables3, // 0.1.0
@@ -35,7 +36,7 @@ class SchemaTest {
         8 to tables5 + icons + refusal, // saisies refusées gardées pour être montrées
         9 to tables5 + icons + refusal, // mêmes tables, tout est relu pour les sorties des archives
         10 to tables5 + icons + refusal + balance, // mon solde par projet
-        11 to tables5 + icons + refusal + balance + sent, // création déjà partie
+        11 to tables5 + icons + refusal + balance + sent, // création déjà partie, corps d'une saisie refusée
     )
 
     /** Les colonnes de chaque table, dans l'ordre, une fois les ordres passés sur une base vide. */
@@ -65,12 +66,13 @@ class SchemaTest {
 
     @Test fun lePasDesRepetitionsFaitToutRelire() {
         assertEquals("UPDATE project SET since=NULL", schema(3).first())
-        assertEquals(8, schema(4).size) // tout relire, les deux tables des nouveautés, les deux colonnes d'icône, la table des refus, le solde, la création partie
-        assertEquals(listOf("UPDATE project SET since=NULL") + icons + refusal + balance + sent, schema(5))
-        assertEquals(listOf("UPDATE project SET since=NULL") + icons + refusal + balance + sent, schema(6))
-        assertEquals(listOf("UPDATE project SET since=NULL", refusal, balance, sent), schema(7))
-        assertEquals(listOf("UPDATE project SET since=NULL", balance, sent), schema(8))
-        assertEquals(listOf(balance), schema(9))
-        assertEquals(emptyList<String>(), schema(10))
+        assertEquals(10, schema(4).size) // tout relire, les deux tables des nouveautés, les deux colonnes d'icône, la table des refus, le solde, les trois ordres de la 11
+        assertEquals(listOf("UPDATE project SET since=NULL") + icons + refusal + balance + gone, schema(5))
+        assertEquals(listOf("UPDATE project SET since=NULL") + icons + refusal + balance + gone, schema(6))
+        assertEquals(listOf("UPDATE project SET since=NULL", refusal, balance) + gone, schema(7))
+        assertEquals(listOf("UPDATE project SET since=NULL", balance) + gone, schema(8))
+        assertEquals(listOf(balance) + gone, schema(9))
+        assertEquals(gone, schema(10))
+        assertEquals(emptyList<String>(), schema(11))
     }
 }

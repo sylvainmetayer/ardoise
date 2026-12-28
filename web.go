@@ -1682,16 +1682,12 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	if idem != "" {
 		// Après les contrôles : un envoi refusé ne réserve rien, la version corrigée pourra partir.
-		if fresh, err := s.st.IdemClaim(idem, pid, now); err != nil {
+		if fresh, err := s.st.SaveBillsOnce(bills, billOwers, idem); err != nil {
 			return err
 		} else if !fresh {
 			return done(w, r, c.page.Base, "added")
 		}
-	}
-	if err := s.st.SaveBills(bills, billOwers); err != nil {
-		if idem != "" {
-			s.st.IdemRelease(idem) // rien n'a été écrit : la personne (ou la file) pourra réessayer
-		}
+	} else if err := s.st.SaveBills(bills, billOwers); err != nil {
 		return err
 	}
 	action := "add"

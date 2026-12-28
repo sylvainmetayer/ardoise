@@ -9,7 +9,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Une saisie que le serveur a refusée : la dépense telle que la personne l'avait saisie, et la réponse du serveur. */
-data class Refusal(val seq: Long, val kind: String, val bill: Bill, val status: Int)
+/** asked : les champs que la saisie refusée demandait de changer. */
+data class Refusal(val seq: Long, val kind: String, val bill: Bill, val status: Int, val asked: Set<String> = emptySet())
 
 /** Ce que l'écran d'un projet montre, lu d'un coup dans la base du téléphone. */
 /** Un remboursement : la catégorie que le serveur réserve à cet usage, inconnue (0) avant la première lecture. */
@@ -66,6 +67,11 @@ internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<
     if (!tracking) emptyMap()
     else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
+/** Les champs d'un corps envoyé ; tous si le corps n'a pas été gardé (refus d'avant la version 11). */
+internal fun askedIn(body: String): Set<String> =
+    if (body.isEmpty()) setOf("what", "comment", "amount", "timestamp", "payer_id", "ower_ids", "category_id", "payment_mode_id", "repeat", "repeat_until", "repeat_freq", "repeat_skip")
+    else JSONObject(body).keys().asSequence().toSet()
+
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
 internal const val SCHEMA = 11
 
@@ -79,7 +85,8 @@ internal fun schema(from: Int): List<String> = buildList {
     val refusals = "CREATE TABLE refusal(seq INTEGER PRIMARY KEY, pid TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status INTEGER NOT NULL)"
     val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
     val balance = "ALTER TABLE project ADD COLUMN my_balance REAL" // mon solde par projet (10), rempli à la prochaine lecture de la liste
-    val sent = "ALTER TABLE outbox ADD COLUMN sent INTEGER NOT NULL DEFAULT 0" // création déjà partie au moins une fois (11)
+    // (11) Le corps du premier envoi d'une création, nul tant que rien n'est parti ; et ce que demandait une saisie refusée.
+    val sent = listOf("ALTER TABLE outbox ADD COLUMN sent TEXT", "ALTER TABLE refusal ADD COLUMN body TEXT NOT NULL DEFAULT ''")
     if (from == 0) {
         add(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
@@ -96,7 +103,7 @@ internal fun schema(from: Int): List<String> = buildList {
         addAll(icons)
         add(refusals)
         add(balance)
-        add(sent)
+        addAll(sent)
         return@buildList
     }
     // Avant la 3, aucune version publiée : ces deux étapes ne sont pas dans SchemaTest.
@@ -113,7 +120,10 @@ internal fun schema(from: Int): List<String> = buildList {
     if (from < 7) addAll(icons)
     if (from < 8) add(refusals)
     if (from < 10) add(balance)
-    if (from < 11) add(sent)
+    if (from < 11) {
+        addAll(sent)
+        add("UPDATE outbox SET sent='' WHERE kind='create'") // peut-être déjà parties, on ne sait pas avec quoi (leftover)
+    }
 }
 
 class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
@@ -218,8 +228,8 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             trashed = all.filter { it.deleted },
             waiting = db.rows("SELECT bill_id FROM outbox WHERE pid=? AND $SHOWN", pid) { it.getLong(0) }.toSet(),
             refused = head.third,
-            refusals = db.rows("SELECT seq, kind, json, status FROM refusal WHERE pid=? ORDER BY seq", pid) {
-                runCatching { Refusal(it.getLong(0), it.getString(1), parseBill(JSONObject(it.getString(2))), it.getInt(3)) }.getOrNull()
+            refusals = db.rows("SELECT seq, kind, json, status, body FROM refusal WHERE pid=? ORDER BY seq", pid) {
+                runCatching { Refusal(it.getLong(0), it.getString(1), parseBill(JSONObject(it.getString(2))), it.getInt(3), askedIn(it.getString(4))) }.getOrNull()
             }.filterNotNull(),
             synced = head.second.second,
         )
@@ -259,9 +269,9 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     /**
      * Enregistre une saisie et la met dans la file. id 0 : nouvelle dépense, qui reçoit un identifiant
      * provisoire négatif. Une dépense garde au plus une opération en attente : la dernière saisie la remplace.
-     * opened : la dépense telle que le formulaire l'a ouverte ([rebase]).
+     * opened, asked : la dépense telle que le formulaire l'a ouverte, et les champs d'une saisie refusée ([rebase]).
      */
-    fun saveBill(pid: String, bill: Bill, opened: Bill? = null) = tx { db ->
+    fun saveBill(pid: String, bill: Bill, opened: Bill? = null, asked: Set<String> = emptySet()) = tx { db ->
         // Provisoire : l'opposé de l'heure, jamais réutilisé, même pour plusieurs dépenses créées dans la même
         // milliseconde (un ticket saisi par articles). Une dépense ouverte sous son identifiant provisoire
         // et envoyée entre-temps est retrouvée sous celui du serveur.
@@ -270,8 +280,10 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
         val queued = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=? AND kind<>'piece'", pid, typed.id.toString()) { it.getString(0) }
             .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
         val stored = db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, typed.id.toString()) { parseBill(JSONObject(it.getString(0))) }.firstOrNull()
-        val b = if (opened != null && stored != null) rebase(typed, opened, stored) else typed
-        val sent = sentBody(b, stored, queued, queued.any { it.has("deleted") })
+        val b = if (opened != null && stored != null) rebase(typed, opened, stored, asked) else typed
+        // Une saisie refusée repart même égale à la copie : après un refus, celle-ci garde la saisie tant que le serveur n'est pas relu.
+        val waiting = if (opened == null || asked.isEmpty()) queued else queued + JSONObject().apply { asked.forEach { put(it, true) } }
+        val sent = sentBody(b, stored, waiting, waiting.any { it.has("deleted") })
         if (sent.length() == 0) return@tx b.id // rien de changé, rien à envoyer
         val body = sent.toString()
         db.putBill(pid, b)
@@ -309,7 +321,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     fun trashBill(pid: String, old: Long) = tx { db ->
         val id = renamed[pid to old] ?: old
         // Déjà partie sans réponse : l'oublier laisserait la dépense sur le serveur, d'où elle reviendrait.
-        if (id < 0) db.execSQL("UPDATE outbox SET kind='drop' WHERE pid=? AND bill_id=? AND kind='create' AND sent=1", arrayOf<Any>(pid, id))
+        if (id < 0) db.execSQL("UPDATE outbox SET kind='drop' WHERE pid=? AND bill_id=? AND kind='create' AND sent IS NOT NULL", arrayOf<Any>(pid, id))
         db.delete("outbox", "pid=? AND bill_id=? AND kind NOT IN ('piece', 'drop')", arrayOf(pid, id.toString()))
         db.delete("bill", "pid=? AND id=?", arrayOf(pid, id.toString()))
         if (id > 0) db.queue(pid, id, Op.DELETE, "")
@@ -322,14 +334,22 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             Op(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getString(4))
         }.firstOrNull()
 
-    override fun sending(op: Op) { writableDatabase.execSQL("UPDATE outbox SET sent=1 WHERE seq=?", arrayOf<Any>(op.seq)) }
+    override fun sending(op: Op): Boolean =
+        writableDatabase.update("outbox", ContentValues().apply { put("sent", op.body) }, "seq=? AND sent IS NULL", arrayOf(op.seq.toString())) > 0
+
+    override fun unsent(op: Op) { tx { db ->
+        db.delete("outbox", "seq=? AND kind='drop'", arrayOf(op.seq.toString())) // jetée pendant l'essai : plus rien à en dire
+        db.execSQL("UPDATE outbox SET sent=NULL WHERE seq=?", arrayOf<Any>(op.seq))
+    } }
 
     override fun done(pid: String, op: Op, bill: Bill?) {
         tx { db ->
             // Ce que la file dit maintenant : une saisie faite pendant l'envoi a pu changer l'opération, ou la retirer.
             // Projet oublié entre-temps (déconnexion pendant l'envoi) : plus rien à noter, surtout pas dans la file.
             if (db.rows("SELECT 1 FROM project WHERE id=?", pid) { 1 }.isEmpty()) return@tx
-            val now = db.rows("SELECT body FROM outbox WHERE seq=? AND kind=?", op.seq.toString(), op.kind) { it.getString(0) }.firstOrNull()
+            val (now, sent) = db.rows("SELECT body, sent FROM outbox WHERE seq=? AND kind=?", op.seq.toString(), op.kind) {
+                it.getString(0) to (if (it.isNull(1)) op.body else it.getString(1))
+            }.firstOrNull() ?: (null to op.body)
             if (op.kind != Op.CREATE || bill == null) {
                 if (now == op.body) {
                     db.delete("outbox", "seq=?", arrayOf(op.seq.toString()))
@@ -347,31 +367,29 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
                 return@tx
             }
             // Le serveur a pu créer une version plus ancienne que la file (saisie pendant l'envoi, ou rejeu d'une
-            // clé dont la réponse s'était perdue) : la saisie du téléphone repart alors en modification.
-            // Le total du ticket n'en fait pas partie : un serveur plus ancien ne le rend pas, et le refuserait dans une modification.
-            val body = JSONObject(now).apply { remove("ticket_total") }.toString()
-            val wanted = parseBill(JSONObject(body).put("id", bill.id)).copy(ticketTotal = bill.ticketTotal)
-            if (wanted == bill.copy(deleted = false)) {
-                db.putBill(pid, bill)
-            } else {
-                db.putBill(pid, wanted)
-                db.queue(pid, bill.id, Op.PATCH, body)
-            }
+            // clé dont la réponse s'était perdue) : ce que la personne a changé depuis repart alors en modification.
+            val left = leftover(sent, now, bill)
+            db.putBill(pid, parseBill(billJson(bill).apply { left.keys().forEach { put(it, left.get(it)) } }))
+            if (left.length() > 0) db.queue(pid, bill.id, Op.PATCH, left.toString())
         }
     }
 
     override fun refused(pid: String, op: Op, status: Int) {
         tx { db ->
             // Une saisie plus récente a remplacé celle que le serveur refuse : elle garde sa chance.
-            if (db.delete("outbox", "seq=? AND body=? AND kind=?", arrayOf(op.seq.toString(), op.body, op.kind)) == 0) return@tx
+            if (db.delete("outbox", "seq=? AND body=? AND kind=?", arrayOf(op.seq.toString(), op.body, op.kind)) == 0) {
+                db.execSQL("UPDATE outbox SET sent=NULL WHERE seq=?", arrayOf<Any>(op.seq)) // refusée : le serveur n'a rien créé
+                return@tx
+            }
             // La dépense du téléphone est la saisie telle que la personne l'a faite : gardée pour la lui montrer, avant que la relecture ne l'écrase.
             db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, op.billId.toString()) { it.getString(0) }.firstOrNull()?.let { json ->
                 db.insertWithOnConflict("refusal", null, ContentValues().apply {
-                    put("seq", op.seq); put("pid", pid); put("kind", op.kind); put("json", json); put("status", status)
+                    put("seq", op.seq); put("pid", pid); put("kind", op.kind); put("json", json); put("status", status); put("body", op.body)
                 }, SQLiteDatabase.CONFLICT_REPLACE)
             }
             if (op.kind == Op.CREATE) db.delete("bill", "pid=? AND id=?", arrayOf(pid, op.billId.toString()))
-            db.execSQL("UPDATE project SET refused=refused+1 WHERE id=?", arrayOf(pid))
+            // La copie du téléphone n'est plus celle du serveur : tout relire, même si le réseau tombe avant la fin de ce passage.
+            db.execSQL("UPDATE project SET refused=refused+1, since=CASE WHEN since IS NULL THEN NULL ELSE 0 END WHERE id=?", arrayOf(pid))
         }
     }
 

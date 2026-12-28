@@ -411,17 +411,17 @@ internal val EVERY = mapOf("d" to R.plurals.repeat_every_d, "w" to R.plurals.rep
 internal fun repeatLabel(b: Bill): String =
     EVERY[b.repeat]?.takeIf { b.repeatFreq > 1 }?.let { pluralStringResource(it, b.repeatFreq.toInt(), b.repeatFreq) } ?: stringResource(REPEATS[b.repeat] ?: R.string.repeat_n)
 
-/** Les dépenses répétées du projet, leur prochaine date et le total estimé par mois, sur la copie du téléphone. Toucher une ligne ouvre la dépense pour qui peut la modifier. */
+/** onSave : la dépense changée, et telle que l'écran la montrait. Les dépenses répétées du projet, leur prochaine date et le total estimé par mois, sur la copie du téléphone. Toucher une ligne ouvre la dépense pour qui peut la modifier. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -> Unit, onSave: (Bill) -> Unit, onOpen: (Long) -> Unit) {
+fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -> Unit, onSave: (Bill, Bill) -> Unit, onOpen: (Long) -> Unit) {
     var ending by remember { mutableStateOf<Bill?>(null) } // la répétition à arrêter, à confirmer
     ending?.let { b ->
         AlertDialog(
             onDismissRequest = { ending = null },
             title = { Text(stringResource(R.string.repeats_stop_title)) },
             text = { Text(stringResource(R.string.repeats_stop_text, b.what)) },
-            confirmButton = { TextButton(onClick = { ending = null; onSave(b.copy(repeat = "n", repeatUntil = null, repeatSkip = "")) }) { Text(stringResource(R.string.repeats_stop)) } },
+            confirmButton = { TextButton(onClick = { ending = null; onSave(b.copy(repeat = "n", repeatUntil = null, repeatSkip = ""), b) }) { Text(stringResource(R.string.repeats_stop)) } },
             dismissButton = { TextButton(onClick = { ending = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
@@ -471,8 +471,8 @@ fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -
                     )
                     // Une dépense pas encore envoyée n'a rien à sauter au serveur.
                     if (canWrite && !stopped && b.id > 0) FlowRow(Modifier.padding(horizontal = 4.dp)) {
-                        TextButton(onClick = { onSave(b.copy(repeatSkip = r.next.toString())) }) { Text(stringResource(R.string.repeats_skip)) }
-                        if (b.repeatSkip.isNotEmpty()) TextButton(onClick = { onSave(b.copy(repeatSkip = "")) }) { Text(stringResource(R.string.repeats_unskip)) }
+                        TextButton(onClick = { onSave(b.copy(repeatSkip = r.next.toString()), b) }) { Text(stringResource(R.string.repeats_skip)) }
+                        if (b.repeatSkip.isNotEmpty()) TextButton(onClick = { onSave(b.copy(repeatSkip = ""), b) }) { Text(stringResource(R.string.repeats_unskip)) }
                         TextButton(onClick = { ending = b }) { Text(stringResource(R.string.repeats_stop)) }
                     }
                     HorizontalDivider()

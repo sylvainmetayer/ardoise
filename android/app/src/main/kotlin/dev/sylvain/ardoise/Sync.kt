@@ -2,6 +2,10 @@ package dev.sylvain.ardoise
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 
 data class Label(val id: Long, val name: String, val icon: String = "") // icon : un emoji, souvent vide
 
@@ -63,7 +67,7 @@ fun billJson(b: Bill): JSONObject = JSONObject()
     .put("category_id", b.categoryId).put("payment_mode_id", b.paymentModeId).put("deleted", b.deleted)
     .apply { if (b.repeat != null) put("repeat", b.repeat).put("repeat_until", b.repeatUntil.orEmpty()) } // vide : sans date de fin
     .put("repeat_freq", b.repeatFreq) // sentBody l'ôte du corps envoyé quand elle n'a pas changé
-    .put("has_attachment", b.hasAttachment) // gardé pour la copie du téléphone ; le serveur l'ignore en entrée
+    .put("has_attachment", b.hasAttachment) // copie du téléphone seulement : sentBody l'ôte
     .apply { if (b.repeatSkip.isNotEmpty()) put("repeat_skip", b.repeatSkip) }
     .apply { if (b.repeatResume.isNotEmpty()) put("repeat_resume", b.repeatResume) } // copie du téléphone seulement : sentBody l'ôte
     .apply { if (b.repeatDay > 0) put("repeat_day", b.repeatDay) } // de même
@@ -74,15 +78,32 @@ private val plainFields = listOf("what", "comment", "amount", "timestamp", "paye
 
 /**
  * La saisie remise sur la copie actuelle. opened : la dépense à l'ouverture du formulaire. Ce que la personne n'a pas touché
- * suit ce qu'une synchronisation a apporté pendant qu'elle écrivait.
+ * suit ce qu'une synchronisation a apporté pendant qu'elle écrivait. asked : les champs demandés de toute façon, ceux
+ * d'une saisie refusée que la personne corrige (opened les porte déjà).
  */
-fun rebase(mine: Bill, opened: Bill, now: Bill): Bill {
-    fun <T> pick(f: (Bill) -> T) = if (f(mine) == f(opened)) f(now) else f(mine)
+fun rebase(mine: Bill, opened: Bill, now: Bill, asked: Set<String> = emptySet()): Bill {
+    fun <T> pick(key: String, f: (Bill) -> T) = if (key !in asked && f(mine) == f(opened)) f(now) else f(mine)
     return now.copy(
-        what = pick { it.what }, comment = pick { it.comment }, amount = pick { it.amount }, timestamp = pick { it.timestamp },
-        payerId = pick { it.payerId }, owerIds = pick { it.owerIds }, categoryId = pick { it.categoryId }, paymentModeId = pick { it.paymentModeId },
-        repeat = pick { it.repeat }, repeatUntil = pick { it.repeatUntil }, repeatFreq = pick { it.repeatFreq }, repeatSkip = pick { it.repeatSkip },
+        what = pick("what") { it.what }, comment = pick("comment") { it.comment }, amount = pick("amount") { it.amount },
+        timestamp = pick("timestamp") { it.timestamp }, payerId = pick("payer_id") { it.payerId }, owerIds = pick("ower_ids") { it.owerIds },
+        categoryId = pick("category_id") { it.categoryId }, paymentModeId = pick("payment_mode_id") { it.paymentModeId },
+        repeat = pick("repeat") { it.repeat }, repeatUntil = pick("repeat_until") { it.repeatUntil },
+        repeatFreq = pick("repeat_freq") { it.repeatFreq }, repeatSkip = pick("repeat_skip") { it.repeatSkip },
     )
+}
+
+/**
+ * Ce qui reste à envoyer une fois la création confirmée : ce que la file (now) dit de plus que le corps parti la première
+ * fois (sent). Vide le plus souvent. Comparer au serveur renverrait l'ancienne saisie sur ce qu'une autre personne y a
+ * changé avant un rejeu ; il ne sert que si le corps parti est inconnu (vide : parti avant la mise à jour de l'appli).
+ * Le total du ticket n'en fait pas partie : un serveur plus ancien ne le rend pas, et le refuserait dans une modification.
+ */
+fun leftover(sent: String, now: String, server: Bill): JSONObject {
+    val was = JSONObject(sent.ifEmpty { billJson(server).toString() })
+    val queued = JSONObject(now)
+    val keys = queued.keys().asSequence().filter { it != "ticket_total" && queued.get(it).toString() != was.opt(it)?.toString() }.toMutableSet()
+    if ("repeat" in keys || "repeat_until" in keys) keys += listOf("repeat", "repeat_until").filter(queued::has) // l'un ne va pas sans l'autre
+    return JSONObject().apply { keys.forEach { put(it, queued.get(it)) } }
 }
 
 /**
@@ -96,7 +117,7 @@ fun sentBody(b: Bill, stored: Bill?, queued: List<JSONObject>, restoring: Boolea
     val sameRepeat = stored != null && stored.repeat == b.repeat && stored.repeatUntil == b.repeatUntil && queued.none { it.has("repeat") }
     val sameFreq = stored != null && stored.repeatFreq == b.repeatFreq && queued.none { it.has("repeat_freq") }
     return billJson(b).apply {
-        remove("id"); remove("deleted"); remove("repeat_resume"); remove("repeat_day")
+        remove("id"); remove("deleted"); remove("has_attachment"); remove("repeat_resume"); remove("repeat_day")
         if (b.id > 0) remove("ticket_total") // fixé à la création
         if (restoring) put("deleted", false)
         if (b.id > 0 && stored != null) {
@@ -143,8 +164,10 @@ interface Remote {
 /** La base du téléphone, vue de la synchronisation. */
 interface Local {
     fun nextOp(pid: String): Op?
-    /** La création part : sans réponse, le serveur l'a peut-être quand même. */
-    fun sending(op: Op)
+    /** La création part : sans réponse, le serveur l'a peut-être quand même. Vrai si c'est son premier envoi. */
+    fun sending(op: Op): Boolean
+    /** Rien n'est parti, le serveur n'a pas été joint : la création peut encore être oubliée sans rien lui dire. */
+    fun unsent(op: Op)
     /** L'opération est faite. Pour une création, bill remplace la dépense provisoire. */
     fun done(pid: String, op: Op, bill: Bill?)
     /** Le serveur n'en veut pas (status : sa réponse) : l'opération est retirée, et la dépense gardée avec le refus pour que la personne la corrige ou l'abandonne. */
@@ -170,8 +193,14 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
         try {
             when (op.kind) {
                 Op.CREATE -> {
-                    local.sending(op)
-                    local.done(pid, op, remote.createBill(pid, op.key, op.body))
+                    val first = local.sending(op)
+                    val created = try {
+                        remote.createBill(pid, op.key, op.body)
+                    } catch (e: IOException) {
+                        if (first && (e is UnknownHostException || e is ConnectException || e is NoRouteToHostException)) local.unsent(op)
+                        throw e
+                    }
+                    local.done(pid, op, created)
                 }
                 Op.DROP -> {
                     remote.deleteBill(pid, remote.createBill(pid, op.key, op.body).id)
@@ -206,7 +235,7 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
         }
     }
     // Après un refus, la dépense du téléphone n'est plus celle du serveur : tout relire.
-    val since = if (refused) null else local.since(pid)
+    val since = if (refused) null else local.since(pid)?.takeIf { it > 0 } // 0 : un refus d'un passage interrompu
     var answer = remote.sync(pid, since)
     if (since != null) {
         val known = local.billIds(pid) + answer.bills.map { it.id }
