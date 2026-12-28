@@ -211,3 +211,5 @@ func TestWebFlow(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// mesure CI temporaire

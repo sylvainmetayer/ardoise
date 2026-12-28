@@ -178,3 +178,5 @@ func mustOpen(path string) *Store {
 	}
 	return st
 }
+
+// mesure CI temporaire
