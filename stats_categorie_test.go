@@ -53,3 +53,18 @@ func TestStatsOneCategory(t *testing.T) {
 		}
 	}
 }
+
+// Un projet dont tous les montants sont négatifs (import, MoneyBuster) garde des barres vides, pas une largeur absurde.
+func TestStatsToutNegatif(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	csv := "what,bill_type,amount,currency,date,payer_name,payer_weight,owers\nAvoir,Expense,-12.5,EUR,2026-09-05,Ana,1.0,\"Ana, Bob\"\n"
+	if rec := alice.uploadFile("Avoir.csv", csv); rec.Code != 303 {
+		t.Fatalf("import : %d", rec.Code)
+	}
+	body := html.UnescapeString(alice.page("/p/avoir/stats?periode=tout&vue=personnes"))
+	if !strings.Contains(body, money(-12.5)) || strings.Contains(body, `width="-`) {
+		t.Errorf("stats d'un projet tout négatif :\n%s", body)
+	}
+}

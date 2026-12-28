@@ -979,7 +979,7 @@ func (s *server) webStats(w http.ResponseWriter, r *http.Request, c wctx) error 
 			data.Periods = append(data.Periods, option{strconv.Itoa(y), c.page.Tf("Année %d", y)})
 		}
 	}
-	var most float64
+	most := cent // jamais zéro : des montants tous négatifs diviseraient par zéro
 	for _, m := range c.members {
 		most = max(most, paid[m.ID], statShare(paid[m.ID], owed[m.ID]))
 	}
