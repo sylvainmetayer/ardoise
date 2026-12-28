@@ -243,7 +243,7 @@ A young personal project, used by its author's household.
 - The web interface works in euros only.
 - No federation between servers.
 - Amounts and weights are floating-point numbers, as in Cospend; rounding happens only
-  when displaying. Balances use the member's current weight, so changing a weight
+  when displaying (a balance or a reimbursement falling on half a cent rounds toward zero). Balances use the member's current weight, so changing a weight
   recomputes the past.
 
 ## MCP server, for an assistant

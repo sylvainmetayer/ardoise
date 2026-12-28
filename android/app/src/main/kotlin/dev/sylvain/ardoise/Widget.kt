@@ -15,7 +15,7 @@ import kotlin.math.abs
 
 /** Le solde de la personne dans le projet, comme l'onglet Soldes ; nul si aucune personne active ne lui est liée. */
 fun myBalance(d: ProjectData, me: String?, guestMember: Long): Double? =
-    selfMember(d.members, me, guestMember)?.let { balances(d.members, d.bills)[it.id] }
+    selfMember(d.members, me, guestMember)?.let { balances(d.members, d.bills)[it.id] }?.let(::roundBalance)
 
 /** Le widget : le solde du dernier projet ouvert, lu dans la base du téléphone, sans réseau. */
 class Widget : AppWidgetProvider() {

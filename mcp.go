@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -242,16 +241,15 @@ func (s *server) mcpProject(p Project, level int) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	round := func(v float64) float64 { return math.Round(v*100) / 100 }
 	people, order := []map[string]any{}, []int64{}
 	for _, m := range members {
 		order = append(order, m.ID)
-		people = append(people, map[string]any{"id": m.ID, "name": m.Name, "weight": m.Weight, "active": m.Activated, "balance": round(bal[m.ID])})
+		people = append(people, map[string]any{"id": m.ID, "name": m.Name, "weight": m.Weight, "active": m.Activated, "balance": roundBalance(bal[m.ID])})
 	}
 	plan := []map[string]any{}
 	for _, t := range Settle(bal, order) {
-		if t.Amount >= cent {
-			plan = append(plan, map[string]any{"from": t.From, "to": t.To, "amount": round(t.Amount)})
+		if amount := roundBalance(t.Amount); amount > 0 {
+			plan = append(plan, map[string]any{"from": t.From, "to": t.To, "amount": amount})
 		}
 	}
 	names := func(table string) ([]map[string]any, error) {

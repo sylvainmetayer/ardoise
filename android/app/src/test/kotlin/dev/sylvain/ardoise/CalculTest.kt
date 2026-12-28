@@ -184,8 +184,10 @@ class CalculTest {
     @Test fun planSansMiettes() {
         val bal = balances(listOf(m(1, 1.0), m(2, 1.0), m(3, 1.0)), listOf(b(10.0, 1, 1, 2, 3)))
         assertEquals(listOf(Transfer(2, 1, 3.33), Transfer(3, 1, 3.33)), settlePlan(bal, listOf(1, 2, 3)).sortedBy { it.from })
-        // Une moitié exacte de centime monte aussi dans le plan : 0,125 donne 0,13.
-        assertEquals(listOf(Transfer(2, 1, 0.13)), settlePlan(mapOf(1L to 0.125, 2L to -0.125), listOf(1, 2)))
+        // Une moitié exacte de centime va vers zéro dans le plan et dans les soldes : après 0,12, plus personne ne doit rien.
+        assertEquals(listOf(Transfer(2, 1, 0.12)), settlePlan(mapOf(1L to 0.125, 2L to -0.125), listOf(1, 2)))
+        assertEquals("+0,12" to "-0,12", signed(0.125, "") to signed(-0.125, ""))
+        assertEquals("0,00", signed(0.005, ""))
     }
 
     @Test fun filtres() {
@@ -218,16 +220,16 @@ class CalculTest {
         val bal = balances(ms, bills)
         for (m in ms) {
             val d = balanceDetail(ms, bills, m.id, -11)
-            assertEquals(Math.round(bal.getValue(m.id) * 100) / 100.0, d.balance, 1e-9)
+            assertEquals(roundBalance(bal.getValue(m.id)), d.balance, 1e-9)
             assertEquals(d.balance, d.lines.sumOf { Math.round(it.second * 100) } / 100.0, 1e-9) // la somme des lignes écrites est le solde écrit
             assertEquals(d.balance, d.paid - d.share + d.given - d.received, 1e-9)
         }
-        // Des demi-centimes : le détail écrit le même solde que l'onglet Soldes, qui met en forme balances() par « %.2f ».
+        // Des demi-centimes : le détail écrit le même solde que l'onglet Soldes.
         val two = ms.take(2).map { it.copy(weight = 1.0) }
         val odd = (0L..24).map { Bill(it + 1, "x", "", (1001 + it * 346) / 100.0, it, 1 + it % 2, listOf(1, 2), 0, 0) }
         for (n in 1..odd.size) for (m in two) {
             val d = balanceDetail(two, odd.take(n), m.id, -11)
-            assertEquals("%.2f".format(balances(two, odd.take(n)).getValue(m.id)), "%.2f".format(d.balance))
+            assertEquals(signed(balances(two, odd.take(n)).getValue(m.id), ""), signed(d.balance, ""))
             assertEquals(d.balance, d.lines.sumOf { Math.round(it.second * 100) } / 100.0, 1e-9)
         }
         val a = balanceDetail(ms, bills, 1, -11)
