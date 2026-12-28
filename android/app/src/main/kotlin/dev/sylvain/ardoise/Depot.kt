@@ -41,8 +41,8 @@ interface Depot {
     suspend fun left(pid: String) {}
     /** Envoie la file d'attente du projet puis lit ce qui a changé sur le serveur. */
     suspend fun synchronize(pid: String)
-    /** ticket : la photo du ticket lu, jointe à la dépense une fois celle-ci envoyée ; le fichier est copié, pas pris. opened : la dépense à l'ouverture du formulaire. */
-    suspend fun saveBill(pid: String, bill: Bill, ticket: File? = null, opened: Bill? = null)
+    /** ticket : la photo du ticket lu, jointe à la dépense une fois celle-ci envoyée ; le fichier est copié, pas pris. opened, asked : voir [rebase]. */
+    suspend fun saveBill(pid: String, bill: Bill, ticket: File? = null, opened: Bill? = null, asked: Set<String> = emptySet())
     suspend fun trashBill(pid: String, id: Long)
     suspend fun restoreBill(pid: String, bill: Bill)
     suspend fun clearRefused(pid: String)
@@ -112,8 +112,8 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
             base.sweepPieces()
         }
     }
-    override suspend fun saveBill(pid: String, bill: Bill, ticket: File?, opened: Bill?) = io {
-        val id = base.saveBill(pid, bill, opened)
+    override suspend fun saveBill(pid: String, bill: Bill, ticket: File?, opened: Bill?, asked: Set<String>) = io {
+        val id = base.saveBill(pid, bill, opened, asked)
         // Une copie ratée (disque plein) perd la photo, pas la dépense ni celles qui suivent.
         if (ticket != null && ticket.isFile) runCatching {
             val copy = File(ticket.parentFile, "envoi-${System.nanoTime()}.jpg")
