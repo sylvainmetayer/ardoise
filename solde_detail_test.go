@@ -73,11 +73,7 @@ func TestBalanceDetailHalfCent(t *testing.T) {
 		for _, m := range ms[:2] {
 			page := alice.page("/p/maison/soldes/" + itoa(m.ID))
 			wants(t, page, `">`+html.EscapeString(signed(bal[m.ID]))+"</span>")
-			sign := 1
-			if bal[m.ID] < 0 {
-				sign = -1
-			}
-			if want := sign * int(math.Round(math.Abs(bal[m.ID])*100)); shownCents(page) != want {
+			if want := int(balanceCents(bal[m.ID])); shownCents(page) != want {
 				t.Errorf("après %d dépenses, %s : lignes %d, solde %d", i+1, m.Name, shownCents(page), want)
 			}
 		}

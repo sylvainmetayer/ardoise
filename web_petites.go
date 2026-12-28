@@ -70,6 +70,13 @@ func pctToAmounts(members []Member, pct map[int64]float64, amount float64) map[i
 		}
 	}
 	cents[big] += total - got
+	// Quelques centimes entre beaucoup de monde : ce que le plus gros ne peut pas rendre est repris aux autres.
+	for _, m := range members {
+		for cents[big] < 0 && cents[m.ID] > 0 {
+			cents[m.ID]--
+			cents[big]++
+		}
+	}
 	out := map[int64]float64{}
 	for id, c := range cents {
 		out[id] = float64(c) / 100

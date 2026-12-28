@@ -468,10 +468,12 @@ private fun Login(vm: LoginViewModel, lastServer: String, redirect: Uri?, redire
 }
 
 @Composable
-private fun balanceSentence(v: Double, currency: String, owed: Int, owe: Int, even: Int) = when {
-    v >= 0.005 -> stringResource(owed, money(v, currency))
-    v <= -0.005 -> stringResource(owe, money(-v, currency))
-    else -> stringResource(even)
+private fun balanceSentence(exact: Double, currency: String, owed: Int, owe: Int, even: Int) = roundBalance(exact).let { v ->
+    when {
+        v > 0 -> stringResource(owed, money(v, currency))
+        v < 0 -> stringResource(owe, money(-v, currency))
+        else -> stringResource(even)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

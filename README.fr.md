@@ -246,7 +246,7 @@ Un projet personnel jeune, utilisé par le foyer de son auteur.
 - L'interface web ne gère que l'euro.
 - Pas de fédération entre serveurs.
 - Montants et poids sont des nombres à virgule, comme dans Cospend ; l'arrondi ne se fait
-  qu'à l'affichage. Les soldes utilisent le poids actuel du membre : changer un poids
+  qu'à l'affichage (un solde ou un remboursement qui tombe sur un demi-centime s'arrondit vers zéro). Les soldes utilisent le poids actuel du membre : changer un poids
   recalcule le passé.
 
 ## Serveur MCP, pour un assistant

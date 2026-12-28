@@ -131,12 +131,12 @@ internal fun showDate(d: LocalDate): String = d.format(DateTimeFormatter.ofLocal
 
 /** Un montant à deux décimales dans la langue du téléphone, suivi de la devise du projet. */
 fun money(v: Double, currency: String): String {
-    val shown = if (abs(v) < 0.005) 0.0 else v // pas de « -0,00 »
+    val shown = toCents(v) / 100.0 // l’arrondi du site, et pas de « -0,00 »
     return String.format(Locale.getDefault(), "%.2f", shown) + if (currency.isBlank()) "" else "\u00A0$currency" // insécable : la devise ne passe pas seule à la ligne
 }
 
 /** Un solde avec son signe : « +12,50 € » à recevoir, « -3,00 € » à payer. */
-fun signed(v: Double, currency: String) = (if (v >= 0.005) "+" else "") + money(v, currency)
+fun signed(v: Double, currency: String) = roundBalance(v).let { (if (it > 0) "+" else "") + money(it, currency) }
 
 /** Le montant saisi ou le résultat du calcul saisi, ou null s'il n'est pas un montant strictement positif. */
 fun parseAmount(text: String): Double? =
@@ -738,8 +738,9 @@ private fun Bills(
 
 @Composable
 private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> Unit) {
-    val bal = remember(d.members, d.bills) { balances(d.members, d.bills) }
-    val plan = remember(bal) { settlePlan(bal, d.members.map { it.id }) }
+    val exact = remember(d.members, d.bills) { balances(d.members, d.bills) }
+    val plan = remember(exact) { settlePlan(exact, d.members.map { it.id }) }
+    val bal = remember(exact) { exact.mapValues { roundBalance(it.value) } } // ce qui s'affiche et se compare
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
     val shown = d.members.filter { it.activated || abs(bal[it.id] ?: 0.0) >= 0.005 }
     var who by rememberSaveable { mutableStateOf<Long?>(null) } // la personne dont on lit le détail

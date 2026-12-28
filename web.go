@@ -67,6 +67,7 @@ func money(f float64) string {
 }
 
 func signed(f float64) string {
+	f = roundBalance(f)
 	switch {
 	case f >= cent:
 		return "+ " + money(f)
@@ -77,6 +78,7 @@ func signed(f float64) string {
 }
 
 func balanceClass(f float64) string {
+	f = roundBalance(f)
 	switch {
 	case f >= cent:
 		return "pos"
@@ -85,6 +87,19 @@ func balanceClass(f float64) string {
 	}
 	return ""
 }
+
+// balanceCents : un solde ou un remboursement en centimes. Le demi-centime (un montant impair partagé à deux) va vers
+// zéro : les deux voient la même somme, et après ce remboursement personne ne doit plus rien. La marge absorbe le bruit
+// des flottants, qui sinon décide du sens. L'appli fait pareil (Calcul.kt).
+func balanceCents(f float64) int64 {
+	c := int64(math.Ceil(math.Abs(f)*100 - 0.5 - 1e-6))
+	if f < 0 {
+		return -c
+	}
+	return c
+}
+
+func roundBalance(f float64) float64 { return float64(balanceCents(f)) / 100 }
 
 // amountText nettoie une saisie de montant : sans espaces (fines et insécables comprises) ni €, et la virgule devient un point.
 var amountText = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "€", "", ",", ".")
@@ -517,7 +532,7 @@ func (s *server) projectsPage(w http.ResponseWriter, c wctx, status int, errMsg 
 		} else {
 			data.Active = append(data.Active, it)
 			if it.HasMe {
-				total, anyMe = total+it.Mine, true
+				total, anyMe = total+roundBalance(it.Mine), true
 			}
 		}
 	}
@@ -1025,7 +1040,7 @@ func (s *server) webBalanceOf(w http.ResponseWriter, r *http.Request, c wctx) er
 		}
 		eff := Balances(c.members, []Bill{b})[who.ID]
 		cum += eff
-		cents := int64(math.Round(cum * 100))
+		cents := balanceCents(cum)
 		effect[b.ID], shown = float64(cents-shown)/100, cents
 		mine = append(mine, b)
 		paid := 0.0
@@ -1044,7 +1059,7 @@ func (s *server) webBalanceOf(w http.ResponseWriter, r *http.Request, c wctx) er
 		return err
 	}
 	if n := len(mine); n > 0 {
-		cents := int64(math.Round(bal[who.ID] * 100))
+		cents := balanceCents(bal[who.ID])
 		effect[mine[n-1].ID] += float64(cents-shown) / 100
 		shown = cents
 	}
@@ -1097,7 +1112,7 @@ func settlePlan(bal map[int64]float64, members []Member) []planRow {
 	}
 	var plan []planRow
 	for _, t := range Settle(bal, order) {
-		amount := math.Round(t.Amount*100) / 100
+		amount := roundBalance(t.Amount)
 		if amount < 0.01 {
 			continue // bruit de calcul : personne ne rembourse moins d'un centime
 		}
@@ -1624,7 +1639,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if split == "parts" {
 		add(amount, owers, "")
 	} else if split == "perso" && rest >= cent {
-		add(rest, owers, "")
+		add(round2(rest), owers, "") // la différence de deux flottants n’est pas au centime
 	}
 	// Une saisie découpée garde son total sur chaque dépense : ressaisir le ticket entier prévient aussi (#64).
 	if old == nil && len(bills) > 1 {

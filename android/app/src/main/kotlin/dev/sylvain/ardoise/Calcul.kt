@@ -66,6 +66,14 @@ fun balances(members: List<Member>, bills: List<Bill>): Map<Long, Double> {
     return bal
 }
 
+/** math.Round du serveur, en centimes : le demi s'éloigne de zéro, sur la valeur binaire (String.format, lui, lit 1.005 comme un demi). */
+fun toCents(v: Double): Long = Math.round(abs(v) * 100).let { if (v < 0) -it else it }
+
+/** balanceCents du serveur : un solde ou un remboursement en centimes, le demi-centime vers zéro pour que les deux voient la même somme. */
+fun balanceCents(v: Double): Long = kotlin.math.ceil(abs(v) * 100 - 0.5 - 1e-6).toLong().let { if (v < 0) -it else it }
+
+fun roundBalance(v: Double) = balanceCents(v) / 100.0
+
 /** D'où vient le solde d'une personne. lines : les dépenses qui comptent pour elle, de la plus récente à la plus ancienne, avec leur effet au centime. */
 data class BalanceDetail(val paid: Double, val share: Double, val given: Double, val received: Double, val balance: Double, val lines: List<Pair<Bill, Double>>)
 
@@ -74,7 +82,6 @@ data class BalanceDetail(val paid: Double, val share: Double, val given: Double,
  * de la plus ancienne à la plus récente, pour que la somme des lignes soit exactement le solde ; la part se déduit du solde.
  */
 fun balanceDetail(members: List<Member>, bills: List<Bill>, id: Long, reimbursementCategory: Long): BalanceDetail {
-    fun cents(v: Double) = java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP).movePointRight(2).toLong() // l'arrondi de « %.2f », celui des montants affichés
     var cum = 0.0
     var shown = 0L
     var paid = 0.0
@@ -86,13 +93,13 @@ fun balanceDetail(members: List<Member>, bills: List<Bill>, id: Long, reimbursem
     for (b in mine) {
         val effect = balances(members, listOf(b)).getValue(id)
         cum += effect
-        val c = cents(if (b === mine.last()) total else cum)
+        val c = balanceCents(if (b === mine.last()) total else cum)
         lines += b to (c - shown) / 100.0
         shown = c
         val p = if (b.payerId == id) b.amount else 0.0
         if (reimbursementCategory != 0L && b.categoryId == reimbursementCategory) { given += p; received += p - effect } else paid += p
     }
-    fun r(v: Double) = cents(v) / 100.0
+    fun r(v: Double) = toCents(v) / 100.0
     val balance = shown / 100.0
     return BalanceDetail(r(paid), r(r(paid) + r(given) - r(received) - balance), r(given), r(received), balance, lines.asReversed())
 }
@@ -132,7 +139,7 @@ fun settle(bal: Map<Long, Double>, order: List<Long>): List<Transfer> {
 
 /** Le plan montré : au centime, sans les miettes du calcul. */
 fun settlePlan(bal: Map<Long, Double>, order: List<Long>): List<Transfer> =
-    settle(bal, order).map { it.copy(amount = Math.round(it.amount * 100) / 100.0) }.filter { it.amount >= 0.01 }
+    settle(bal, order).map { it.copy(amount = roundBalance(it.amount)) }.filter { it.amount >= 0.01 }
 
 /** La part de chaque bénéficiaire d'une dépense, selon les mêmes poids que balances(). */
 fun shares(members: List<Member>, b: Bill): Map<Long, Double> {
@@ -189,7 +196,7 @@ fun change(now: Double, before: Double): Int? = if (before < 0.005) null else ((
 
 /** « En tout » de la liste des projets : mes soldes additionnés, hors archives, une somme par devise. */
 fun totalBalances(projects: List<Project>): Map<String, Double> =
-    projects.filter { !it.archived && it.balance != null }.groupBy { it.currency }.mapValues { (_, p) -> Math.round(p.sumOf { it.balance!! } * 100) / 100.0 }
+    projects.filter { !it.archived && it.balance != null }.groupBy { it.currency }.mapValues { (_, p) -> Math.round(p.sumOf { roundBalance(it.balance!!) } * 100) / 100.0 }
 
 /** Le total de chaque mois civil, du plus ancien au mois de today (12 mois), hors remboursements, comme evolution() du serveur. */
 fun evolution(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): List<Pair<java.time.YearMonth, Double>> {
@@ -304,7 +311,8 @@ fun Item.parts(): Map<Long, Long> {
  * ordinaires. Le commentaire de chacune rappelle ses articles nommés. model : la dépense telle que saisie.
  */
 fun itemBills(model: Bill, items: List<Item>, members: List<Member>): List<Bill> {
-    val parts = items.map { it to it.parts() }
+    // Dans l'ordre des personnes, pas dans celui des coches : le centime en trop va à la même que sur le site.
+    val parts = items.map { i -> i to i.copy(takers = members.map { it.id }.filter { it in i.takers }).parts() }
     val bills = members.mapNotNull { m ->
         val mine = parts.filter { (_, p) -> (p[m.id] ?: 0) > 0 }
         if (mine.isEmpty()) return@mapNotNull null
@@ -331,11 +339,9 @@ private fun withTicketTotal(bills: List<Bill>): List<Bill> {
 /** Les répartitions de la saisie, comme le champ « Répartition » du site. ITEMS passe par itemBills. */
 enum class Split { PARTS, AMOUNTS, PERSONAL, PERCENT, ITEMS }
 
-private fun cents(v: Double) = Math.round(v * 100)
-
 /** Ce qui reste à répartir : en points de pourcentage pour PERCENT, sinon en argent (négatif : on a dépassé). */
 fun splitRest(split: Split, total: Double, parts: Map<Long, Double>): Double =
-    if (split == Split.PERCENT) 100 - parts.values.sum() else (cents(total) - parts.values.sumOf { cents(it) }) / 100.0
+    if (split == Split.PERCENT) 100 - parts.values.sum() else (toCents(total) - parts.values.sumOf { toCents(it) }) / 100.0
 
 /** La règle du site : les montants font le total, les parts perso ne le dépassent pas, les pourcentages font 100 (à 0,01 près). */
 fun splitValid(split: Split, total: Double, parts: Map<Long, Double>): Boolean {
@@ -354,12 +360,19 @@ fun splitValid(split: Split, total: Double, parts: Map<Long, Double>): Boolean {
  * le centime d'arrondi des pourcentages va au plus gros, le premier en cas d'égalité.
  */
 fun splitBills(model: Bill, split: Split, parts: Map<Long, Double>, members: List<Member>): List<Bill> {
-    val total = cents(model.amount)
+    val total = toCents(model.amount)
     val each = members.associateWith { m ->
         val v = parts[m.id] ?: 0.0
-        if (split == Split.PERCENT) Math.round(total * v / 100) else cents(v)
+        if (split == Split.PERCENT) Math.round(total * v / 100) else toCents(v)
     }.toMutableMap()
-    if (split == Split.PERCENT) members.maxByOrNull { parts[it.id] ?: 0.0 }?.let { big -> each[big] = each.getValue(big) + total - each.values.sum() }
+    if (split == Split.PERCENT) members.maxByOrNull { parts[it.id] ?: 0.0 }?.let { big ->
+        each[big] = each.getValue(big) + total - each.values.sum()
+        // Quelques centimes entre beaucoup de monde : ce que le plus gros ne peut pas rendre est repris aux autres.
+        for (m in members) while (each.getValue(big) < 0 && each.getValue(m) > 0) {
+            each[m] = each.getValue(m) - 1
+            each[big] = each.getValue(big) + 1
+        }
+    }
     val bills = members.mapNotNull { m -> each.getValue(m).takeIf { it > 0 }?.let { model.forOne(m, it) } }
     val rest = total - each.values.sum()
     return withTicketTotal(if (split == Split.PERSONAL && rest > 0) bills + model.copy(amount = rest / 100.0) else bills)
