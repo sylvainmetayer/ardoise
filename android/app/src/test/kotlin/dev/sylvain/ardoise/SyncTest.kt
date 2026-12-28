@@ -98,6 +98,7 @@ class SyncTest {
         var refused = 0
         val refusedStatus = mutableListOf<Int>()
         override fun nextOp(pid: String) = ops.firstOrNull()
+        override fun sending(op: Op) {}
         override fun done(pid: String, op: Op, bill: Bill?) {
             ops.remove(op)
             if (op.kind == Op.CREATE) bills.remove(op.billId)
@@ -165,6 +166,39 @@ class SyncTest {
         assertEquals("la dépense provisoire a pris l'identifiant du serveur", listOf(100L), phone.bills.keys.toList())
         assertEquals("pain", server.bills.getValue(100).what)
         assertEquals(50L, phone.since)
+    }
+
+    @Test fun seulsLesChampsChangesPartent() {
+        val stored = bill(7, "pain")
+        assertEquals("""{"amount":12}""", sentBody(stored.copy(amount = 12.0), stored, emptyList(), false).toString())
+        assertEquals("rien de changé, rien à envoyer", 0, sentBody(stored, stored, emptyList(), false).length())
+        // Déjà en file, et remis comme la copie : il part encore.
+        assertEquals("pain", sentBody(stored, stored, listOf(org.json.JSONObject("""{"what":"brioche"}""")), false).getString("what"))
+        // Une création, elle, part entière.
+        assertEquals("pain", sentBody(stored.copy(id = -1), stored.copy(id = -1), emptyList(), false).getString("what"))
+        // Le montant changé par quelqu'un d'autre pendant que le formulaire était ouvert reste.
+        val now = stored.copy(amount = 20.0, hasAttachment = true)
+        val saved = rebase(stored.copy(what = "brioche"), stored, now)
+        assertEquals(now.copy(what = "brioche"), saved)
+        assertEquals("""{"what":"brioche"}""", sentBody(saved, now, emptyList(), false).toString())
+    }
+
+    @Test fun jeteeApresUneReponsePerdue() {
+        val server = Server(project)
+        val phone = Phone()
+        phone.create(bill(-1), "cle-de-seize-car-5")
+        val body = phone.ops[0].body
+        server.createBill("p", "cle-de-seize-car-5", body) // reçue, mais la réponse s'est perdue
+        phone.bills.clear()
+        phone.ops[0] = Op(1, -1, Op.DROP, "cle-de-seize-car-5", body)
+        synchronize("p", phone, server)
+        assertTrue("supprimée du serveur, sans doublon", server.bills.size == 1 && server.bills.getValue(100).deleted)
+        assertTrue(phone.ops.isEmpty())
+        // Refusée : rien à montrer, la personne l'avait jetée.
+        phone.ops += Op(2, -2, Op.DROP, "cle-de-seize-car-6", body)
+        server.refuse = 422
+        synchronize("p", phone, server)
+        assertTrue(phone.ops.isEmpty() && phone.refused == 0)
     }
 
     @Test fun reponsePerdueSansDoublon() {

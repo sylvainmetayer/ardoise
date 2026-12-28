@@ -67,7 +67,7 @@ internal fun marksOf(known: Map<Long, Bill>, incoming: List<Bill>, waiting: Set<
     else incoming.filter { !it.deleted && it.id !in waiting && !same(known[it.id], it) }.associate { it.id to if (it.id in known) MARK_CHANGED else MARK_NEW }
 
 /** La version du schéma. La changer demande une étape dans [schema], et sa ligne dans SchemaTest à la publication. */
-internal const val SCHEMA = 10
+internal const val SCHEMA = 11
 
 /** Les ordres qui créent la base (from = 0), ou qui l'amènent de la version from à [SCHEMA]. Sans Android : testé sur le poste. */
 internal fun schema(from: Int): List<String> = buildList {
@@ -79,6 +79,7 @@ internal fun schema(from: Int): List<String> = buildList {
     val refusals = "CREATE TABLE refusal(seq INTEGER PRIMARY KEY, pid TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status INTEGER NOT NULL)"
     val icons = listOf("category", "mode").map { "ALTER TABLE $it ADD COLUMN icon TEXT NOT NULL DEFAULT ''" }
     val balance = "ALTER TABLE project ADD COLUMN my_balance REAL" // mon solde par projet (10), rempli à la prochaine lecture de la liste
+    val sent = "ALTER TABLE outbox ADD COLUMN sent INTEGER NOT NULL DEFAULT 0" // création déjà partie au moins une fois (11)
     if (from == 0) {
         add(
             "CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, archived INTEGER NOT NULL, " +
@@ -95,6 +96,7 @@ internal fun schema(from: Int): List<String> = buildList {
         addAll(icons)
         add(refusals)
         add(balance)
+        add(sent)
         return@buildList
     }
     // Avant la 3, aucune version publiée : ces deux étapes ne sont pas dans SchemaTest.
@@ -111,6 +113,7 @@ internal fun schema(from: Int): List<String> = buildList {
     if (from < 7) addAll(icons)
     if (from < 8) add(refusals)
     if (from < 10) add(balance)
+    if (from < 11) add(sent)
 }
 
 class Base private constructor(private val app: Context) : SQLiteOpenHelper(app, NAME, null, SCHEMA), Local {
@@ -256,17 +259,21 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     /**
      * Enregistre une saisie et la met dans la file. id 0 : nouvelle dépense, qui reçoit un identifiant
      * provisoire négatif. Une dépense garde au plus une opération en attente : la dernière saisie la remplace.
+     * opened : la dépense telle que le formulaire l'a ouverte ([rebase]).
      */
-    fun saveBill(pid: String, bill: Bill) = tx { db ->
+    fun saveBill(pid: String, bill: Bill, opened: Bill? = null) = tx { db ->
         // Provisoire : l'opposé de l'heure, jamais réutilisé, même pour plusieurs dépenses créées dans la même
         // milliseconde (un ticket saisi par articles). Une dépense ouverte sous son identifiant provisoire
         // et envoyée entre-temps est retrouvée sous celui du serveur.
-        val b = if (bill.id == 0L) bill.copy(id = provisional.updateAndGet { minOf(-System.currentTimeMillis(), it - 1) }) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
+        val typed = if (bill.id == 0L) bill.copy(id = provisional.updateAndGet { minOf(-System.currentTimeMillis(), it - 1) }) else bill.copy(id = renamed[pid to bill.id] ?: bill.id)
         // Modifiée juste après sa sortie de la corbeille, avant l'envoi : la restauration part avec la modification.
-        val queued = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=? AND kind<>'piece'", pid, b.id.toString()) { it.getString(0) }
+        val queued = db.rows("SELECT body FROM outbox WHERE pid=? AND bill_id=? AND kind<>'piece'", pid, typed.id.toString()) { it.getString(0) }
             .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
-        val stored = db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, b.id.toString()) { parseBill(JSONObject(it.getString(0))) }.firstOrNull()
-        val body = sentBody(b, stored, queued, queued.any { it.has("deleted") }).toString()
+        val stored = db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, typed.id.toString()) { parseBill(JSONObject(it.getString(0))) }.firstOrNull()
+        val b = if (opened != null && stored != null) rebase(typed, opened, stored) else typed
+        val sent = sentBody(b, stored, queued, queued.any { it.has("deleted") })
+        if (sent.length() == 0) return@tx b.id // rien de changé, rien à envoyer
+        val body = sent.toString()
         db.putBill(pid, b)
         val set = ContentValues().apply { put("body", body) }
         if (db.update("outbox", set, "pid=? AND bill_id=? AND kind<>'piece'", arrayOf(pid, b.id.toString())) == 0) {
@@ -301,7 +308,9 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
      */
     fun trashBill(pid: String, old: Long) = tx { db ->
         val id = renamed[pid to old] ?: old
-        db.delete("outbox", "pid=? AND bill_id=? AND kind<>'piece'", arrayOf(pid, id.toString()))
+        // Déjà partie sans réponse : l'oublier laisserait la dépense sur le serveur, d'où elle reviendrait.
+        if (id < 0) db.execSQL("UPDATE outbox SET kind='drop' WHERE pid=? AND bill_id=? AND kind='create' AND sent=1", arrayOf<Any>(pid, id))
+        db.delete("outbox", "pid=? AND bill_id=? AND kind NOT IN ('piece', 'drop')", arrayOf(pid, id.toString()))
         db.delete("bill", "pid=? AND id=?", arrayOf(pid, id.toString()))
         if (id > 0) db.queue(pid, id, Op.DELETE, "")
     }
@@ -313,12 +322,14 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
             Op(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getString(4))
         }.firstOrNull()
 
+    override fun sending(op: Op) { writableDatabase.execSQL("UPDATE outbox SET sent=1 WHERE seq=?", arrayOf<Any>(op.seq)) }
+
     override fun done(pid: String, op: Op, bill: Bill?) {
         tx { db ->
             // Ce que la file dit maintenant : une saisie faite pendant l'envoi a pu changer l'opération, ou la retirer.
             // Projet oublié entre-temps (déconnexion pendant l'envoi) : plus rien à noter, surtout pas dans la file.
             if (db.rows("SELECT 1 FROM project WHERE id=?", pid) { 1 }.isEmpty()) return@tx
-            val now = db.rows("SELECT body FROM outbox WHERE seq=?", op.seq.toString()) { it.getString(0) }.firstOrNull()
+            val now = db.rows("SELECT body FROM outbox WHERE seq=? AND kind=?", op.seq.toString(), op.kind) { it.getString(0) }.firstOrNull()
             if (op.kind != Op.CREATE || bill == null) {
                 if (now == op.body) {
                     db.delete("outbox", "seq=?", arrayOf(op.seq.toString()))
@@ -352,7 +363,7 @@ class Base private constructor(private val app: Context) : SQLiteOpenHelper(app,
     override fun refused(pid: String, op: Op, status: Int) {
         tx { db ->
             // Une saisie plus récente a remplacé celle que le serveur refuse : elle garde sa chance.
-            if (db.delete("outbox", "seq=? AND body=?", arrayOf(op.seq.toString(), op.body)) == 0) return@tx
+            if (db.delete("outbox", "seq=? AND body=? AND kind=?", arrayOf(op.seq.toString(), op.body, op.kind)) == 0) return@tx
             // La dépense du téléphone est la saisie telle que la personne l'a faite : gardée pour la lui montrer, avant que la relecture ne l'écrase.
             db.rows("SELECT json FROM bill WHERE pid=? AND id=?", pid, op.billId.toString()) { it.getString(0) }.firstOrNull()?.let { json ->
                 db.insertWithOnConflict("refusal", null, ContentValues().apply {

@@ -296,9 +296,10 @@
       }, function () { form.submit(); return null; }).then(function (o) {
         if (!o) return;
         if (o.outcome === "sent") return queue.del(item.id).catch(function () {}).then(function () { location.assign(o.url); });
-        // Refus ou panne du serveur : on renvoie le formulaire tel quel, le serveur montre lui-même ce qui ne va pas.
-        if (o.outcome === "invalid" || o.outcome === "server") return queue.del(item.id).catch(function () {}).then(function () { form.submit(); });
-        // Pas de réseau, session expirée ou session d'une autre personne : la dépense reste sur l'appareil.
+        // Refus : on renvoie le formulaire tel quel, le serveur montre lui-même ce qui ne va pas.
+        if (o.outcome === "invalid") return queue.del(item.id).catch(function () {}).then(function () { form.submit(); });
+        // Pas de réseau, serveur en panne (mise à jour en cours), session expirée ou session d'une autre personne : la
+        // dépense reste sur l'appareil. Renvoyer le formulaire à un serveur en panne la perdrait avec la page d'erreur.
         return Promise.resolve().then(function () {
           form.reset();
           idem.value = uuid();

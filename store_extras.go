@@ -79,7 +79,7 @@ func (s *Store) migrate() error {
 }
 
 // idempotencyKeep : au-delà, une saisie rejouée serait recréée ; une file restée si longtemps sans envoi est improbable.
-const idempotencyKeep = 14 * 24 * 3600
+const idempotencyKeep = 90 * 24 * 3600
 
 // IdemSeen dit si cet identifiant a déjà servi à créer une dépense.
 func (s *Store) IdemSeen(key string) (bool, error) {
