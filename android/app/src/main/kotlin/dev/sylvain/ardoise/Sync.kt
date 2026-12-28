@@ -27,6 +27,8 @@ data class Op(val seq: Long, val billId: Long, val kind: String, val key: String
         const val DELETE = "delete"
         /** La photo du ticket lu, à joindre à la dépense une fois celle-ci connue du serveur ; body : le chemin du fichier (#27). */
         const val PIECE = "piece"
+        /** Une création jetée après un envoi resté sans réponse : le serveur l'a peut-être. La même clé la retrouve, puis elle est supprimée. */
+        const val DROP = "drop"
     }
 }
 
@@ -67,8 +69,25 @@ fun billJson(b: Bill): JSONObject = JSONObject()
     .apply { if (b.repeatDay > 0) put("repeat_day", b.repeatDay) } // de même
     .apply { if (b.ticketTotal > 0) put("ticket_total", b.ticketTotal) } // copie du téléphone et création : Api le passe en en-tête
 
+// Les champs simples d'une dépense : une modification n'envoie que ceux qui ont changé.
+private val plainFields = listOf("what", "comment", "amount", "timestamp", "payer_id", "ower_ids", "category_id", "payment_mode_id")
+
 /**
- * Le corps d'une création ou d'une modification. La répétition (repeat, repeat_until) et son pas (repeat_freq) ne partent
+ * La saisie remise sur la copie actuelle. opened : la dépense à l'ouverture du formulaire. Ce que la personne n'a pas touché
+ * suit ce qu'une synchronisation a apporté pendant qu'elle écrivait.
+ */
+fun rebase(mine: Bill, opened: Bill, now: Bill): Bill {
+    fun <T> pick(f: (Bill) -> T) = if (f(mine) == f(opened)) f(now) else f(mine)
+    return now.copy(
+        what = pick { it.what }, comment = pick { it.comment }, amount = pick { it.amount }, timestamp = pick { it.timestamp },
+        payerId = pick { it.payerId }, owerIds = pick { it.owerIds }, categoryId = pick { it.categoryId }, paymentModeId = pick { it.paymentModeId },
+        repeat = pick { it.repeat }, repeatUntil = pick { it.repeatUntil }, repeatFreq = pick { it.repeatFreq }, repeatSkip = pick { it.repeatSkip },
+    )
+}
+
+/**
+ * Le corps d'une création ou d'une modification. Une modification ne porte que les champs changés, ici ou dans la file :
+ * deux personnes qui changent chacune un champ de la même dépense, l'une hors ligne, gardent toutes deux leur changement. La répétition (repeat, repeat_until) et son pas (repeat_freq) ne partent
  * que si la personne les a changés : le serveur déplace la répétition d'une échéance à la suivante, et la copie du
  * téléphone, qui peut retarder ou ignorer le pas (ancien serveur : 1), ne doit pas écraser ce qu'il a. stored : la copie
  * du téléphone avant la saisie, nulle pour une nouvelle dépense ; queued : les corps déjà en file pour cette dépense.
@@ -80,6 +99,10 @@ fun sentBody(b: Bill, stored: Bill?, queued: List<JSONObject>, restoring: Boolea
         remove("id"); remove("deleted"); remove("repeat_resume"); remove("repeat_day")
         if (b.id > 0) remove("ticket_total") // fixé à la création
         if (restoring) put("deleted", false)
+        if (b.id > 0 && stored != null) {
+            val old = billJson(stored)
+            plainFields.filter { k -> get(k).toString() == old.get(k).toString() && queued.none { it.has(k) } }.forEach(::remove)
+        }
         if (sameRepeat) { remove("repeat"); remove("repeat_until") }
         if (sameFreq) remove("repeat_freq")
         // Seulement s'il a changé : un serveur plus ancien refuserait ce champ. Vide : la date sautée est remise.
@@ -120,6 +143,8 @@ interface Remote {
 /** La base du téléphone, vue de la synchronisation. */
 interface Local {
     fun nextOp(pid: String): Op?
+    /** La création part : sans réponse, le serveur l'a peut-être quand même. */
+    fun sending(op: Op)
     /** L'opération est faite. Pour une création, bill remplace la dépense provisoire. */
     fun done(pid: String, op: Op, bill: Bill?)
     /** Le serveur n'en veut pas (status : sa réponse) : l'opération est retirée, et la dépense gardée avec le refus pour que la personne la corrige ou l'abandonne. */
@@ -144,7 +169,14 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
         val op = local.nextOp(pid) ?: break
         try {
             when (op.kind) {
-                Op.CREATE -> local.done(pid, op, remote.createBill(pid, op.key, op.body))
+                Op.CREATE -> {
+                    local.sending(op)
+                    local.done(pid, op, remote.createBill(pid, op.key, op.body))
+                }
+                Op.DROP -> {
+                    remote.deleteBill(pid, remote.createBill(pid, op.key, op.body).id)
+                    local.done(pid, op, null)
+                }
                 Op.PATCH -> local.done(pid, op, remote.patchBill(pid, op.billId, op.body))
                 Op.PIECE -> {
                     val file = java.io.File(op.body)
@@ -162,10 +194,10 @@ fun synchronize(pid: String, local: Local, remote: Remote) {
             }
         } catch (e: ApiException) {
             if (e.status !in refusals || !e.fromApi) throw e
-            if (op.kind == Op.PIECE) {
+            if (op.kind == Op.PIECE || op.kind == Op.DROP) {
                 // Photo refusée (serveur de démonstration, fichier trop gros) : la dépense, elle, est enregistrée.
-                // La compter ferait dire à l'écran que des saisies ont été annulées.
-                java.io.File(op.body).delete()
+                // La compter ferait dire à l'écran que des saisies ont été annulées. De même pour une dépense déjà jetée ici.
+                if (op.kind == Op.PIECE) java.io.File(op.body).delete()
                 local.done(pid, op, null)
                 continue
             }

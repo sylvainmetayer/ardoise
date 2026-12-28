@@ -281,7 +281,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                 },
                 onSave = { bs, ticket ->
                     closeForm()
-                    vm.saveBills(bs, ticket)
+                    vm.saveBills(bs, ticket, bill)
                 },
                 onTrash = {
                     closeForm()
