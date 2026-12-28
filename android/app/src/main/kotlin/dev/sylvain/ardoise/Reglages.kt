@@ -434,9 +434,9 @@ private fun ProjectSettingsScreen(vm: ProjectViewModel, d: ProjectData, ui: Proj
  * confirmation. Une dépense dont un envoi attend ne se supprime pas encore : le serveur ne la sait pas jetée.
  */
 @Composable
-fun TrashScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, onBack: () -> Unit) {
+fun TrashScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Boolean, onBack: () -> Unit) {
     val canWrite = d.project.accessLevel >= 2 && !d.project.archived
-    val canPurge = canWrite && !d.project.deletionDisabled
+    val canPurge = canWrite && !guest && !d.project.deletionDisabled // le serveur le refuse à un invité
     var purging by remember { mutableStateOf<Bill?>(null) }
     var emptying by remember { mutableStateOf(false) }
     purging?.let { b ->

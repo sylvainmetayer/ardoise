@@ -609,6 +609,10 @@ func (s *server) apiSetNotifications(w http.ResponseWriter, r *http.Request, c a
 
 // apiPurgeBill supprime pour de bon une dépense de la corbeille.
 func (s *server) apiPurgeBill(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	if c.share != nil {
+		apiError(w, http.StatusForbidden, "a guest link cannot delete an expense for good")
+		return nil
+	}
 	p, ok, err := s.apiProj(w, r, c, levelParticipant)
 	if !ok || err != nil {
 		return err
@@ -635,6 +639,10 @@ func (s *server) apiPurgeBill(w http.ResponseWriter, r *http.Request, c apiCtx) 
 }
 
 func (s *server) apiEmptyTrash(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	if c.share != nil {
+		apiError(w, http.StatusForbidden, "a guest link cannot delete an expense for good")
+		return nil
+	}
 	p, ok, err := s.apiProj(w, r, c, levelMaintainer)
 	if !ok || err != nil {
 		return err

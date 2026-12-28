@@ -9,7 +9,7 @@
     </div>
     {{if $.Can 2}}<div class="inline">
       <form method="post" action="{{$.Base}}/corbeille/{{.ID}}/restaurer"><button class="btn" type="submit" aria-label="{{$.T "Restaurer"}} {{.What}}">{{$.T "Restaurer"}}</button></form>
-      {{if not $.P.DeletionDisabled}}<form method="post" action="{{$.Base}}/corbeille/{{.ID}}/supprimer"><button class="btn btn-quiet" type="submit" aria-label="{{$.T "Supprimer pour de bon"}} {{.What}}">{{$.T "Supprimer pour de bon"}}</button></form>{{end}}
+      {{if and (not $.Guest) (not $.P.DeletionDisabled)}}<form method="post" action="{{$.Base}}/corbeille/{{.ID}}/supprimer"><button class="btn btn-quiet" type="submit" aria-label="{{$.T "Supprimer pour de bon"}} {{.What}}">{{$.T "Supprimer pour de bon"}}</button></form>{{end}}
     </div>{{end}}
   </li>{{end}}
 </ul>

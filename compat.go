@@ -1310,6 +1310,10 @@ func (s *server) deleteBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 	if v := p.bool("moveToTrash"); v != nil {
 		toTrash = *v
 	}
+	if !toTrash && c.uid == "" {
+		fail(w, 403, "error", "a guest link cannot delete an expense for good")
+		return
+	}
 	action := "delete"
 	if toTrash && b.Deleted != 0 {
 		ocs(w, 200, "OK") // déjà à la corbeille (autre téléphone, envoi répété) : elle y reste, contrairement à Cospend

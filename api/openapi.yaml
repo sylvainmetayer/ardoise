@@ -372,6 +372,7 @@ paths:
       - { $ref: "#/components/parameters/pid" }
     delete:
       summary: Empty the trash for good (people managers and administrators)
+      description: Accounts only, a guest link gets 403.
       responses:
         "204": { description: Emptied. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -383,6 +384,7 @@ paths:
       - { name: bid, in: path, required: true, schema: { type: integer } }
     delete:
       summary: Delete an expense of the trash for good
+      description: Accounts only, a guest link gets 403.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthorized" }
