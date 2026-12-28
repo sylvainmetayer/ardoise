@@ -190,6 +190,7 @@ var en = map[string]string{
 	"Connexion requise": "Sign-in required",
 	"Ardoise ne sait pas qui tu es : passe par l’adresse habituelle.": "Ardoise does not know who you are: use the usual address.",
 	"Projet introuvable": "Project not found",
+	"Projet plein":       "Project full", "Ce projet a trop de dépenses pour en ajouter par un lien d’invité.": "This project has too many expenses to add more through a guest link.",
 	"Ce projet n’existe pas, ou il n’est pas partagé avec toi.": "This project does not exist, or it is not shared with you.",
 	"Action non permise": "Action not allowed",
 	"Ton accès à ce projet ne permet pas cette action.":  "Your access to this project does not allow this action.",
