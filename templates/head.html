@@ -7,7 +7,11 @@
 <meta name="robots" content="noindex">
 {{if .Refresh}}<meta http-equiv="refresh" {{.Refresh}}>
 {{end}}<title>{{.Title}}, Ardoise</title>
-<link rel="manifest" href="/static/manifest.webmanifest">
+{{if .Demo}}<meta property="og:title" content="{{.Title}}, Ardoise">
+<meta property="og:description" content="{{.T "Démonstration publique : les données sont inventées et effacées régulièrement. N’y écris rien de personnel."}}">
+<meta property="og:image" content="https://ardoise.sylvain.dev/og-{{if eq .Lang "en"}}en{{else}}fr{{end}}.png">
+<meta name="twitter:card" content="summary_large_image">
+{{end}}<link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <script src="{{asset "mode.js"}}"></script>
