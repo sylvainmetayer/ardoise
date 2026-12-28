@@ -385,3 +385,33 @@ func TestSoldesDemiCentime(t *testing.T) {
 		}
 	}
 }
+
+// Parts perso : le reste enregistré est au centime, pas la différence brute de deux flottants (0,30 − 0,10).
+func TestPartsPersoResteAuCentime(t *testing.T) {
+	srv, _ := setup(t)
+	srv.userHeader = "Remote-User"
+	alice := browser{t, srv.routes(), "alice"}
+	uid := "alice"
+	if err := srv.st.SaveProject(&Project{ID: "perso", Name: "perso", UserID: &uid, CategorySort: "a", PaymentModeSort: "a", AutoEx: "n"}, true); err != nil {
+		t.Fatal(err)
+	}
+	m := Member{ProjectID: "perso", Name: "a", Weight: 1, Activated: true}
+	if err := srv.st.SaveMember(&m); err != nil {
+		t.Fatal(err)
+	}
+	id := itoa(m.ID)
+	alice.post("/p/perso/ajouter", url.Values{"amount": {"0,30"}, "what": {"x"}, "payer": {id}, "for": {id}, "date": {"2026-01-01"},
+		"split": {"perso"}, "part-" + id: {"0,10"}})
+	bills, err := srv.st.Bills("perso", BillFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []float64
+	for _, b := range bills {
+		got = append(got, b.Amount)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []float64{0.1, 0.2}) {
+		t.Errorf("montants enregistrés %v, attendu [0.1 0.2]", got)
+	}
+}
