@@ -1,0 +1,3 @@
+• Hors ligne : modifier un champ n'efface plus ce qu'une autre personne a changé sur la même dépense
+• Une dépense dont la réponse s'est perdue ne compte plus jamais deux fois
+• Corriger une saisie refusée ne renvoie que ta correction
