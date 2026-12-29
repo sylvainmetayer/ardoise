@@ -282,22 +282,28 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     /** Synchronise ; demandée pendant une synchronisation, elle la fait suivre d'une autre, qui verra le changement. */
     fun refresh() {
         if (syncing?.isActive == true) return run { again = true }
+        val before = _uiState.value.status
         syncing = viewModelScope.launch {
             do {
                 again = false
-                syncOnce()
+                syncOnce(before)
             } while (again)
         }
     }
 
-    private suspend fun syncOnce() {
+    // before : le message affiché quand la synchronisation est partie. Un autre venu entre-temps reste : au retour de
+    // l'appareil photo, la photo refusée et la synchronisation partent ensemble, et le refus disparaissait aussitôt.
+    private suspend fun syncOnce(before: Int) {
         _uiState.update { it.copy(busy = true) }
         val failure = runCatching { depot.synchronize(pid) }.exceptionOrNull()
         show()
         val d = _uiState.value.data
         _uiState.update {
             when {
-                failure == null -> it.copy(busy = piecing?.isActive == true, status = 0)
+                failure == null -> it.copy(
+                    busy = piecing?.isActive == true,
+                    status = if (it.status in setOf(before, R.string.offline_copy, R.string.sync_failed)) 0 else it.status,
+                )
                 failure.lostSession() -> it.copy(busy = false, sessionLost = true)
                 // Le projet n'existe plus, ou n'est plus partagé avec ce compte : retour à la liste.
                 // Sauf si des saisies viennent d'y être refusées : la personne doit d'abord le lire.

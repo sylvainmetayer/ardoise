@@ -2,6 +2,7 @@ package dev.sylvain.ardoise
 
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -24,6 +25,7 @@ private class FakeDepot : Depot {
     val bills = mutableListOf<Bill>()
     var waiting = 0
     var synced = 0
+    var slow: CompletableDeferred<Unit>? = null // une synchronisation qui dure
     val calls = mutableListOf<String>()
     val guests = mutableListOf<GuestLink>()
     val refusals = mutableListOf<Refusal>()
@@ -40,7 +42,7 @@ private class FakeDepot : Depot {
     override suspend fun waitingCount() = waiting
     override suspend fun logout() { local = emptyList(); net() }
     override suspend fun load(pid: String) = data(pid)
-    override suspend fun synchronize(pid: String) { net(); local = server.toList(); synced++; waiting = 0 }
+    override suspend fun synchronize(pid: String) { net(); slow?.await(); local = server.toList(); synced++; waiting = 0 }
     override suspend fun saveBill(pid: String, bill: Bill, ticket: File?, opened: Bill?, asked: Set<String>) { bills += bill; waiting++ }
     override suspend fun trashBill(pid: String, id: Long) { bills.removeAll { it.id == id } }
     override suspend fun restoreBill(pid: String, bill: Bill) { bills += bill }
@@ -289,6 +291,19 @@ class ModelesTest {
         vm.attachPiece(3, fromShare = false, read = { ByteArray(4) }) { sent++ }
         assertEquals(R.string.piece_too_big, vm.uiState.value.status)
         assertEquals(1, sent) // la photo n'est effacée qu'une fois envoyée
+        // Le refus reçu pendant la synchronisation du retour dans l'appli reste affiché, jusqu'à la suivante.
+        depot.failure = null
+        vm.refresh()
+        assertEquals(0, vm.uiState.value.status)
+        val slow = CompletableDeferred<Unit>().also { depot.slow = it }
+        vm.refresh()
+        depot.failure = ApiException(403, "non")
+        vm.attachPiece(3, fromShare = false, read = { ByteArray(4) })
+        depot.failure = null
+        slow.complete(Unit)
+        assertEquals(R.string.piece_forbidden, vm.uiState.value.status)
+        vm.refresh()
+        assertEquals(0, vm.uiState.value.status)
         vm.refuse()
         vm.manageLeft()
         assertEquals(0, vm.uiState.value.manageError)
