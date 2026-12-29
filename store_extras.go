@@ -535,9 +535,8 @@ func (s *Store) RepeatHanded(projectID string, id int64) (handed string, err err
 
 // SetRepeat n'écrit que la répétition de la dépense, et seulement si elle est encore celle que l'appelant a lue (was) :
 // sinon le passage horaire l'a déjà donnée à la dépense suivante, et la remettre ici la doublerait. Faux dans ce cas.
+// billMu est pris par l'appelant, avant sa lecture.
 func (s *Store) SetRepeat(b *Bill, was string) (bool, error) {
-	s.billMu.Lock()
-	defer s.billMu.Unlock()
 	res, err := s.db.Exec(`UPDATE bills SET repeat=?, repeat_until=?, repeat_skip=?, last_changed=? WHERE id=? AND project_id=? AND repeat=? AND deleted=0`,
 		b.Repeat, b.RepeatUntil, b.RepeatSkip, b.LastChanged, b.ID, b.ProjectID, was)
 	if err != nil {
@@ -608,10 +607,8 @@ func (s *Store) Hints(projectID string) (string, error) {
 
 // BulkSet écrit le payeur, la catégorie et le moyen de paiement de plusieurs dépenses d'un projet en une
 // transaction. Ces colonnes seulement : une dépense modifiée ou jetée ailleurs entre la lecture et l'écriture
-// garde le reste, et une dépense à la corbeille n'en sort pas.
+// garde le reste, et une dépense à la corbeille n'en sort pas. billMu est pris par l'appelant, avant sa lecture.
 func (s *Store) BulkSet(projectID string, bills []*Bill, now int64) error {
-	s.billMu.Lock()
-	defer s.billMu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

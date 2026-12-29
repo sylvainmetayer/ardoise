@@ -172,8 +172,7 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return nil
 	}
 	toID := r.PostFormValue("to")
-	s.st.billMu.Lock()
-	defer s.st.billMu.Unlock()
+	defer s.lockBills(r)()
 	b, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
 		return nil
@@ -336,6 +335,7 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 		s.errorPage(w, c.page, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
 		return nil
 	}
+	defer s.lockBills(r)()
 	pid, f := c.page.P.ID, r.PostForm
 	filter, picked := billFilterOf(f)
 	all := f.Get("all") == "1"
@@ -586,6 +586,10 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 // webRepeatAct arrête une répétition, saute sa prochaine date ou remet la date sautée. La page envoie la date qu'elle
 // affichait : un double clic ou une page ancienne ne saute pas la suivante.
 func (s *server) webRepeatAct(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if err := r.ParseForm(); err != nil {
+		return s.badForm(w, c)
+	}
+	defer s.lockBills(r)()
 	b, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
 		return nil

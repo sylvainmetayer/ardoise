@@ -1373,8 +1373,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		if err := r.ParseForm(); err != nil {
 			return s.badForm(w, c)
 		}
-		s.st.billMu.Lock()
-		defer s.st.billMu.Unlock()
+		defer s.lockBills(r)()
 	}
 	old, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
@@ -1741,8 +1740,7 @@ func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) e
 		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
 		return nil
 	}
-	s.st.billMu.Lock()
-	defer s.st.billMu.Unlock()
+	defer s.lockBills(r)()
 	b, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
 		return nil

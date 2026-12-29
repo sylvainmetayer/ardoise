@@ -63,6 +63,14 @@ func newServer(st *Store) *server {
 	return &server{st: st, now: func() int64 { return time.Now().Unix() }, fails: &limiter{hits: map[string][]int64{}}}
 }
 
+// lockBills finit de recevoir la demande, puis prend billMu ; il rend de quoi le lâcher. Dans cet ordre : pour répondre,
+// net/http attend la fin d'un corps non lu, et un envoi laissé en suspens bloquerait les dépenses de tout le monde.
+func (s *server) lockBills(r *http.Request) (unlock func()) {
+	io.Copy(io.Discard, r.Body)
+	s.st.billMu.Lock()
+	return s.st.billMu.Unlock
+}
+
 // limiter bloque une adresse après trop d'échecs d'authentification : ces routes sont
 // ouvertes sans SSO, protégées seulement par un mot de passe.
 type limiter struct {
@@ -1241,8 +1249,7 @@ func (s *server) createBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 }
 
 func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p params) {
-	s.st.billMu.Lock()
-	defer s.st.billMu.Unlock()
+	defer s.lockBills(r)()
 	b, err := s.st.Bill(c.pid, pathID(r, "billId"))
 	if errors.Is(err, errNotFound) {
 		fail(w, 400, "message", "There is no such bill")
@@ -1304,8 +1311,7 @@ func (s *server) deleteBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		fail(w, 403, "error", "project deletion is disabled")
 		return
 	}
-	s.st.billMu.Lock()
-	defer s.st.billMu.Unlock()
+	defer s.lockBills(r)()
 	b, err := s.st.Bill(c.pid, pathID(r, "billId"))
 	if errors.Is(err, errNotFound) {
 		fail(w, 404, "error", "not found")

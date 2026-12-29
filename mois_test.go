@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // phone : un téléphone et sa copie locale, tenue par la synchro incrémentale comme dans l'appli.
@@ -184,6 +187,35 @@ func TestUnMoisATrois(t *testing.T) {
 		if got, want := balanceCents(v), exactCents(exact[id]); got-want > 1 || want-got > 1 {
 			t.Errorf("solde de %d : %d centimes, attendu %d", id, got, want)
 		}
+	}
+}
+
+// Un envoi annoncé et jamais fini n'empêche personne d'écrire. En multipart, le formulaire revient en erreur sans avoir
+// lu le corps, et net/http attend celui-ci avant de répondre.
+func TestEnvoiEnSuspens(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	b := Bill{ProjectID: "maison", What: "Pain", Amount: 2, Timestamp: 1700000000, PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1}
+	if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	web := httptest.NewServer(srv.routes())
+	defer web.Close()
+	stuck, err := net.Dial("tcp", web.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stuck.Close()
+	fmt.Fprintf(stuck, "POST /p/maison/d/%d HTTP/1.1\r\nHost: x\r\nRemote-User: alice\r\nSec-Fetch-Site: same-origin\r\nContent-Type: multipart/form-data; boundary=x\r\nContent-Length: 100000\r\n\r\n", b.ID)
+	time.Sleep(200 * time.Millisecond) // le temps que le serveur la prenne
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		alice.post("/p/maison/d/"+itoa(b.ID)+"/supprimer", nil)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("une demande en suspens bloque les dépenses")
 	}
 }
 

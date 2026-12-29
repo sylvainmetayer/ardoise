@@ -451,8 +451,7 @@ func (s *server) apiEditBill(w http.ResponseWriter, r *http.Request, c apiCtx) e
 	if !ok {
 		return nil
 	}
-	s.st.billMu.Lock()
-	defer s.st.billMu.Unlock()
+	defer s.lockBills(r)()
 	b, err := s.st.Bill(p.ID, pathID(r, "bid"))
 	if errors.Is(err, errNotFound) {
 		apiError(w, http.StatusNotFound, "expense not found")
@@ -511,8 +510,7 @@ func (s *server) apiDeleteBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
 		return nil
 	}
-	s.st.billMu.Lock()
-	defer s.st.billMu.Unlock()
+	defer s.lockBills(r)()
 	b, err := s.st.Bill(p.ID, pathID(r, "bid"))
 	if errors.Is(err, errNotFound) {
 		apiError(w, http.StatusNotFound, "expense not found")
@@ -545,8 +543,7 @@ func (s *server) apiMoveBill(w http.ResponseWriter, r *http.Request, c apiCtx) e
 	if !readJSON(w, r, &in) {
 		return nil
 	}
-	s.st.billMu.Lock()
-	defer s.st.billMu.Unlock()
+	defer s.lockBills(r)()
 	p, b, ok, err := s.apiLiveBill(w, r, c, levelParticipant)
 	if !ok || err != nil {
 		return err
