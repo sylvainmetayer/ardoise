@@ -419,7 +419,6 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		return fail(c.page.T("Choisis qui a payé."))
 	}
 	var bills []*Bill
-	var billOwers [][]int64
 	var keys []string
 	for _, row := range d.Rows {
 		if !row.Pick {
@@ -431,7 +430,6 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 		ts, _ := parseDay(row.Date)
 		bills = append(bills, &Bill{ProjectID: pid, What: row.What, Amount: math.Round(row.Amount*100) / 100, Timestamp: ts, PayerID: row.PayerID,
 			CategoryID: row.CategoryID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now})
-		billOwers = append(billOwers, owers)
 		// Une clé par opération, sans le libellé ni les cases : un retour arrière corrigé puis renvoyé n'ajoute que le reste.
 		keys = append(keys, idemKey(pid, c.uid, url.Values{"idem": {d.Idem}, "n": {strconv.Itoa(row.N)}, "date": {row.Date}, "amount": {strconv.FormatFloat(row.Amount, 'f', 2, 64)}}))
 	}
@@ -449,29 +447,12 @@ func (s *server) webActualAdd(w http.ResponseWriter, r *http.Request, c wctx) er
 	if len(bills) == 0 {
 		return fail(c.page.T("Coche au moins une opération."))
 	}
-	var claimed []string
-	release := func(err error) error {
-		for _, k := range claimed {
-			s.st.IdemRelease(k)
-		}
+	bills, err := s.st.SaveBillsEach(bills, owers, keys)
+	if err != nil {
 		return err
 	}
-	var fresh []*Bill
-	for i, k := range keys {
-		ok, err := s.st.IdemClaim(k, pid, now)
-		if err != nil {
-			return release(err)
-		}
-		if ok {
-			claimed, fresh = append(claimed, k), append(fresh, bills[i])
-		}
-	}
-	bills = fresh
 	if len(bills) == 0 { // double envoi du même formulaire : les dépenses y sont déjà
 		return done(w, r, c.page.Base, "added-many")
-	}
-	if err := s.st.SaveBills(bills, billOwers[:len(bills)]); err != nil { // mêmes personnes pour toutes
-		return release(err)
 	}
 	return s.actualAdded(w, r, c, bills)
 }

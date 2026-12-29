@@ -975,7 +975,8 @@ func (s *server) webBalances(w http.ResponseWriter, r *http.Request, c wctx) err
 		Rows       []boardRow
 		Plan       []planRow
 		Share      string
-	}{page: c.page, HasMembers: len(members) > 0}
+		Idem       string // de chaque bouton de remboursement : avec les personnes et le montant, il fait la clé anti-doublon
+	}{page: c.page, HasMembers: len(members) > 0, Idem: newIdem()}
 	data.Title, data.Tab = c.page.T("Soldes")+", "+c.page.P.Name, "soldes"
 	if data.State, err = s.st.State(c.page.P.ID); err != nil {
 		return err
@@ -1169,10 +1170,16 @@ func (s *server) webReimburse(w http.ResponseWriter, r *http.Request, c wctx) er
 	now := s.now()
 	b := Bill{ProjectID: c.page.P.ID, What: from.Name + " → " + to.Name, Amount: amount, Timestamp: now,
 		PayerID: from.ID, CategoryID: categoryReimburse, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: now}
-	if err := s.st.SaveBill(&b, []int64{to.ID}); err != nil {
-		return err
+	// Double appui, page rechargée, réponse perdue : le même bouton ne rembourse qu'une fois.
+	idem := newIdem()
+	if v := r.PostFormValue("idem"); validIdem(v) {
+		idem = idemKey(c.page.P.ID, c.uid, r.PostForm)
 	}
-	s.record(c.page.P, c.actor, "settle", billLine(b), b.ID, true)
+	if fresh, err := s.st.SaveBillsOnce([]*Bill{&b}, [][]int64{{to.ID}}, idem, nil); err != nil {
+		return err
+	} else if fresh {
+		s.record(c.page.P, c.actor, "settle", billLine(b), b.ID, true)
+	}
 	return done(w, r, c.page.Base+"/soldes", "settled")
 }
 
@@ -1706,32 +1713,45 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 			return s.render(w, status, "depense.html", f)
 		}
 	}
-	if idem != "" {
-		// Après les contrôles : un envoi refusé ne réserve rien, la version corrigée pourra partir.
-		if fresh, err := s.st.SaveBillsOnce(bills, billOwers, idem); err != nil {
+	action, lost := "edit", false
+	if old != nil {
+		if err := s.st.SaveBills(bills, billOwers); err != nil {
 			return err
-		} else if !fresh {
+		}
+	} else {
+		action = "add"
+		if idem == "" { // identifiant absent ou illisible : rien ne protège d'un renvoi, comme avant
+			idem = newIdem()
+		}
+		var pieces []*Attachment
+		var files []string
+		for range bills {
+			if data == nil {
+				break
+			}
+			a, err := s.filePiece(pid, data, filename)
+			if err != nil { // disque plein : la dépense s'enregistre quand même, et la personne est avertie
+				log.Printf("pièce d'une nouvelle dépense de %s non enregistrée : %v", pid, err)
+				s.st.removePieces(files)
+				pieces, files, lost = nil, nil, true
+				break
+			}
+			pieces, files = append(pieces, a), append(files, a.File)
+		}
+		// Après les contrôles : un envoi refusé ne réserve rien, la version corrigée pourra partir.
+		if fresh, err := s.st.SaveBillsOnce(bills, billOwers, idem, pieces); err != nil || !fresh {
+			s.st.removePieces(files)
+			if err != nil {
+				return err
+			}
 			return done(w, r, c.page.Base, "added")
 		}
-	} else if err := s.st.SaveBills(bills, billOwers); err != nil {
-		return err
 	}
-	action := "add"
-	if old != nil {
-		action = "edit"
-	}
-	lost := false
 	for _, nb := range bills {
 		s.record(c.page.P, c.actor, action, billLine(*nb), nb.ID, true)
 		s.checkBudget(c.page.P, *nb)
-		if data != nil {
-			// La dépense existe déjà : si la pièce échoue, elle reste et la personne en est avertie.
-			if status, msg, err := s.savePiece(pid, nb.ID, data, filename); status != 0 || err != nil {
-				log.Printf("pièce de la dépense %d de %s non enregistrée : %d %s %v", nb.ID, pid, status, msg, err)
-				lost = true
-			} else {
-				s.record(c.page.P, c.actor, "attach", billLine(*nb), nb.ID, false)
-			}
+		if data != nil && !lost {
+			s.record(c.page.P, c.actor, "attach", billLine(*nb), nb.ID, false)
 		}
 	}
 	if old != nil {

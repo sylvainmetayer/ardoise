@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -358,7 +359,7 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 		err = s.st.SaveBill(&b, owers)
 	} else {
 		var fresh bool
-		if fresh, err = s.st.SaveBillsOnce([]*Bill{&b}, [][]int64{owers}, idem); err == nil && !fresh {
+		if fresh, err = s.st.SaveBillsOnce([]*Bill{&b}, [][]int64{owers}, idem, nil); err == nil && !fresh {
 			// Deux envois de la même demande en même temps : l'autre a gagné.
 			_, err = s.apiReplay(w, p.ID, idem)
 			return err
@@ -379,33 +380,70 @@ func (s *server) apiCreateBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 	return nil
 }
 
+// claim réserve la clé anti-doublon dans la transaction qui écrit la dépense, et purge les plus anciennes : un arrêt du
+// serveur ne laisse jamais une clé sans dépense, qui ferait passer une saisie perdue pour déjà faite. Faux : elle a déjà servi.
+func claim(tx *sql.Tx, key, projectID string, now int64) (bool, error) {
+	if _, err := tx.Exec(`DELETE FROM idempotency WHERE ts < ?`, now-idempotencyKeep); err != nil {
+		return false, err
+	}
+	res, err := tx.Exec(`INSERT OR IGNORE INTO idempotency(key, project_id, ts) VALUES(?,?,?)`, key, projectID, now)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // SaveBillsOnce crée les dépenses d'une saisie et leur lie la clé anti-doublon dans la même transaction : jamais de clé sans
-// dépense, ni l'inverse. Faux : la clé a déjà servi, rien n'est écrit.
-func (s *Store) SaveBillsOnce(bills []*Bill, owers [][]int64, key string) (bool, error) {
+// dépense, ni l'inverse. pieces : la pièce de chaque dépense, fichiers déjà écrits, ou nil ; dans la même transaction elle
+// aussi, sinon un arrêt juste après la dépense la perdrait sans que le renvoi le voie. Faux : la clé a déjà servi, rien n'est écrit.
+func (s *Store) SaveBillsOnce(bills []*Bill, owers [][]int64, key string, pieces []*Attachment) (bool, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM idempotency WHERE ts < ?`, bills[0].LastChanged-idempotencyKeep); err != nil {
+	if fresh, err := claim(tx, key, bills[0].ProjectID, bills[0].LastChanged); err != nil || !fresh {
 		return false, err
-	}
-	res, err := tx.Exec(`INSERT OR IGNORE INTO idempotency(key, project_id, ts) VALUES(?,?,?)`, key, bills[0].ProjectID, bills[0].LastChanged)
-	if err != nil {
-		return false, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return false, nil
 	}
 	for i, b := range bills {
 		if err := saveBill(tx, b, owers[i]); err != nil {
 			return false, err
+		}
+		if pieces != nil {
+			pieces[i].BillID = b.ID
+			if _, err := setAttachment(tx, pieces[i]); err != nil {
+				return false, err
+			}
 		}
 	}
 	if _, err := tx.Exec(`UPDATE idempotency SET bill_id=? WHERE key=?`, bills[0].ID, key); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
+}
+
+// SaveBillsEach crée en une transaction les dépenses dont la clé n'a jamais servi, et rend celles-là : keys[i] est la clé de
+// bills[i]. Toutes ont les mêmes personnes.
+func (s *Store) SaveBillsEach(bills []*Bill, owers []int64, keys []string) ([]*Bill, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var fresh []*Bill
+	for i, b := range bills {
+		if ok, err := claim(tx, keys[i], b.ProjectID, b.LastChanged); err != nil {
+			return nil, err
+		} else if !ok {
+			continue
+		}
+		if err := saveBill(tx, b, owers); err != nil {
+			return nil, err
+		}
+		fresh = append(fresh, b)
+	}
+	return fresh, tx.Commit()
 }
 
 // apiRecord écrit le journal et prévient ntfy ; le plafond n'est regardé que pour une dépense hors corbeille.

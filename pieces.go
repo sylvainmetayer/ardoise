@@ -84,19 +84,28 @@ func (s *Store) PiecesSize(projectID string, exceptBill int64) (int64, error) {
 // La dépense doit exister dans ce projet : sinon errNotFound, et l'appelant retire son fichier.
 func (s *Store) SetAttachment(a *Attachment) (string, error) {
 	old := s.pieceFiles(`SELECT file FROM attachments WHERE project_id=? AND bill_id=?`, a.ProjectID, a.BillID)
-	res, err := s.db.Exec(`INSERT OR REPLACE INTO attachments(project_id, bill_id, name, mime, size, sha256, ts, file)
-		SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM bills WHERE id=? AND project_id=?)`,
-		a.ProjectID, a.BillID, a.Name, a.Mime, a.Size, a.SHA256, a.Ts, a.File, a.BillID, a.ProjectID)
-	if err != nil {
+	if n, err := setAttachment(s.db, a); err != nil {
 		return "", err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
+	} else if n != 1 {
 		return "", errNotFound
 	}
 	if len(old) == 1 {
 		return old[0], nil
 	}
 	return "", nil
+}
+
+// setAttachment écrit la ligne de la pièce, seule ou dans la transaction de sa dépense. 0 : la dépense n'est pas dans ce projet.
+func setAttachment(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, a *Attachment) (int64, error) {
+	res, err := db.Exec(`INSERT OR REPLACE INTO attachments(project_id, bill_id, name, mime, size, sha256, ts, file)
+		SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM bills WHERE id=? AND project_id=?)`,
+		a.ProjectID, a.BillID, a.Name, a.Mime, a.Size, a.SHA256, a.Ts, a.File, a.BillID, a.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // DropAttachment retire la ligne et rend le fichier à supprimer ensuite ("" : il n'y avait pas de pièce).
@@ -211,6 +220,9 @@ func (s *Store) writePiece(data []byte) (string, error) {
 		return "", err
 	}
 	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync() // sur le disque avant sa ligne en base : une coupure de courant laisserait une pièce vide
+	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -381,23 +393,32 @@ func (s *server) checkPiece(pid string, exceptBill int64, data []byte, copies in
 	return 0, "", nil
 }
 
+// filePiece écrit le fichier et prépare sa ligne, sans l'enregistrer ; le type et la place sont déjà vérifiés (checkPiece).
+func (s *server) filePiece(pid string, data []byte, filename string) (*Attachment, error) {
+	typ, ext := sniffPiece(data[:min(len(data), 512)])
+	file, err := s.st.writePiece(data)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(data)
+	return &Attachment{ProjectID: pid, Name: pieceName(filename, ext), Mime: typ, Size: int64(len(data)),
+		SHA256: hex.EncodeToString(sum[:]), Ts: s.now(), File: file}, nil
+}
+
 // savePiece vérifie le type et la place du projet, écrit le fichier et l'attache à la dépense, qui est marquée
 // modifiée pour que les applis la relisent. Rend 0 si c'est fait, sinon le code HTTP et le message (à traduire).
 func (s *server) savePiece(pid string, billID int64, data []byte, filename string) (int, string, error) {
 	if status, msg, err := s.checkPiece(pid, billID, data, 1); status != 0 || err != nil {
 		return status, msg, err
 	}
-	typ, ext := sniffPiece(data[:min(len(data), 512)])
-	file, err := s.st.writePiece(data)
+	a, err := s.filePiece(pid, data, filename)
 	if err != nil {
 		return 0, "", err
 	}
-	sum := sha256.Sum256(data)
-	a := Attachment{ProjectID: pid, BillID: billID, Name: pieceName(filename, ext), Mime: typ, Size: int64(len(data)),
-		SHA256: hex.EncodeToString(sum[:]), Ts: s.now(), File: file}
-	old, err := s.st.SetAttachment(&a)
+	a.BillID = billID
+	old, err := s.st.SetAttachment(a)
 	if err != nil {
-		s.st.removePieces([]string{file}) // la dépense a disparu entre-temps, ou la base a refusé : pas de fichier sans ligne
+		s.st.removePieces([]string{a.File}) // la dépense a disparu entre-temps, ou la base a refusé : pas de fichier sans ligne
 		if errors.Is(err, errNotFound) {
 			return http.StatusNotFound, "Cette dépense n’existe pas ou plus.", nil
 		}
