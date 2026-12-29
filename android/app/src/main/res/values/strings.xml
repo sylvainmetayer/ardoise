@@ -267,7 +267,7 @@
         <item quantity="other">%d entries have not been sent yet and will be lost.</item>
     </plurals>
     <string name="form_mode">Payment method</string>
-    <string name="sort_title">Sort by category</string>
+    <string name="sort_title">Sort</string>
     <string name="sort_menu">Sort by category (%1$d)</string>
     <plurals name="sort_count">
         <item quantity="one">%d expense without a category. Nothing changes until you tap “Save”.</item>

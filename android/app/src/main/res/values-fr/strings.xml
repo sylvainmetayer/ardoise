@@ -274,7 +274,7 @@
         <item quantity="many">%d saisies ne sont pas encore envoyées et seront perdues.</item>
     </plurals>
     <string name="form_mode">Moyen de paiement</string>
-    <string name="sort_title">Ranger par catégorie</string>
+    <string name="sort_title">Ranger</string>
     <string name="sort_menu">Ranger par catégorie (%1$d)</string>
     <plurals name="sort_count">
         <item quantity="one">%d dépense sans catégorie. Rien n’est modifié avant « Enregistrer ».</item>
