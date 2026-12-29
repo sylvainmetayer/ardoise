@@ -487,10 +487,11 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
     val app = LocalContext.current.applicationContext
     LaunchedEffect(projects) { projects?.let { publishShortcuts(app, it) } }
 
-    // À l'ouverture, au retour d'un projet et au retour dans l'appli.
+    // À l'ouverture, au retour d'un projet, au retour dans l'appli et au retour du réseau.
     LifecycleResumeEffect(vm) {
         vm.reload()
-        onPauseOrDispose {}
+        val stop = onNetworkReturn(app) { vm.reload() }
+        onPauseOrDispose { stop() }
     }
     val created = ui.created
     LaunchedEffect(ui.sessionLost, ui.loggedOut, created) {

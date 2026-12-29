@@ -1,0 +1,1 @@
+Quand le réseau revient, l'écran ouvert se met à jour tout seul. Avant, vos saisies partaient bien, mais l'appli affichait encore « Hors ligne » jusqu'à ce que vous touchiez « Actualiser ».
