@@ -2,7 +2,7 @@
 {{/* Au clavier, le bouton d'ajout vient après toute la liste, qui se rallonge à mesure qu'on avance. */}}{{if and .HasMembers (.Can 2) (not .Select)}}<a class="skip" href="{{.Base}}/ajouter">{{.T "Ajouter une dépense"}}</a>{{end}}
 <div class="page-head"><h1>{{.P.Name}}</h1><div class="head-acts">
   <details class="drop"><summary class="btn btn-quiet">{{.T "Plus"}}</summary>
-    <ul>{{if and .Days (.Can 2) (not .Select)}}<li><a href="{{.SelectURL}}">{{.T "Sélectionner des dépenses"}}</a></li>{{end}}<li><a href="{{.Base}}/repetees">{{.T "Dépenses répétées"}}</a></li><li><a href="{{.Base}}/corbeille">{{.T "Corbeille"}}</a></li><li><a href="{{.Base}}/journal">{{.T "Journal"}}</a></li></ul>
+    <ul>{{if and .Days (.Can 2) (not .Select)}}<li><a href="{{.SelectURL}}">{{.T "Sélectionner des dépenses"}}</a></li>{{end}}{{if .Unsorted}}<li><a href="{{.Base}}/ranger">{{.Tf "Ranger par catégorie (%d)" .Unsorted}}</a></li>{{end}}<li><a href="{{.Base}}/repetees">{{.T "Dépenses répétées"}}</a></li><li><a href="{{.Base}}/corbeille">{{.T "Corbeille"}}</a></li><li><a href="{{.Base}}/journal">{{.T "Journal"}}</a></li></ul>
   </details>
   {{if not .Guest}}<a class="btn btn-quiet" href="/projets">{{.T "Projets"}}</a>{{end}}</div></div>
 {{if not .HasMembers}}

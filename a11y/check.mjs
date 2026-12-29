@@ -35,7 +35,7 @@ const projet = `/p/${execFileSync(bin, ['import-project', '-db', db, 'demo', joi
 
 // Une page par route de lecture ; /compte et /projets ne dépendent pas du projet importé.
 const pages = ['/projets', '/compte', '/hors-ligne', ...['', '/soldes', '/soldes/1', '/ajouter', '/d/1', '/stats', '/journal',
-  '/reglages', '/corbeille', '/repetees', '/actual'].map(p => projet + p)];
+  '/reglages', '/corbeille', '/repetees', '/ranger', '/actual'].map(p => projet + p)];
 const urls = [];
 for (const path of pages) {
   urls.push(`${base}${path}`);
