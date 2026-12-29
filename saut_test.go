@@ -228,3 +228,31 @@ func mustInt(t *testing.T, s string) int64 {
 	}
 	return n
 }
+
+// Un projet archivé, exporté puis repris d'un fichier, reste archivé : rien ne se rattrape.
+func TestArchivedExportStaysArchived(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	today := at("2026-01-31")
+	srv.now = func() int64 { return today }
+	a := itoa(ms[0].ID)
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"10"}, "what": {"Loyer"}, "payer": {a}, "for": {a}, "date": {"2026-01-31"}, "repeat": {"m"}})
+	alice.post("/p/maison/archiver", url.Values{"on": {"1"}})
+	file := alice.do("GET", "/p/maison/export.json", nil).Body.Bytes()
+	today = at("2026-06-10")
+	if rec := alice.upload(file); rec.Code != http.StatusSeeOther {
+		t.Fatalf("import : %d %s", rec.Code, rec.Body)
+	}
+	if err := srv.runRepeats(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(allBills(t, srv, "maison-2")); n != 1 {
+		t.Errorf("%d dépenses après la reprise ; attendu 1", n)
+	}
+	alice.post("/p/maison-2/archiver", nil)
+	if err := srv.runRepeats(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(allBills(t, srv, "maison-2")); n != 1 {
+		t.Errorf("%d dépenses à la sortie des archives ; attendu 1", n)
+	}
+}
