@@ -142,6 +142,12 @@ fun signed(v: Double, currency: String) = roundBalance(v).let { (if (it > 0) "+"
 fun parseAmount(text: String): Double? =
     compute(text)?.let { Math.round(it * 100) / 100.0 }?.takeIf { it > 0 && it <= 1e9 } // moitié vers le haut comme le serveur : round() de Kotlin arrondit au pair
 
+/** Un montant comme le formulaire le présente : « 12,50 ». */
+fun amountText(v: Double): String = String.format(Locale.getDefault(), "%.2f", v)
+
+/** Le montant à enregistrer : celui d'avant tant que le champ n'a pas bougé, même négatif ou plus fin que le centime (import, MoneyBuster), comme sur le site. */
+fun editedAmount(text: String, before: Double?): Double? = before?.takeIf { text == amountText(it) } ?: parseAmount(text)
+
 /** Les répétitions du serveur, dans l'ordre du site. */
 private val NO_REPEAT = setOf("n", "")
 private val STEPPED = setOf("d", "w", "m", "y") // les rythmes où le serveur compte « tous les N » ; b et s ignorent le pas (recur.go)
@@ -900,7 +906,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     val init = bill ?: from // from : le modèle d'une copie, pour une nouvelle dépense
     var what by rememberSaveable { mutableStateOf(init?.what.orEmpty()) }
     // Avec le curseur : une touche de calcul écrit là où il est, et le laisse après elle.
-    var amountField by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(init?.let { String.format(Locale.getDefault(), "%.2f", it.amount) }.orEmpty())) }
+    var amountField by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(init?.let { amountText(it.amount) }.orEmpty())) }
     val amount = amountField.text
     var day by rememberSaveable { mutableStateOf((bill?.let { dateOf(it.timestamp) } ?: LocalDate.now()).toEpochDay()) }
     var dayChosen by rememberSaveable { mutableStateOf(false) } // validée dans le calendrier, même pour aujourd'hui
@@ -1034,7 +1040,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     val byPerson = split == Split.AMOUNTS || split == Split.PERSONAL || split == Split.PERCENT
 
     fun save() {
-        val value = if (items == null) parseAmount(amount) else (items.sumOf { it.cents } / 100.0).takeIf { it > 0 }
+        val value = if (items == null) editedAmount(amount, bill?.amount) else (items.sumOf { it.cents } / 100.0).takeIf { it > 0 }
         error = when {
             what.isBlank() -> R.string.form_error_what
             items != null && items.any { it.cents <= 0 || it.takers.isEmpty() } -> R.string.form_error_items

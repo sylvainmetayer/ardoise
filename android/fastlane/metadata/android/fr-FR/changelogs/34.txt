@@ -1,0 +1,2 @@
+• Une dépense au montant négatif, venue d'un import, se modifie de nouveau
+• Avec un texte très grand, le titre reste lisible en haut de l'écran

@@ -11,16 +11,19 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 
@@ -128,14 +131,20 @@ fun OnBoard(content: @Composable () -> Unit) = MaterialTheme(
     content = content,
 )
 
-/** La barre du haut : un bandeau d'ardoise, le titre à la craie. */
+/**
+ * La barre du haut : un bandeau d'ardoise, le titre à la craie. Sa hauteur est fixe : au-delà de 130 %, un très grand
+ * texte n'y laissait plus de place au titre à côté des boutons. Le reste de l'écran suit le réglage du téléphone.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BoardBar(title: String, navigation: @Composable () -> Unit = {}, actions: @Composable () -> Unit = {}) = OnBoard {
-    TopAppBar(
-        title = { androidx.compose.material3.Text(title, Modifier.semantics { heading() }, fontFamily = Chalk, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = navigation,
-        actions = { actions() },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Board.background, titleContentColor = Board.Ink),
-    )
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1.3f))) {
+        TopAppBar(
+            title = { androidx.compose.material3.Text(title, Modifier.semantics { heading() }, fontFamily = Chalk, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = navigation,
+            actions = { actions() },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Board.background, titleContentColor = Board.Ink),
+        )
+    }
 }
