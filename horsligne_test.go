@@ -166,17 +166,21 @@ func TestIdempotentSave(t *testing.T) {
 	if loc := alice.post(base+"/ajouter", restored); loc != base+"?ok=added" || count() != 5 {
 		t.Errorf("formulaire restauré et modifié : %q, %d dépenses, attendu 5", loc, count())
 	}
-	// Une réservation ne survit pas à une panne d'enregistrement : la personne peut réessayer.
-	if _, err := srv.st.IdemClaim("aaaaaaaaaaaaaaaa", "maison", 5000); err != nil {
-		t.Fatal(err)
+	save := func(key, pid string, ts int64) error {
+		_, err := srv.st.SaveBillsEach([]*Bill{{ProjectID: pid, What: "Relevé", Amount: 1, PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: ts}},
+			[]int64{ms[0].ID}, []string{key})
+		return err
 	}
-	srv.st.IdemRelease("aaaaaaaaaaaaaaaa")
+	// Une réservation ne survit pas à une panne d'enregistrement : la personne peut réessayer.
+	if save("aaaaaaaaaaaaaaaa", "absent", 5000) == nil {
+		t.Fatal("dépense d'un projet absent : elle devait être refusée par la base")
+	}
 	if seen, _ := srv.st.IdemSeen("aaaaaaaaaaaaaaaa"); seen {
 		t.Error("identifiant non rendu")
 	}
 	// Purge : une réservation plus vieille que idempotencyKeep disparaît à la réservation suivante.
-	srv.st.IdemClaim("bbbbbbbbbbbbbbbb", "maison", 1)
-	srv.st.IdemClaim("cccccccccccccccc", "maison", idempotencyKeep+100)
+	save("bbbbbbbbbbbbbbbb", "maison", 1)
+	save("cccccccccccccccc", "maison", idempotencyKeep+100)
 	if seen, _ := srv.st.IdemSeen("bbbbbbbbbbbbbbbb"); seen {
 		t.Error("identifiant ancien non purgé")
 	}

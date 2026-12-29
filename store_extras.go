@@ -88,19 +88,6 @@ func (s *Store) IdemSeen(key string) (bool, error) {
 	return n > 0, err
 }
 
-// IdemClaim réserve l'identifiant (false : déjà pris) et purge les plus anciens.
-func (s *Store) IdemClaim(key, projectID string, now int64) (bool, error) {
-	if _, err := s.db.Exec(`DELETE FROM idempotency WHERE ts < ?`, now-idempotencyKeep); err != nil {
-		return false, err
-	}
-	res, err := s.db.Exec(`INSERT OR IGNORE INTO idempotency(key, project_id, ts) VALUES(?,?,?)`, key, projectID, now)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
-}
-
 // IdemBill rend la dépense créée avec cette clé, 0 si elle n'est pas (encore) écrite.
 func (s *Store) IdemBill(key string) (int64, error) {
 	var id int64
@@ -109,11 +96,6 @@ func (s *Store) IdemBill(key string) (int64, error) {
 		return 0, nil
 	}
 	return id, err
-}
-
-// IdemRelease rend l'identifiant quand l'enregistrement a échoué : la personne pourra réessayer.
-func (s *Store) IdemRelease(key string) {
-	s.db.Exec(`DELETE FROM idempotency WHERE key=?`, key)
 }
 
 type JournalEntry struct {

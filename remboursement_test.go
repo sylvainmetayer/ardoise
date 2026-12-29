@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"regexp"
 	"testing"
 )
 
@@ -20,5 +21,31 @@ func TestPartialReimbursement(t *testing.T) {
 	}
 	if n := len(allBills(t, srv, "maison")); n != 2 {
 		t.Errorf("%d dépenses, attendu 2", n)
+	}
+}
+
+// Un double appui, une page rechargée ou une réponse perdue renvoient le même bouton : un seul remboursement. La page relue
+// en permet un autre, même d'un montant égal.
+func TestReimbursementOnce(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	a, b := itoa(ms[0].ID), itoa(ms[1].ID)
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"240"}, "what": {"Courses"}, "payer": {a}, "for": {a, b}, "date": {"2026-12-10"}})
+	button := func() url.Values {
+		m := regexp.MustCompile(`name="idem" value="([^"]+)"`).FindStringSubmatch(alice.page("/p/maison/soldes"))
+		if m == nil {
+			t.Fatal("le bouton ne porte pas d'identifiant")
+		}
+		return url.Values{"idem": {m[1]}, "from": {b}, "to": {a}, "amount": {"50"}}
+	}
+	first := button()
+	for range 3 {
+		alice.post("/p/maison/rembourser", first)
+	}
+	if n := len(allBills(t, srv, "maison")); n != 2 {
+		t.Errorf("même bouton trois fois : %d dépenses, attendu 2", n)
+	}
+	alice.post("/p/maison/rembourser", button())
+	if n := len(allBills(t, srv, "maison")); n != 3 {
+		t.Errorf("page relue : %d dépenses, attendu 3", n)
 	}
 }
