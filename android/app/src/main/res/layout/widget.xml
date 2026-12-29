@@ -24,10 +24,20 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
-        android:maxLines="2"
+        android:maxLines="1"
         android:text="@string/widget_preview"
         android:textColor="@color/board_muted"
         android:textSize="20sp" />
+
+    <!-- À part du mot qui le précède : en très grand texte, « Vous recevez » prenait les deux lignes et cachait le montant. -->
+    <TextView
+        android:id="@+id/widget_amount"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textSize="20sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/widget_add"

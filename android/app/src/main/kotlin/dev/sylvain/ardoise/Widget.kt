@@ -65,6 +65,7 @@ class Widget : AppWidgetProvider() {
                 if (session.token == null) null else (chosen ?: session.lastProject)?.let { Base.get(context).load(it) }
             }.getOrNull()
             v.setViewVisibility(R.id.widget_balance, if (d == null) View.GONE else View.VISIBLE)
+            v.setViewVisibility(R.id.widget_amount, View.GONE)
             v.setViewVisibility(R.id.widget_add, if (d == null) View.GONE else View.VISIBLE)
             if (d == null) return v.also { it.setTextViewText(R.id.widget_name, context.getString(R.string.widget_empty)) }
             v.setTextViewText(R.id.widget_name, d.project.name)
@@ -83,8 +84,12 @@ class Widget : AppWidgetProvider() {
                 val gets = bal >= 0.005
                 val owes = bal <= -0.005
                 val word = context.getString(if (gets) R.string.widget_gets else if (owes) R.string.widget_owes else R.string.balance_even)
-                v.setTextViewText(R.id.widget_balance, "$word\n${money(abs(bal), d.project.currency)}") // deux lignes : la phrase ne tient pas sur une en 3 cases
-                v.setTextColor(R.id.widget_balance, context.getColor(if (gets) R.color.gets else if (owes) R.color.owes else R.color.board_muted))
+                val color = context.getColor(if (gets) R.color.gets else if (owes) R.color.owes else R.color.board_muted)
+                v.setTextViewText(R.id.widget_balance, word)
+                v.setTextColor(R.id.widget_balance, color)
+                v.setTextViewText(R.id.widget_amount, money(abs(bal), d.project.currency))
+                v.setTextColor(R.id.widget_amount, color)
+                v.setViewVisibility(R.id.widget_amount, View.VISIBLE)
             }
             return v
         }

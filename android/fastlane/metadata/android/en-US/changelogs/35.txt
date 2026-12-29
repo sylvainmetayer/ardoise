@@ -1,2 +1,3 @@
 • The “More” menu is readable again in light mode
 • A refused photo or file now says so, instead of vanishing silently
+• With very large text, the widget always shows the amount
