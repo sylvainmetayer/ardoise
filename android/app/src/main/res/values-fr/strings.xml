@@ -229,7 +229,7 @@
     <string name="sync_failed">La synchronisation a échoué. Réessayez plus tard.</string>
     <string name="form_new">Nouvelle dépense</string>
     <string name="form_edit">Modifier la dépense</string>
-    <string name="phrase_label">En une phrase (facultatif)</string>
+    <string name="phrase_label">En une phrase</string>
     <string name="phrase_example">18,50 resto hier</string>
     <string name="phrase_fill">Remplir</string>
     <string name="phrase_done">Formulaire rempli. Relisez, puis enregistrez.</string>

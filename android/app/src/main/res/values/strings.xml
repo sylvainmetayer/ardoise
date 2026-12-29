@@ -226,7 +226,7 @@
     <string name="sync_failed">Syncing failed. Try again later.</string>
     <string name="form_new">New expense</string>
     <string name="form_edit">Edit the expense</string>
-    <string name="phrase_label">In one sentence (optional)</string>
+    <string name="phrase_label">In one sentence</string>
     <string name="phrase_example">18.50 restaurant yesterday</string>
     <string name="phrase_fill">Fill in</string>
     <string name="phrase_done">Form filled in. Read it over, then save.</string>
