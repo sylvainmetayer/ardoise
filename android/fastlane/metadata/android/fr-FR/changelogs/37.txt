@@ -1,0 +1,2 @@
+« En une phrase » marche maintenant sans réseau, et avec tous les serveurs Ardoise : écrivez « 18,50 resto hier », touchez « Remplir », relisez, enregistrez.
+La phrase est lue sur le téléphone.

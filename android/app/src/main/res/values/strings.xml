@@ -231,7 +231,6 @@
     <string name="phrase_fill">Fill in</string>
     <string name="phrase_done">Form filled in. Read it over, then save.</string>
     <string name="phrase_no_amount">No amount found: enter it below.</string>
-    <string name="phrase_missing">This server does not read sentences yet: fill in the form below.</string>
     <string name="form_what">What</string>
     <string name="form_amount">Amount</string>
     <string name="form_date">Date: %1$s</string>

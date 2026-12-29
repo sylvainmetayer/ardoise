@@ -359,7 +359,8 @@ func readPhrase(t *text, members []Member, me int64, now time.Time) (p phraseRea
 	return p
 }
 
-// apiPhrase : la même lecture que la page du site, pour l'appli ; rien n'est enregistré.
+// apiPhrase : la même lecture que la page du site ; rien n'est enregistré. Seule l'appli 0.16.7 l'appelle : les suivantes
+// lisent la phrase elles-mêmes (Phrase.kt), une règle changée ici se recopie là-bas.
 // Un champ absent de la réponse n'a pas été trouvé dans la phrase.
 func (s *server) apiPhrase(w http.ResponseWriter, r *http.Request, c apiCtx) error {
 	p, ok, err := s.apiProj(w, r, c, levelParticipant)
