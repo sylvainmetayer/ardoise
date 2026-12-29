@@ -1,13 +1,20 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="{{.Base}}">{{.T "Annuler"}}</a></div>
 {{if .Errors}}<p class="notice" role="alert">{{.T "La dépense n’est pas enregistrée : corrige les champs signalés."}}</p>{{end}}
+{{if and (not .Bill) (not .Errors) (.Can 2)}}<form class="stack" id="phrase-form" method="post" action="{{.Base}}/phrase">
+  <div class="inline">
+    <div class="field"><label for="phrase">{{.T "En une phrase (facultatif)"}}</label><input class="input" id="phrase" name="phrase" autocomplete="off" maxlength="300" value="{{.Phrase}}" required aria-describedby="phrase-hint"></div>
+    <button class="btn" type="submit">{{.T "Remplir"}}</button>
+  </div>
+  <p class="help" id="phrase-hint"{{if .Filled}} role="status"{{end}}>{{if not .Filled}}{{.T "Par exemple « 32 courses hier » ou « 18,50 € resto avec Bob ». Rien n’est enregistré avant ta relecture."}}{{else if .Amount}}{{.T "Formulaire rempli. Relis, puis enregistre."}}{{else}}{{.T "Montant pas trouvé : écris-le ci-dessous."}}{{end}}</p>
+</form>{{end}}
 <form class="stack" method="post" action="{{.Action}}"{{if and (not .Bill) (not .Demo)}} enctype="multipart/form-data"{{end}}{{if and .User (not .Bill)}} data-queue{{if .Posted}} data-posted{{end}}{{end}}>
   {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{end}}
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
   <legend class="visually-hidden">{{.Title}}</legend>
   <div class="field">
     <label for="amount">{{.T "Montant en euros"}}</label>
-    <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required aria-describedby="amount-hint{{if index .Errors "amount"}} amount-help{{end}}"{{if index .Errors "amount"}} aria-invalid="true"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors))}} autofocus{{end}}>
+    <input class="input input-amount" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{.Amount}}" required aria-describedby="amount-hint{{if index .Errors "amount"}} amount-help{{end}}"{{if index .Errors "amount"}} aria-invalid="true"{{end}}{{if or (eq .Focus "amount") (and (not .Bill) (not .Errors) (not .Focus))}} autofocus{{end}}>
     <p class="help" id="amount-hint">{{.T "Un calcul est accepté : 12,50+8, 3*4,20, 50-5,5."}}</p>
     <p class="help help-error" id="amount-help">{{index .Errors "amount"}}</p>
   </div>
@@ -15,7 +22,7 @@
     <label for="what">{{.T "Libellé"}}</label>
     <input class="input" id="what" name="what" autocomplete="off" maxlength="300" value="{{.What}}" required{{if index .Errors "what"}} aria-invalid="true" aria-describedby="what-help"{{end}}{{if eq .Focus "what"}} autofocus{{end}}{{if .Hints}} data-hints="{{.Hints}}"{{end}}>
     <p class="help help-error" id="what-help">{{index .Errors "what"}}</p>
-    {{if .Hints}}<p class="help" id="what-hint" role="status" data-text="{{.T "Catégorie reprise de la dernière fois :"}}"></p>{{end}}
+    {{if .Hints}}<p class="help" id="what-hint" role="status" data-text="{{.T "Catégorie reprise de la dernière fois :"}}">{{if .Guessed}}{{.T "Catégorie reprise de la dernière fois :"}} {{.Guessed}}{{end}}</p>{{end}}
   </div>
   <div class="field">
     <label for="payer">{{.T "Payé par"}}</label>

@@ -3,6 +3,11 @@ package main
 // en : la traduction anglaise, indexée par la phrase française écrite dans le code et les gabarits.
 // Une phrase absente reste en français ; TestEnglishCoverage échoue si une phrase des gabarits manque.
 var en = map[string]string{
+	// Une dépense en une phrase (phrase.go).
+	"En une phrase (facultatif)": "In one sentence (optional)", "Remplir": "Fill in",
+	"Par exemple « 32 courses hier » ou « 18,50 € resto avec Bob ». Rien n’est enregistré avant ta relecture.": "For example “32 groceries yesterday” or “18.50 € dinner with Bob”. Nothing is saved until you have checked it.",
+	"Formulaire rempli. Relis, puis enregistre.": "Form filled in. Check it, then save.",
+	"Montant pas trouvé : écris-le ci-dessous.":  "Amount not found: type it below.",
 	// Section « À propos ».
 	"À propos": "About", "Le site d’Ardoise": "The Ardoise website", "Code source sur GitHub": "Source code on GitHub", "Écrit par": "Written by",
 	"Ardoise partage les dépenses d’un foyer, d’un voyage ou d’un événement et montre qui doit quoi à qui. Logiciel libre, sous licence AGPL-3.0.": "Ardoise shares the expenses of a household, a trip or an event and shows who owes what to whom. Free software, under the AGPL-3.0 licence.",

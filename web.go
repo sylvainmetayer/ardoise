@@ -428,6 +428,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(get, "/etat", levelViewer, s.webState)
 	both(post, "/rembourser", levelParticipant, s.webReimburse)
 	both(get, "/ajouter", levelParticipant, s.webBillForm)
+	both(post, "/phrase", levelParticipant, s.webPhrase)
 	both(get, "/doublon", levelParticipant, s.webSimilar)
 	both(post, "/ajouter", levelParticipant, s.webSaveBill)
 	both(get, "/d/{bid}", levelViewer, s.webBillForm)
@@ -1203,6 +1204,8 @@ type billForm struct {
 	Idem                               string // identifiant de saisie (champ caché) : rejoué, il ne crée pas la dépense deux fois
 	Posted                             bool   // formulaire rendu de nouveau après un envoi refusé : l'identifiant envoyé est gardé
 	Hints                              string // création : JSON de paires [libellé, catégorie], la plus récente d'abord
+	Phrase, Guessed                    string // phrase lue (phrase.go) ; catégorie qu'elle a reprise de la dernière fois
+	Filled                             bool   // formulaire rempli depuis une phrase : à relire
 	Piece                              *Attachment
 	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
 	FileAgain                          bool   // saisie refusée avec un fichier joint : le navigateur ne le garde pas, il faut le rechoisir
@@ -1315,19 +1318,24 @@ func (s *server) ticketReader(w http.ResponseWriter, f *billForm) {
 	}
 }
 
+// blankBill : une dépense neuve est du jour, payée par la personne connectée, pour tout le monde.
+func (s *server) blankBill(f *billForm) {
+	f.Date = time.Unix(s.now(), 0).Format("2006-01-02")
+	if f.Me != nil {
+		f.PayerID = f.Me.ID
+	}
+	for _, m := range f.Members {
+		f.Owers[m.ID] = true
+	}
+}
+
 func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b *Bill, status int, pieceErr string) error {
 	f, err := s.newBillForm(c, b)
 	if err != nil {
 		return err
 	}
 	if b == nil {
-		f.Date = time.Unix(s.now(), 0).Format("2006-01-02")
-		if c.page.Me != nil {
-			f.PayerID = c.page.Me.ID
-		}
-		for _, m := range f.Members {
-			f.Owers[m.ID] = true
-		}
+		s.blankBill(f)
 		// ?de=<dépense> : duplication, la date du jour et pas de répétition ; la répartition suit les parts de chacun, comme toute dépense enregistrée.
 		if de, err := strconv.ParseInt(r.URL.Query().Get("de"), 10, 64); err == nil {
 			if src, err := s.st.Bill(c.page.P.ID, de); err == nil && src.Deleted == 0 {

@@ -1,0 +1,140 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPhrase(t *testing.T) {
+	now := time.Date(2026, 12, 29, 16, 0, 0, 0, time.Local) // un mardi
+	members := []Member{{ID: 1, Name: "Alice"}, {ID: 2, Name: "Zoé"}, {ID: 3, Name: "Jean"}, {ID: 4, Name: "Jean-Paul"}}
+	for _, c := range []struct {
+		in     string
+		amount float64 // 0 : pas trouvé
+		what   string
+		date   string // vide : pas dit
+		payer  int64
+		owers  string
+	}{
+		{"32 courses hier", 32, "Courses", "2026-12-28", 0, ""},
+		{"Courses 32,50 € avant-hier", 32.5, "Courses", "2026-12-27", 0, ""},
+		{"32 euros 50 de courses hier soir", 32.5, "Courses", "2026-12-28", 0, ""},
+		{"J’ai payé 12€80 à la boulangerie ce matin", 12.8, "Boulangerie", "2026-12-29", 0, ""},
+		{"80 centimes de pain", 0.8, "Pain", "", 0, ""},
+		{"1 234,56 € loyer le 1er", 1234.56, "Loyer", "2026-12-01", 0, ""},
+		{"1 200 loyer", 1200, "Loyer", "", 0, ""},
+		{"2 pizzas 18 €", 18, "2 pizzas", "", 0, ""},
+		{"2 pizzas 18", 0, "2 pizzas 18", "", 0, ""},
+		{"32 50 courses", 0, "32 50 courses", "", 0, ""},
+		{"essence", 0, "Essence", "", 0, ""},
+		{"45", 45, "", "", 0, ""},
+		{"0 courses", 0, "0 courses", "", 0, ""},
+		{"12,50+8 resto", 0, "12,50+8 resto", "", 0, ""},
+		{"resto 40 samedi", 40, "Resto", "2026-12-26", 0, ""},
+		{"resto 40 mardi", 40, "Resto", "2026-12-22", 0, ""},
+		{"resto 40 dimanche dernier", 40, "Resto", "2026-12-27", 0, ""},
+		{"resto 40 le 24", 40, "Resto", "2026-12-24", 0, ""},
+		{"resto 40 le 30", 40, "Resto", "2026-11-30", 0, ""},
+		{"resto 40 le 31", 40, "Resto", "2026-10-31", 0, ""},
+		{"resto 40 le 31 décembre", 40, "Resto", "2025-12-31", 0, ""},
+		{"resto 40 le dimanche 15 août", 40, "Resto", "2026-08-15", 0, ""},
+		{"resto 40 le 29 février", 40, "Resto", "2024-02-29", 0, ""},
+		{"resto 40 24/12", 40, "Resto", "2026-12-24", 0, ""},
+		{"resto 40 le 3/1/26", 40, "Resto", "2026-01-03", 0, ""},
+		{"resto 40 31/02", 40, "Resto 31/02", "", 0, ""},
+		{"1/2 baguette 0,60", 0.6, "1/2 baguette", "", 0, ""},
+		{"resto 40 il y a 3 jours", 40, "Resto", "2026-12-26", 0, ""},
+		{"resto 40 il y a une semaine", 40, "Resto", "2026-12-22", 0, ""},
+		{"ce livre 9", 9, "Ce livre", "", 0, ""},
+		{"32 courses payées par zoe", 32, "Courses", "", 2, ""},
+		{"Zoé a payé 32 de courses", 32, "Courses", "", 2, ""},
+		{"18,50 resto avec Zoé", 18.5, "Resto", "", 0, "1,2"},
+		{"18,50 resto avec Zoé payé par Jean", 18.5, "Resto", "", 3, "2,3"},
+		{"cadeau 20 pour Jean-Paul, Zoé et moi", 20, "Cadeau", "", 0, "1,2,4"},
+		{"cadeau 20 pour Jean", 20, "Cadeau", "", 0, "3"},
+		{"20 croquettes pour le chat", 20, "Croquettes pour le chat", "", 0, ""},
+		{"20 pizza pour tout le monde", 20, "Pizza", "", 0, ""},
+		{"péage par Alicante 12", 12, "Péage par Alicante", "", 0, ""},
+		{"La Poste 5,10", 5.1, "La Poste", "", 0, ""},
+		{"32 groceries yesterday paid by Alice", 32, "Groceries", "2026-12-28", 1, ""},
+		{"😀 32 œufs hier", 32, "😀 œufs", "2026-12-28", 0, ""},
+		{"", 0, "", "", 0, ""},
+		{strings.Repeat("é", 2000), 0, "É" + strings.Repeat("é", phraseMax-1), "", 0, ""},
+	} {
+		x := newText(c.in)
+		date := ""
+		if d, ok := x.date(now); ok {
+			date = d.Format("2006-01-02")
+		}
+		payer, set := x.people(members, 1)
+		amount, ok := x.amount()
+		owers := ""
+		for _, m := range members {
+			if set[m.ID] {
+				owers = strings.TrimPrefix(owers+","+itoa(m.ID), ",")
+			}
+		}
+		if what := x.label(); ok != (c.amount != 0) || ok && amount != c.amount || what != c.what || date != c.date || payer != c.payer || owers != c.owers {
+			t.Errorf("%q : %v %v %q %q payeur %d pour %q", c.in, amount, ok, what, date, payer, owers)
+		}
+	}
+	// Deux personnes du même nom, ou personne de connecté : rien n'est deviné.
+	x := newText("20 resto avec Bob")
+	if p, o := x.people([]Member{{ID: 1, Name: "Bob"}, {ID: 2, Name: "bob"}}, 1); p != 0 || o != nil {
+		t.Errorf("homonymes : %d %v", p, o)
+	}
+	x = newText("20 resto avec Bob")
+	if p, o := x.people([]Member{{ID: 1, Name: "Bob"}}, 0); p != 0 || o != nil || x.label() != "20 resto avec Bob" {
+		t.Errorf("sans payeur : %d %v", p, o)
+	}
+}
+
+func FuzzPhrase(f *testing.F) {
+	for _, s := range []string{"32 courses hier", "İ 12 € le 31", "\xff 3 pour Zoé", "le 0", "0/00 €"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		x := newText(s)
+		x.date(time.Now())
+		x.people([]Member{{ID: 1, Name: "Zoé"}, {ID: 2, Name: ""}, {ID: 3, Name: "a.b("}}, 1)
+		x.amount()
+		x.label()
+	})
+}
+
+func TestPhrasePage(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	b := Bill{ProjectID: "maison", What: "Courses", Amount: 5, Timestamp: 100, PayerID: ms[0].ID, CategoryID: 1, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: 1}
+	if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	cats, err := srv.st.Labels("maison", "categories", "")
+	if err != nil || len(cats) == 0 {
+		t.Fatal("pas de catégorie", err)
+	}
+	b.CategoryID = cats[0].ID
+	if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	wants(t, alice.page("/p/maison/ajouter"), `action="/p/maison/phrase"`, `required aria-describedby="amount-hint" autofocus`)
+	rec := alice.do("POST", "/p/maison/phrase", url.Values{"phrase": {"32 courses pour " + ms[1].Name}})
+	page := rec.Body.String()
+	if rec.Code != 200 {
+		t.Fatalf("code %d", rec.Code)
+	}
+	wants(t, page, `name="amount" inputmode="decimal" autocomplete="off" value="32"`, `value="Courses"`, "Formulaire rempli", "dernière fois : "+*cats[0].Name,
+		`<option value="`+itoa(cats[0].ID)+`" selected>`, `name="for" value="`+itoa(ms[1].ID)+`" checked`, `action="/p/maison/ajouter"`)
+	if strings.Contains(page, `name="for" value="`+itoa(ms[0].ID)+`" checked`) || strings.Contains(page, " autofocus") {
+		t.Error("seule la personne nommée est cochée, et aucun champ ne prend le clavier")
+	}
+	if bills, _ := srv.st.Bills("maison", BillFilter{}); len(bills) != 1 {
+		t.Errorf("la phrase a enregistré une dépense : %d", len(bills))
+	}
+	page = alice.do("POST", "/p/maison/phrase", url.Values{"phrase": {`"><script>x`}}).Body.String()
+	wants(t, page, "Montant pas trouvé", `aria-describedby="amount-hint" autofocus`)
+	if strings.Contains(page, "<script>x") {
+		t.Error("phrase non échappée")
+	}
+}

@@ -186,6 +186,9 @@
   function showOffline() {
     var m = document.querySelector('meta[name="ardoise-cached"]');
     if (!m) return;
+    // Page gardée : « En une phrase » a besoin du serveur, le formulaire non.
+    var phrase = document.getElementById("phrase-form");
+    if (phrase) phrase.hidden = true;
     say("hl-offline", t("offline", when(Number(m.content))), navigator.onLine ? [[t("refresh"), location.pathname + location.search]] : []);
   }
 
