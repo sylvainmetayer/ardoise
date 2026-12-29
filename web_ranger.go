@@ -66,6 +66,9 @@ func categoryGuesser(bills []Bill, cats []Label) func(string) (cat int64, sure b
 		return best, n, total
 	}
 	return func(what string) (int64, bool) {
+		if strings.TrimSpace(what) == "" {
+			return 0, false // des dépenses sans nom n'ont rien en commun
+		}
 		if best, n, total := top(whole[strings.TrimSpace(fold(what))]); n*2 > total {
 			return best, true
 		}
