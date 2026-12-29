@@ -121,8 +121,13 @@ type JournalEntry struct {
 	Actor, Action, What string
 }
 
+const maxJournalWhat = 300
+
 // AddJournal : billID est la dépense concernée, 0 si l'action n'en vise pas.
 func (s *Store) AddJournal(projectID string, ts int64, actor, action, what string, billID int64) error {
+	if r := []rune(what); len(r) > maxJournalWhat { // un libellé de 5 000 caractères, modifié en boucle, remplirait le disque
+		what = string(r[:maxJournalWhat]) + "…"
+	}
 	_, err := s.db.Exec(`INSERT INTO journal(project_id, ts, actor, action, what, bill_id) VALUES(?,?,?,?,?,?)`, projectID, ts, actor, action, what, billID)
 	return err
 }

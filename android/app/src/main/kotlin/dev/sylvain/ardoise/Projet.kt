@@ -420,7 +420,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
-                    Bills(d, canWrite, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onBulk = { vm.saveBills(it, opened = d.bills) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history, onTrash = { section = "trash" }) { editing = it }
+                    Bills(d, canWrite, guest = me == null, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onBulk = { vm.saveBills(it, opened = d.bills) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history, onTrash = { section = "trash" }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
@@ -435,7 +435,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
 
 @Composable
 private fun Bills(
-    d: ProjectData, canWrite: Boolean, shared: Boolean, busy: Boolean, status: Int,
+    d: ProjectData, canWrite: Boolean, guest: Boolean, shared: Boolean, busy: Boolean, status: Int,
     onView: (Long) -> Unit, onAttach: (Long, Uri?) -> Unit, onRemove: (Long) -> Unit, onBulk: (List<Bill>) -> Unit, onCopy: (Long) -> Unit, opening: Opening?, onFilter: () -> Unit, onHistory: suspend (Long) -> History?, onTrash: () -> Unit, onOpen: (Long) -> Unit,
 ) {
     val context = LocalContext.current
@@ -625,7 +625,8 @@ private fun Bills(
                         fun act(action: () -> Unit) { detail = null; target = b.id; action() }
                         // Le détail reste ouvert : on y revient en quittant la visionneuse.
                         if (b.hasAttachment) TextButton(onClick = { onView(b.id) }) { Text(stringResource(R.string.piece_view)) }
-                        if (canWrite) {
+                        // Retirer ou remplacer une pièce est sans retour : le serveur le refuse à un invité.
+                        if (canWrite && !(guest && b.hasAttachment)) {
                             if (b.hasAttachment) Text(stringResource(R.string.piece_replaces), style = MaterialTheme.typography.bodySmall)
                             if (shared) TextButton(onClick = { act { onAttach(b.id, null) } }) { Text(stringResource(R.string.piece_attach_shared)) }
                             TextButton(onClick = { act { File(context.cacheDir, "pieces").apply { mkdirs(); resolve("photo.jpg").delete() }; askCamera.launch(Manifest.permission.CAMERA) } }) { Text(stringResource(R.string.piece_photo)) }

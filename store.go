@@ -315,8 +315,8 @@ func (f BillFilter) where(projectID string, withSince bool) (string, []any) {
 // billText : ce que la recherche lit d'une dépense, passé par fold. Les mêmes champs que l'appli (texts, Projet.kt).
 var billText = `fold(what || ' ' || comment || ' ' || printf('%.2f', amount)
 	|| ' ' || COALESCE((SELECT name FROM members WHERE id=bills.payer_id), '')
-	|| ' ' || COALESCE((SELECT name FROM categories WHERE id=bills.category_id), '')
-	|| ' ' || COALESCE((SELECT name FROM payment_modes WHERE id=bills.payment_mode_id), '')
+	|| ' ' || COALESCE((SELECT name FROM categories WHERE id=bills.category_id AND project_id=bills.project_id), '')
+	|| ' ' || COALESCE((SELECT name FROM payment_modes WHERE id=bills.payment_mode_id AND project_id=bills.project_id), '')
 	|| ' ' || COALESCE((SELECT group_concat(name, ' ') FROM members WHERE id IN (SELECT member_id FROM bill_owers WHERE bill_id=bills.id)), '')
 	|| CASE WHEN category_id=` + strconv.Itoa(categoryReimburse) + ` THEN ' remboursement reimbursement' ELSE '' END)`
 
