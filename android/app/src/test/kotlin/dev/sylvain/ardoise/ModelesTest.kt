@@ -217,7 +217,7 @@ class ModelesTest {
         val vm = ProjectViewModel(depot, "p")
         assertEquals(PhraseRead("Resto", 18.5, java.time.LocalDate.of(2026, 12, 28), null, listOf(2, 3)), vm.phrase("18,50 resto hier"))
         depot.failure = ApiException(404, "unknown route") // un serveur d'avant la phrase
-        assertEquals(PhraseRead(error = R.string.manage_missing), vm.phrase("5 pain"))
+        assertEquals(PhraseRead(error = R.string.phrase_missing), vm.phrase("5 pain"))
         depot.failure = IOException()
         assertEquals(PhraseRead(error = R.string.error_network), vm.phrase("5 pain"))
     }

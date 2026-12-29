@@ -484,7 +484,7 @@ class ProjectViewModel(private val depot: Depot, private val pid: String) : View
     suspend fun phrase(text: String): PhraseRead = runCatching { depot.phrase(pid, text) }.getOrElse { e ->
         if (e is CancellationException) throw e
         if (e.lostSession()) _uiState.update { it.copy(sessionLost = true) }
-        PhraseRead(error = if (e !is ApiException) R.string.error_network else if (e.status == 404) R.string.manage_missing else R.string.sync_failed)
+        PhraseRead(error = if (e !is ApiException) R.string.error_network else if (e.status == 404) R.string.phrase_missing else R.string.sync_failed)
     }
     fun setBudgets(budgets: Map<Long, Double>) = manage {
         val saved = depot.setBudgets(pid, budgets)
