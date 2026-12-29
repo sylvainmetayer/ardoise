@@ -1,0 +1,2 @@
+• An expense with a negative amount, from an import, can be edited again
+• With very large text, the title stays readable at the top of the screen

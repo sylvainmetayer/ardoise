@@ -164,6 +164,14 @@ class CalculTest {
         assertEquals(listOf(Transfer(3, 2, 10.0), Transfer(4, 1, 10.0)), got)
     }
 
+    @Test fun montantPasTouche() {
+        // Un import peut porter un montant que le formulaire refuserait : le reste de la dépense se modifie quand même.
+        for (v in listOf(-31.0, 10.333, 0.0)) assertEquals(v, editedAmount(amountText(v), v)!!, 0.0)
+        assertEquals(null, editedAmount("-12,00", -31.0)) // un nouveau montant reste positif
+        assertEquals(12.0, editedAmount("12", -31.0)!!, 0.0)
+        assertEquals(null, editedAmount("", null))
+    }
+
     @Test fun montants() {
         assertEquals(12.5, parseAmount(" 12,50 ")!!, 0.0)
         assertEquals(0.34, parseAmount("0.335")!!, 1e-9)
