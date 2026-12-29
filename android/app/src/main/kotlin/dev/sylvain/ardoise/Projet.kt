@@ -102,7 +102,6 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
-import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -120,13 +119,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private fun dateOf(timestamp: Long): LocalDate = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
+internal fun dateOf(timestamp: Long): LocalDate = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
 internal fun showDate(d: LocalDate): String = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
 /** Un montant à deux décimales dans la langue du téléphone, suivi de la devise du projet. */
@@ -231,8 +227,6 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             sent = { File(context.cacheDir, "pieces/photo.jpg").delete() },
         )
     }
-
-    fun removePiece(id: Long) = vm.removePiece(id)
 
     val d = ui.data
     val canWrite = d != null && d.project.accessLevel >= 2 && !d.project.archived && d.members.any { it.activated }
@@ -426,7 +420,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
             // Tirer vers le bas synchronise ; le bouton « Actualiser » reste pour qui ne peut pas tirer.
             PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 if (tab == 0) {
-                    Bills(d, canWrite, guest = me == null, shared != null, busy, status, ::viewPiece, ::attachPiece, ::removePiece, onBulk = { vm.saveBills(it, opened = d.bills) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history, onTrash = { section = "trash" }) { editing = it }
+                    Bills(d, canWrite, guest = me == null, shared != null, busy, status, ::viewPiece, ::attachPiece, vm::removePiece, onBulk = { vm.saveBills(it, opened = d.bills) }, onCopy = { copying = it; editing = 0 }, opening = opening, onFilter = { opening = null }, onHistory = vm::history, onTrash = { section = "trash" }) { editing = it }
                 } else if (tab == 1) {
                     Balances(d, canWrite) { settling = it }
                 } else if (tab == 2) {
@@ -448,13 +442,7 @@ private fun Bills(
     // La dépense qui recevra la photo ou le fichier choisi : gardée pendant que l'autre appli est devant.
     var target by rememberSaveable { mutableStateOf(0L) }
     val photo = remember { FileProvider.getUriForFile(context, PIECES, File(context.cacheDir, "pieces/photo.jpg")) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) onAttach(target, photo) }
-    // L'appli déclare la permission de l'appareil photo (lecture des QR codes) : Android l'exige alors aussi
-    // pour demander une photo à l'appli d'appareil photo.
-    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) runCatching { camera.launch(photo) }
-        else Toast.makeText(context, R.string.camera_denied, Toast.LENGTH_LONG).show()
-    }
+    val takePhoto = rememberCamera(photo) { onAttach(target, photo) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onAttach(target, uri) }
 
     val names = remember(d.members) { d.members.associate { it.id to it.name } }
@@ -620,7 +608,7 @@ private fun Bills(
                     modes[b.paymentModeId]?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.form_mode), it)) }
                     if (b.repeat != "n" && b.repeat in REPEATS) {
                         Text(stringResource(R.string.detail_field, stringResource(R.string.form_repeat), repeatLabel(b)))
-                        b.repeatUntil?.let { u -> runCatching { LocalDate.parse(u) }.getOrNull()?.let { Text(stringResource(R.string.form_until, showDate(it))) } }
+                        dayOrNull(b.repeatUntil)?.let { Text(stringResource(R.string.form_until, showDate(it))) }
                     }
                     if (b.comment.isNotEmpty()) Text(b.comment, Modifier.padding(top = 12.dp))
                     if (b.id in d.waiting) Text(stringResource(R.string.bill_waiting), Modifier.padding(top = 12.dp))
@@ -635,7 +623,7 @@ private fun Bills(
                         if (canWrite && !(guest && b.hasAttachment)) {
                             if (b.hasAttachment) Text(stringResource(R.string.piece_replaces), style = MaterialTheme.typography.bodySmall)
                             if (shared) TextButton(onClick = { act { onAttach(b.id, null) } }) { Text(stringResource(R.string.piece_attach_shared)) }
-                            TextButton(onClick = { act { File(context.cacheDir, "pieces").apply { mkdirs(); resolve("photo.jpg").delete() }; askCamera.launch(Manifest.permission.CAMERA) } }) { Text(stringResource(R.string.piece_photo)) }
+                            TextButton(onClick = { act { File(context.cacheDir, "pieces").apply { mkdirs(); resolve("photo.jpg").delete() }; takePhoto() } }) { Text(stringResource(R.string.piece_photo)) }
                             TextButton(onClick = { act { picker.launch(PIECE_TYPES) } }) { Text(stringResource(R.string.piece_pick)) }
                             if (b.hasAttachment) TextButton(onClick = { act { onRemove(b.id) } }) { Text(stringResource(R.string.piece_remove)) }
                         } else if (!b.hasAttachment) {
@@ -853,7 +841,21 @@ private fun BalanceDetailDialog(d: ProjectData, m: Member, onClose: () -> Unit) 
     )
 }
 
-/** Un article en cours de saisie : son montant est encore du texte. */
+/**
+ * Prend une photo dans into. L'appli déclare la permission de l'appareil photo (lecture des QR codes) : Android
+ * l'exige alors aussi pour demander une photo à l'appli d'appareil photo, d'où la demande avant.
+ */
+@Composable
+private fun rememberCamera(into: Uri, onTaken: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) onTaken() }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runCatching { camera.launch(into) }
+        else Toast.makeText(context, R.string.camera_denied, Toast.LENGTH_LONG).show()
+    }
+    return { ask.launch(Manifest.permission.CAMERA) }
+}
+
 /**
  * Les premières pages d'un ticket reçu en PDF, dessinées sur fond blanc : lues ensuite comme des photos (#30).
  * shortcut: le texte du PDF n'est pas extrait mais relu sur l'image (Android ne sait pas l'extraire), passer à une extraction si la lecture se trompe sur des PDF nets.
@@ -890,6 +892,7 @@ private fun pdfPages(context: Context, uri: Uri): List<Bitmap> {
 private val ticketWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 private var ticketJob by mutableStateOf<Pair<Long, Deferred<Ticket?>>?>(null)
 
+/** Un article en cours de saisie : son montant est encore du texte. */
 private data class Article(val label: String = "", val amount: String = "", val takers: List<Long> = emptyList())
 
 private val ArticlesSaver = listSaver<List<Article>, Any>(
@@ -920,7 +923,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     // Vide : répétition inconnue (copie d'une ancienne version), aucun choix coché, rien n'est envoyé.
     var repeat by rememberSaveable { mutableStateOf(if (bill == null) "n" else bill.repeat.orEmpty()) }
     // Le jour de fin de la répétition, 0 : sans fin.
-    var until by rememberSaveable { mutableStateOf(bill?.repeatUntil?.let { runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull() } ?: 0L) }
+    var until by rememberSaveable { mutableStateOf(dayOrNull(bill?.repeatUntil)?.toEpochDay() ?: 0L) }
     // L'intervalle (« tous les 3 mois »), pour les rythmes où le serveur en tient compte ; il garde celui d'une dépense existante.
     var every by rememberSaveable { mutableStateOf((bill?.repeatFreq ?: 1).toString()) }
     var picking by remember { mutableStateOf(0) } // 1 : la date de la dépense, 2 : la fin de la répétition
@@ -1010,15 +1013,10 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     }
     val ticketPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) readTicket(uri) }
     val ticketPdf = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) readTicket(uri, pdf = true) }
-    val ticketCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) readTicket(ticketPhoto) }
-    // Comme pour une pièce jointe : la permission est demandée avant d'appeler l'appli d'appareil photo.
-    val ticketAskCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) runCatching { ticketCamera.launch(ticketPhoto) }
-        else Toast.makeText(ticketContext, R.string.camera_denied, Toast.LENGTH_LONG).show()
-    }
+    val ticketCamera = rememberCamera(ticketPhoto) { readTicket(ticketPhoto) }
     fun ticketStart(how: Int) {
         when (how) {
-            1 -> { ticketFile.parentFile?.mkdirs(); ticketAskCamera.launch(Manifest.permission.CAMERA) }
+            1 -> { ticketFile.parentFile?.mkdirs(); ticketCamera() }
             2 -> ticketPick.launch("image/*")
             else -> ticketPdf.launch("application/pdf")
         }
@@ -1092,15 +1090,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.move_help))
-                    targets.forEach { p ->
-                        Row(
-                            Modifier.fillMaxWidth().selectable(to == p.id, role = Role.RadioButton) { to = p.id }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = to == p.id, onClick = null)
-                            Text(p.name, Modifier.padding(start = 12.dp))
-                        }
-                    }
+                    targets.forEach { p -> RadioRow(p.name, to == p.id) { to = p.id } }
                 }
             },
             confirmButton = {
@@ -1115,18 +1105,11 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     }
 
     if (picking != 0) {
-        val shown = if (picking == 2 && until != 0L) until else day
-        val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.ofEpochDay(shown).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { picking = 0 },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { if (picking == 2) until = it / 86_400_000 else { day = it / 86_400_000; dayChosen = true } }
-                    picking = 0
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = { TextButton(onClick = { picking = 0 }) { Text(stringResource(R.string.cancel)) } },
-        ) { DatePicker(state) }
+        DayPicker(
+            LocalDate.ofEpochDay(if (picking == 2 && until != 0L) until else day),
+            onClose = { picking = 0 },
+            onPick = { if (picking == 2) until = it else { day = it; dayChosen = true } },
+        )
     }
 
     Scaffold(
@@ -1362,30 +1345,53 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     }
 }
 
-/** Un bouton « Du » ou « Au » : il ouvre le sélecteur de date, où « Effacer » retire la borne. Date « 2026-08-01 », vide : sans borne. */
+/** Une ligne à choix unique, dans un dialogue. */
+@Composable
+internal fun RadioRow(text: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(text, Modifier.padding(start = 12.dp))
+    }
+}
+
+/** Le calendrier. onPick : le jour validé, en jours depuis 1970 ; onClear : propose « Effacer ». */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayPicker(shown: LocalDate, onClose: () -> Unit, onPick: (Long) -> Unit, onClear: (() -> Unit)? = null) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = shown.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { onPick(it / 86_400_000) }
+                onClose()
+            }) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            Row {
+                if (onClear != null) TextButton(onClick = { onClear(); onClose() }) { Text(stringResource(R.string.dates_clear)) }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    ) { DatePicker(state) }
+}
+
+/** Un bouton « Du » ou « Au » : il ouvre le sélecteur de date, où « Effacer » retire la borne. Date « 2026-08-01 », vide : sans borne. */
 @Composable
 internal fun DateBound(label: Int, value: String, onPick: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val day = runCatching { LocalDate.parse(value) }.getOrNull()
+    val day = dayOrNull(value)
     OutlinedButton(onClick = { open = true }) { Text(stringResource(label, day?.let(::showDate) ?: stringResource(R.string.dates_none))) }
     if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / 86_400_000).toString()) }
-                    open = false
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                Row {
-                    if (day != null) TextButton(onClick = { onPick(""); open = false }) { Text(stringResource(R.string.dates_clear)) }
-                    TextButton(onClick = { open = false }) { Text(stringResource(R.string.cancel)) }
-                }
-            },
-        ) { DatePicker(state) }
+        DayPicker(
+            day ?: LocalDate.now(),
+            onClose = { open = false },
+            onPick = { onPick(LocalDate.ofEpochDay(it).toString()) },
+            onClear = if (day != null) ({ onPick("") }) else null,
+        )
     }
 }
 

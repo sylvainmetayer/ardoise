@@ -83,7 +83,7 @@ fun parseNotifications(json: String): Notifications =
 /** L'API /api/v1 d'un serveur Ardoise. Appels bloquants : à lancer hors du fil de l'interface. */
 class Api(private val server: String, private val token: String? = null) : Remote {
     /** La page du projet sur le site, pour ce que l'appli ne fait pas. */
-    fun webProject(pid: String) = "$server/p/" + java.net.URLEncoder.encode(pid, "UTF-8").replace("+", "%20")
+    fun webProject(pid: String) = "$server/p/" + segment(pid)
 
     fun createProject(name: String): Project = parseProject(JSONObject(call("POST", "$server/api/v1/projects", JSONObject().put("name", name).toString())))
 
@@ -178,7 +178,9 @@ class Api(private val server: String, private val token: String? = null) : Remot
 
     fun auth(): Pair<Oidc?, String?> = call("GET", "$server/api/v1/auth", null).let { parseAuth(it) to parseWebLogin(it) }
 
-    private fun project(pid: String) = "$server/api/v1/projects/" + java.net.URLEncoder.encode(pid, "UTF-8").replace("+", "%20")
+    private fun segment(pid: String) = java.net.URLEncoder.encode(pid, "UTF-8").replace("+", "%20")
+
+    private fun project(pid: String) = "$server/api/v1/projects/" + segment(pid)
 
     override fun sync(pid: String, since: Long?): SyncAnswer =
         parseSync(call("GET", project(pid) + "/sync" + (since?.let { "?since=$it" } ?: ""), null))
@@ -237,14 +239,17 @@ class Api(private val server: String, private val token: String? = null) : Remot
         binary("DELETE", "${project(pid)}/bills/$id/attachment", null, null)
     }
 
+    private fun open(method: String, url: String, readTimeout: Int, withToken: Boolean = true) = (URL(url).openConnection() as HttpURLConnection).also {
+        it.requestMethod = method
+        it.connectTimeout = 10_000
+        it.readTimeout = readTimeout
+        it.instanceFollowRedirects = false // un jeton ne suit pas une redirection
+        if (withToken && token != null) it.setRequestProperty("Authorization", "Bearer $token")
+    }
+
     private fun binary(method: String, url: String, body: ByteArray?, into: java.io.File?): String {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = open(method, url, 60_000)
         try {
-            c.requestMethod = method
-            c.connectTimeout = 10_000
-            c.readTimeout = 60_000
-            c.instanceFollowRedirects = false
-            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/octet-stream")
@@ -264,15 +269,10 @@ class Api(private val server: String, private val token: String? = null) : Remot
     }
 
     private fun call(method: String, url: String, body: String?, withToken: Boolean = true, key: String? = null, ticket: String? = null): String {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = open(method, url, 20_000, withToken)
         try {
-            c.requestMethod = method
-            c.connectTimeout = 10_000
-            c.readTimeout = 20_000
-            c.instanceFollowRedirects = false // un jeton ne suit pas une redirection
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("Accept-Language", java.util.Locale.getDefault().language)
-            if (withToken && token != null) c.setRequestProperty("Authorization", "Bearer $token")
             if (key != null) c.setRequestProperty("Idempotency-Key", key)
             if (ticket != null) c.setRequestProperty("Ticket-Total", ticket)
             if (body != null) {

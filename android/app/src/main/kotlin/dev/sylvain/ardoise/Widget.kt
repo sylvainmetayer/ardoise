@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import java.util.concurrent.Executors
@@ -71,9 +70,8 @@ class Widget : AppWidgetProvider() {
             v.setTextViewText(R.id.widget_name, d.project.name)
             // Projet choisi : les liens « /p/<projet> » de MainActivity, comme une notification. Sinon le même
             // intent que le raccourci de l'icône (shortcuts.xml), dans le dernier projet ouvert.
-            fun link(path: String) = Intent(Intent.ACTION_VIEW, Uri.parse("dev.sylvain.ardoise:$path"), context, MainActivity::class.java)
-            if (chosen != null) v.setOnClickPendingIntent(R.id.widget_root, open(context, 2 * id, link("/p/$chosen")))
-            v.setOnClickPendingIntent(R.id.widget_add, open(context, 2 * id + 1, link(if (chosen != null) "/p/$chosen/ajouter" else "/ajouter")))
+            if (chosen != null) v.setOnClickPendingIntent(R.id.widget_root, open(context, 2 * id, deepLink(context, "/p/$chosen")))
+            v.setOnClickPendingIntent(R.id.widget_add, open(context, 2 * id + 1, deepLink(context, if (chosen != null) "/p/$chosen/ajouter" else "/ajouter")))
             v.setContentDescription(R.id.widget_add, context.getString(R.string.widget_add_in, d.project.name))
             val bal = myBalance(d, session.who, session.guestMember)
             v.setViewVisibility(R.id.widget_balance, if (bal == null) View.GONE else View.VISIBLE)

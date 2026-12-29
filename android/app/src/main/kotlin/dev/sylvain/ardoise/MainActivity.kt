@@ -86,8 +86,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     // Le retour du navigateur après la connexion chez le fournisseur d'identité.
@@ -277,15 +275,18 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
         LaunchedEffect(wanted) {
             wanted?.let { if (it != open) leave(); session.lastProject = it; open = it; wanted = null }
         }
-        // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
-        val lost = {
+        val signOut = {
             activity.viewModelStore.clear() // l'état des écrans d'un compte ne sert pas au suivant
             session.clear()
             session.lastProject = null
-            Widget.refresh(app) // aucune écriture en base ici : sans cela le widget garderait le solde
             publishShortcuts(app, emptyList())
-            open = null
             token = null
+        }
+        // Jeton retiré sur le serveur : retour à la connexion, la copie du téléphone et ses saisies en attente restent.
+        val lost = {
+            signOut()
+            Widget.refresh(app) // aucune écriture en base ici : sans cela le widget garderait le solde
+            open = null
         }
         if (pid != null) {
             // key : une notification peut changer de projet sans repasser par la liste ; l'écran repart de zéro.
@@ -293,13 +294,7 @@ private fun App(session: Session, base: Base, redirect: Uri?, redirectDone: () -
                 ProjectScreen(model(screens.project, "projet:$pid") { ProjectViewModel(depot, pid) }, session.who, session.guestMember, shared, sharedDone, adding && (addingIn ?: pid) == pid, { adding = false }, onBack = { open = null; leave() }, onGone = { session.lastProject = null; open = null; leave() }, onSessionLost = lost)
             }
         } else {
-            Projects(model(activity.viewModelStore, "projets") { ProjectsViewModel(depot) }, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost) {
-                activity.viewModelStore.clear()
-                session.clear()
-                session.lastProject = null // la copie du téléphone vient d'être effacée par l'écran
-                publishShortcuts(app, emptyList())
-                token = null
-            }
+            Projects(model(activity.viewModelStore, "projets") { ProjectsViewModel(depot) }, shared != null, onOpen = { session.lastProject = it; open = it }, onSessionLost = lost, onLogout = signOut)
         }
     } else {
         val gate = remember { DefaultGate(session, base) }
@@ -594,30 +589,9 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
             }
             item {
                 HorizontalDivider()
-                Row(
-                    Modifier.fillMaxWidth().toggleable(lock, role = Role.Switch) { on -> lockError = 0; main.setLock(on, { lock = on }) { lockError = R.string.lock_none } }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.lock_setting))
-                        Text(stringResource(R.string.lock_help), style = MaterialTheme.typography.bodySmall)
-                        ErrorLine(lockError)
-                    }
-                    Switch(checked = lock, onCheckedChange = null)
-                }
+                SwitchRow(R.string.lock_setting, R.string.lock_help, lock, lockError) { on -> lockError = 0; main.setLock(on, { lock = on }) { lockError = R.string.lock_none } }
             }
-            item {
-                Row(
-                    Modifier.fillMaxWidth().toggleable(sync, role = Role.Switch) { on -> sync = on; main.session.backgroundSync = on; Envoi.schedulePeriodic(app) }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.sync_setting))
-                        Text(stringResource(R.string.sync_help), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(checked = sync, onCheckedChange = null)
-                }
-            }
+            item { SwitchRow(R.string.sync_setting, R.string.sync_help, sync) { on -> sync = on; main.session.backgroundSync = on; Envoi.schedulePeriodic(app) } }
             item {
                 // La langue de l'appli, quelle que soit celle du téléphone ; Android la propose aussi dans ses réglages.
                 val locales = main.getSystemService(LocaleManager::class.java)
@@ -659,5 +633,18 @@ private fun Projects(vm: ProjectsViewModel, shared: Boolean, onOpen: (String) ->
                 }
             }
         }
+    }
+}
+
+/** Un réglage à interrupteur : toute la ligne le bascule. */
+@Composable
+private fun SwitchRow(title: Int, help: Int, checked: Boolean, error: Int = 0, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title))
+            Text(stringResource(help), style = MaterialTheme.typography.bodySmall)
+            ErrorLine(error)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

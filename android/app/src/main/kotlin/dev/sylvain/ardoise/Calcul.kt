@@ -36,7 +36,7 @@ fun Bill.duplicate(active: Set<Long>, self: Long, now: Long) =
  * Un remboursement garde sa catégorie et son payeur, comme sur le site : les changer fausserait soldes et stats.
  */
 fun bulkChange(bills: List<Bill>, reimbursement: Long, category: Long?, mode: Long?, payer: Long?): List<Bill> = bills.mapNotNull { b ->
-    val keep = reimbursement != 0L && b.categoryId == reimbursement
+    val keep = b.repays(reimbursement)
     b.copy(
         categoryId = if (keep) b.categoryId else category ?: b.categoryId,
         payerId = if (keep) b.payerId else payer ?: b.payerId,
@@ -46,13 +46,23 @@ fun bulkChange(bills: List<Bill>, reimbursement: Long, category: Long?, mode: Lo
 
 data class Transfer(val from: Long, val to: Long, val amount: Double)
 
+private fun weights(members: List<Member>) = members.associate { it.id to if (it.weight == 0.0) 1.0 else it.weight }
+
+/** Un remboursement : la catégorie que le serveur réserve à cet usage, inconnue (0) avant la première lecture. */
+private fun Bill.repays(reimbursementCategory: Long) = reimbursementCategory != 0L && categoryId == reimbursementCategory
+
+private fun Bill.at(zone: java.time.ZoneId) = java.time.Instant.ofEpochSecond(timestamp).atZone(zone)
+
+/** Une date « 2026-08-01 » ; nul si absente ou illisible. */
+fun dayOrNull(s: String?): java.time.LocalDate? = s?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+
 /**
  * Le calcul du serveur (calc.go), à garder identique : le payeur est crédité du montant, chaque bénéficiaire
  * débité de montant ÷ somme des poids × son poids ; un poids nul compte pour 1 ; rien n'est arrondi.
  * Les dépenses en corbeille sont à écarter par l'appelant.
  */
 fun balances(members: List<Member>, bills: List<Bill>): Map<Long, Double> {
-    val weight = members.associate { it.id to if (it.weight == 0.0) 1.0 else it.weight }
+    val weight = weights(members)
     val bal = LinkedHashMap<Long, Double>()
     members.forEach { bal[it.id] = 0.0 }
     for (b in bills) {
@@ -97,7 +107,7 @@ fun balanceDetail(members: List<Member>, bills: List<Bill>, id: Long, reimbursem
         lines += b to (c - shown) / 100.0
         shown = c
         val p = if (b.payerId == id) b.amount else 0.0
-        if (reimbursementCategory != 0L && b.categoryId == reimbursementCategory) { given += p; received += p - effect } else paid += p
+        if (b.repays(reimbursementCategory)) { given += p; received += p - effect } else paid += p
     }
     fun r(v: Double) = toCents(v) / 100.0
     val balance = shown / 100.0
@@ -108,25 +118,16 @@ fun balanceDetail(members: List<Member>, bills: List<Bill>, id: Long, reimbursem
 fun selfMember(members: List<Member>, me: String?, guestMember: Long) =
     members.firstOrNull { it.activated && ((me != null && it.userId == me) || it.id == guestMember) }
 
-// Range e comme le fait Cospend : croissant, un égal après les égaux ; en sens inverse, décroissant, un égal
-// avant les égaux. L'ordre des égalités décide de qui rembourse qui.
-private fun insertSorted(res: MutableList<Pair<Long, Double>>, e: Pair<Long, Double>, reverse: Boolean) {
-    var i = 0
-    while (i < res.size && ((reverse && e.second < res[i].second) || (!reverse && e.second >= res[i].second))) i++
-    res.add(i, e)
-}
-
-private fun sorted(src: List<Pair<Long, Double>>, reverse: Boolean) =
-    mutableListOf<Pair<Long, Double>>().also { out -> src.forEach { insertSorted(out, it, reverse) } }
-
 /** Le plan de remboursement du serveur : à chaque tour, le plus gros débiteur paie le plus gros créditeur. */
 fun settle(bal: Map<Long, Double>, order: List<Long>): List<Transfer> {
     var cred = order.filter { (bal[it] ?: 0.0) > 0 }.map { it to bal.getValue(it) }.toMutableList()
     var deb = order.filter { (bal[it] ?: 0.0) < 0 }.map { it to bal.getValue(it) }.toMutableList()
     val out = mutableListOf<Transfer>()
     while (cred.isNotEmpty() && deb.isNotEmpty()) {
-        cred = sorted(cred, false)
-        deb = sorted(deb, true)
+        // L'ordre de Cospend, qui décide de qui rembourse qui : des égaux restent dans leur ordre chez les créditeurs,
+        // et s'inversent chez les débiteurs.
+        cred = cred.sortedBy { it.second }.toMutableList()
+        deb = deb.asReversed().sortedByDescending { it.second }.toMutableList()
         val d = deb.removeAt(deb.size - 1)
         val c = cred.removeAt(cred.size - 1)
         val amount = min(abs(d.second), abs(c.second))
@@ -143,7 +144,7 @@ fun settlePlan(bal: Map<Long, Double>, order: List<Long>): List<Transfer> =
 
 /** La part de chaque bénéficiaire d'une dépense, selon les mêmes poids que balances(). */
 fun shares(members: List<Member>, b: Bill): Map<Long, Double> {
-    val weight = members.associate { it.id to if (it.weight == 0.0) 1.0 else it.weight }
+    val weight = weights(members)
     val owers = b.owerIds.filter { it in weight }
     val total = owers.sumOf { weight.getValue(it) }
     return owers.associateWith { b.amount / total * weight.getValue(it) }
@@ -164,7 +165,7 @@ data class Stats(val total: Double, val byCategory: Map<Long, Double>, val byPay
 
 /** Les dépenses datées de from (compris) à to (exclu), hors remboursements, qui ne sont pas des dépenses. */
 fun stats(bills: List<Bill>, from: Long, to: Long, reimbursementCategory: Long): Stats {
-    val kept = bills.filter { !it.deleted && it.timestamp >= from && it.timestamp < to && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) }
+    val kept = bills.filter { !it.deleted && it.timestamp >= from && it.timestamp < to && !it.repays(reimbursementCategory) }
     return Stats(
         kept.sumOf { it.amount },
         kept.groupBy { it.categoryId }.mapValues { e -> e.value.sumOf { it.amount } },
@@ -213,8 +214,8 @@ fun evolution(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.Zon
     val last = java.time.YearMonth.from(today)
     val totals = DoubleArray(12)
     for (b in bills) {
-        if (b.deleted || (reimbursementCategory != 0L && b.categoryId == reimbursementCategory)) continue
-        val i = 11 - java.time.temporal.ChronoUnit.MONTHS.between(java.time.YearMonth.from(java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone)), last).toInt()
+        if (b.deleted || b.repays(reimbursementCategory)) continue
+        val i = 11 - java.time.temporal.ChronoUnit.MONTHS.between(java.time.YearMonth.from(b.at(zone)), last).toInt()
         if (i in 0..11) totals[i] += b.amount // les mois futurs (i > 11) restent dehors
     }
     return totals.mapIndexed { i, t -> last.minusMonths(11L - i) to t }
@@ -222,7 +223,7 @@ fun evolution(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.Zon
 
 /** Les catégories qui ont des dépenses, hors remboursements : dans l'ordre du projet, puis 0 (sans). */
 fun usedCategories(bills: List<Bill>, categories: List<Label>, reimbursementCategory: Long): List<Long> {
-    val used = bills.filter { !it.deleted && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) }.map { it.categoryId }.toSet()
+    val used = bills.filter { !it.deleted && !it.repays(reimbursementCategory) }.map { it.categoryId }.toSet()
     return categories.map { it.id }.filter { it in used } + listOf(0L).filter { it in used }
 }
 
@@ -231,8 +232,7 @@ data class Usual(val total: Double, val byCategory: Map<Long, Double>)
 
 /** Même règle que usualMonth du serveur : les mois entiers d'avant, six au plus ; nul s'il y en a moins de trois, sans compter le premier mois du projet. */
 fun usualMonth(bills: List<Bill>, month: java.time.YearMonth, zone: java.time.ZoneId, reimbursementCategory: Long): Usual? {
-    val dated = bills.filter { !it.deleted && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) }
-        .map { java.time.YearMonth.from(java.time.Instant.ofEpochSecond(it.timestamp).atZone(zone)) to it }
+    val dated = bills.filter { !it.deleted && !it.repays(reimbursementCategory) }.map { java.time.YearMonth.from(it.at(zone)) to it }
     val first = dated.minOfOrNull { it.first } ?: return null
     val n = minOf(6, java.time.temporal.ChronoUnit.MONTHS.between(first, month).toInt() - 1)
     if (n < 3) return null
@@ -264,15 +264,14 @@ data class Opening(val category: Long, val period: Int, val month: String, val f
 
 /** Les dates libres « Du / Au » comme le site : jours entiers en heure locale, bornes comprises, une seule permise, une date illisible compte pour absente. Rend (from, to exclu) pour Filter ; l'ordre inversé ne garde rien. */
 fun freeRange(from: String, to: String, zone: java.time.ZoneId): Pair<Long, Long> {
-    fun day(s: String) = runCatching { java.time.LocalDate.parse(s) }.getOrNull()
-    return (day(from)?.atStartOfDay(zone)?.toEpochSecond() ?: 0L) to (day(to)?.plusDays(1)?.atStartOfDay(zone)?.toEpochSecond() ?: Long.MAX_VALUE)
+    return (dayOrNull(from)?.atStartOfDay(zone)?.toEpochSecond() ?: 0L) to (dayOrNull(to)?.plusDays(1)?.atStartOfDay(zone)?.toEpochSecond() ?: Long.MAX_VALUE)
 }
 
 /** Les dépenses déjà saisies qui ressemblent à une nouvelle (#64) : même montant, ou même total de ticket, (au demi-centime), date à un jour près, hors corbeille et remboursements. La plus récente d'abord. */
 fun similar(bills: List<Bill>, amount: Double, day: java.time.LocalDate, zone: java.time.ZoneId, reimbursementCategory: Long): List<Bill> =
     bills.filter {
-        !it.deleted && (abs(it.amount - amount) < 0.005 || it.ticketTotal > 0 && abs(it.ticketTotal - amount) < 0.005) && !(reimbursementCategory != 0L && it.categoryId == reimbursementCategory) &&
-            abs(java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochSecond(it.timestamp).atZone(zone).toLocalDate(), day)) <= 1
+        !it.deleted && (abs(it.amount - amount) < 0.005 || it.ticketTotal > 0 && abs(it.ticketTotal - amount) < 0.005) && !it.repays(reimbursementCategory) &&
+            abs(java.time.temporal.ChronoUnit.DAYS.between(it.at(zone).toLocalDate(), day)) <= 1
     }.sortedByDescending { it.timestamp }
 
 /** Les filtres de la liste des dépenses. Nul (0 pour person) : tout ; category 0 : sans catégorie. person : payeur ou bénéficiaire. from compris, to exclu. */
@@ -296,7 +295,7 @@ fun csv(head: String, d: ProjectData, bills: List<Bill>, reimbursement: String, 
     val modes = d.paymentModes.associate { it.id to it.name }
     return bills.joinToString("", prefix = head + "\n") { b ->
         listOf(
-            java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone).toLocalDate().toString(),
+            b.at(zone).toLocalDate().toString(),
             csvCell(b.what),
             String.format(java.util.Locale.ROOT, "%.2f", b.amount),
             csvCell(names[b.payerId].orEmpty()),
@@ -408,22 +407,26 @@ fun lastCategory(bills: List<Bill>, members: List<Member>, what: String): Long {
 
 /** La date de la prochaine occurrence d'une dépense répétée, celles qu'on a choisi de sauter ou que le projet a passées aux archives exclues ; nulle si elle ne se répète pas. Même règle que nextRepeat du serveur (recur.go). */
 fun nextRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
-    val skip = runCatching { java.time.LocalDate.parse(b.repeatSkip) }.getOrNull()
-    val resume = runCatching { java.time.LocalDate.parse(b.repeatResume) }.getOrNull()
+    val skip = dayOrNull(b.repeatSkip)
+    val resume = dayOrNull(b.repeatResume)
     var at = b
     while (true) {
         val next = stepRepeat(at, zone) ?: return null
         if ((skip == null || next > skip) && (resume == null || next >= resume)) return next
-        at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond(), repeatDay = wantedDay(at, zone))
+        at = at.movedTo(next, zone)
     }
 }
 
+/** La même dépense répétée, à son échéance du jour next. */
+private fun Bill.movedTo(next: java.time.LocalDate, zone: java.time.ZoneId) =
+    copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond(), repeatDay = wantedDay(this, zone))
+
 /** Le jour du mois visé : une dépense du 31 passe par le 28 février puis revient au 31, comme sur le serveur. */
 private fun wantedDay(b: Bill, zone: java.time.ZoneId) =
-    maxOf(b.repeatDay, java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone).dayOfMonth.toLong())
+    maxOf(b.repeatDay, b.at(zone).dayOfMonth.toLong())
 
 private fun stepRepeat(b: Bill, zone: java.time.ZoneId): java.time.LocalDate? {
-    val t = java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone)
+    val t = b.at(zone)
     val freq = maxOf(b.repeatFreq, 1)
     // Le jour visé, ou le dernier quand le mois est plus court (31 janvier + 1 mois = 28 février, puis 31 mars).
     fun months(n: Long) = t.plusMonths(n).let { it.withDayOfMonth(minOf(wantedDay(b, zone).toInt(), it.toLocalDate().lengthOfMonth())) }
@@ -444,7 +447,7 @@ data class Repeated(val bill: Bill, val next: java.time.LocalDate, val until: ja
 /** Les dépenses répétées du projet, de la plus proche à la plus lointaine. Corbeille et répétitions finies exclues, comme sur le site. */
 fun repeats(bills: List<Bill>, zone: java.time.ZoneId): List<Repeated> = bills.filter { !it.deleted }.mapNotNull { b ->
     val next = nextRepeat(b, zone) ?: return@mapNotNull null
-    val until = b.repeatUntil?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+    val until = dayOrNull(b.repeatUntil)
     if (until != null && next > until) null else Repeated(b, next, until)
 }.sortedBy { it.next }
 
@@ -455,13 +458,13 @@ fun upcoming(bills: List<Bill>, today: java.time.LocalDate, zone: java.time.Zone
     val out = mutableMapOf<Long, Double>()
     for (b in bills) {
         if (b.deleted) continue
-        val until = b.repeatUntil?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val until = dayOrNull(b.repeatUntil)
         var at = b
         for (guard in 0 until 1000) { // une date absurde ne doit pas bloquer l'écran
             val next = nextRepeat(at, zone) ?: break
             if (next >= end || until != null && next > until) break
             if (next >= start) out[b.categoryId] = (out[b.categoryId] ?: 0.0) + b.amount
-            at = at.copy(timestamp = next.atTime(12, 0).atZone(zone).toEpochSecond(), repeatDay = wantedDay(at, zone))
+            at = at.movedTo(next, zone)
         }
     }
     return out
@@ -484,4 +487,4 @@ fun monthlyCost(b: Bill): Double {
 
 /** Le total estimé par mois : les remboursements répétés sont listés mais ne sont pas des dépenses. */
 fun monthlyTotal(rows: List<Repeated>, reimbursementCategory: Long): Double =
-    rows.filter { !(reimbursementCategory != 0L && it.bill.categoryId == reimbursementCategory) }.sumOf { monthlyCost(it.bill) }
+    rows.filterNot { it.bill.repays(reimbursementCategory) }.sumOf { monthlyCost(it.bill) }
