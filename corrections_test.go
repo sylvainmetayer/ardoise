@@ -83,3 +83,26 @@ func TestExportKeepsLongLabel(t *testing.T) {
 		t.Errorf("libellé après import : %d dépenses", len(got))
 	}
 }
+
+// Une dépense négative ou plus fine que le centime (import, MoneyBuster) se modifie sans toucher à son montant.
+func TestEditKeepsUntouchedAmount(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	a := itoa(ms[0].ID)
+	for _, amount := range []float64{-20, 0, 33.3333} {
+		b := Bill{ProjectID: "maison", What: "Avoir", Amount: amount, Timestamp: at("2026-01-31"), PayerID: ms[0].ID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1}
+		if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+			t.Fatal(err)
+		}
+		path := "/p/maison/d/" + itoa(b.ID)
+		wants(t, alice.page(path), `value="`+typed(amount)+`"`)
+		form := url.Values{"amount": {typed(amount)}, "what": {"Avoir du magasin"}, "payer": {a}, "for": {a}, "date": {"2026-01-31"}}
+		alice.post(path, form)
+		if got, _ := srv.st.Bill("maison", b.ID); got.Amount != amount || got.What != "Avoir du magasin" {
+			t.Errorf("%v : devenu %v, « %s »", amount, got.Amount, got.What)
+		}
+		form.Set("amount", "-5")
+		if rec := alice.do("POST", path, form); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%v changé en -5 : %d", amount, rec.Code)
+		}
+	}
+}

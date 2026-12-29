@@ -1104,6 +1104,11 @@ func (s *server) webBalanceOf(w http.ResponseWriter, r *http.Request, c wctx) er
 	return s.render(w, http.StatusOK, "solde.html", data)
 }
 
+// typed écrit un montant comme on le tape dans le formulaire : « 12,5 ».
+func typed(f float64) string {
+	return strings.Replace(strconv.FormatFloat(f, 'f', -1, 64), ".", ",", 1)
+}
+
 func round2(f float64) float64 { return math.Round(f*100) / 100 }
 
 // settlePlan : les remboursements proposés, arrondis au centime.
@@ -1326,7 +1331,7 @@ func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b 
 		// ?de=<dépense> : duplication, la date du jour et pas de répétition ; la répartition suit les parts de chacun, comme toute dépense enregistrée.
 		if de, err := strconv.ParseInt(r.URL.Query().Get("de"), 10, 64); err == nil {
 			if src, err := s.st.Bill(c.page.P.ID, de); err == nil && src.Deleted == 0 {
-				f.Amount = strings.Replace(strconv.FormatFloat(src.Amount, 'f', -1, 64), ".", ",", 1)
+				f.Amount = typed(src.Amount)
 				f.What, f.PayerID, f.CategoryID, f.PaymentModeID = src.What, src.PayerID, src.CategoryID, src.PaymentModeID
 				f.Owers = map[int64]bool{}
 				for _, id := range src.OwerIDs {
@@ -1336,7 +1341,7 @@ func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b 
 		}
 	} else {
 		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10)
-		f.Amount = strings.Replace(strconv.FormatFloat(b.Amount, 'f', -1, 64), ".", ",", 1)
+		f.Amount = typed(b.Amount)
 		f.What, f.Comment, f.Repeat, f.Every = b.What, b.Comment, b.Repeat, strconv.FormatInt(max(b.RepeatFreq, 1), 10)
 		if b.RepeatUntil != nil {
 			f.Until = *b.RepeatUntil
@@ -1453,11 +1458,14 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	amount, okAmount := parseExpr(f.Amount)
 	amount = math.Round(amount*100) / 100
-	if !okAmount || amount <= 0 {
+	if old != nil && f.Amount == typed(old.Amount) {
+		// Pas touché : gardé tel quel, même négatif ou plus fin que le centime (import, MoneyBuster), comme dans l'API.
+		amount, okAmount = old.Amount, true
+	} else if !okAmount || amount <= 0 {
 		okAmount = false
 		f.Errors["amount"] = f.T("Écris un montant plus grand que zéro, par exemple 12,50, ou un calcul : 12,50+8.")
 	} else {
-		f.Amount = strings.Replace(strconv.FormatFloat(amount, 'f', -1, 64), ".", ",", 1) // le calcul est réaffiché résolu
+		f.Amount = typed(amount) // le calcul est réaffiché résolu
 	}
 	if f.What == "" {
 		f.Errors["what"] = f.T("Écris ce que c’est : « courses », « essence »…")
