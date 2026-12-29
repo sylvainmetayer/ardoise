@@ -3,7 +3,8 @@
   var me = document.currentScript, state = me.dataset.state, typed = false, stopped = false;
   document.addEventListener("input", function () { typed = true; });
   function check() {
-    if (stopped || document.visibilityState !== "visible" || typed || document.activeElement.matches("input, select, textarea")) return;
+    // Au clavier, recharger renverrait en haut de la page la personne qui la parcourt : on attend qu'elle en sorte.
+    if (stopped || document.visibilityState !== "visible" || typed || document.activeElement.matches("input, select, textarea") || document.querySelector("main :focus-visible")) return;
     fetch(me.dataset.url, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
       // Lien retiré ou accès perdu : on arrête, pour ne pas compter comme des essais de lien inconnu.
       if (!r.ok) { stopped = true; clearInterval(timer); }
