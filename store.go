@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"modernc.org/sqlite"
 )
@@ -69,7 +70,10 @@ CREATE TABLE IF NOT EXISTS shares(
 type Store struct {
 	db        *sql.DB
 	piecesDir string // dossier des pièces jointes (voir pieces.go) ; vide : pas de pièces, la base est en mémoire
-	path      string // fichier de la base, pour en lire la taille (demo.go)
+	// billMu : une dépense se lit, se change puis se réécrit en entier. Un geste à la fois, sinon le second efface le premier.
+	// À prendre avant la lecture, une fois le corps de la demande reçu : un envoi lent ne doit bloquer personne.
+	billMu sync.Mutex
+	path   string // fichier de la base, pour en lire la taille (demo.go)
 }
 
 func Open(path string) (*Store, error) {

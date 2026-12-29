@@ -621,6 +621,8 @@ func (s *server) apiPurgeBill(w http.ResponseWriter, r *http.Request, c apiCtx) 
 		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
 		return nil
 	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.st.Bill(p.ID, pathID(r, "bid"))
 	if errors.Is(err, errNotFound) || err == nil && b.Deleted == 0 {
 		apiError(w, http.StatusNotFound, "not in the trash")

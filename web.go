@@ -1363,7 +1363,19 @@ func (s *server) billFormPage(w http.ResponseWriter, r *http.Request, c wctx, b 
 	return s.render(w, status, "depense.html", f)
 }
 
+func (s *server) badForm(w http.ResponseWriter, c wctx) error {
+	s.errorPage(w, c.page, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
+	return nil
+}
+
 func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) error {
+	if r.PathValue("bid") != "" {
+		if err := r.ParseForm(); err != nil {
+			return s.badForm(w, c)
+		}
+		s.st.billMu.Lock()
+		defer s.st.billMu.Unlock()
+	}
 	old, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
 		return nil
@@ -1388,8 +1400,7 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		err = r.ParseForm()
 	}
 	if err != nil {
-		s.errorPage(w, c.page, http.StatusBadRequest, "Formulaire illisible", "Le formulaire envoyé est trop gros ou abîmé.")
-		return nil
+		return s.badForm(w, c)
 	}
 	pid, form, now := c.page.P.ID, r.PostForm, s.now()
 	// La file d'un appareil dit qui a saisi la dépense : elle ne part jamais sous la session d'une autre personne.
@@ -1730,6 +1741,8 @@ func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) e
 		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
 		return nil
 	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
 		return nil

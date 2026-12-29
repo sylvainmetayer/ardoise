@@ -1241,6 +1241,8 @@ func (s *server) createBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 }
 
 func (s *server) editBill(w http.ResponseWriter, r *http.Request, c pctx, p params) {
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.st.Bill(c.pid, pathID(r, "billId"))
 	if errors.Is(err, errNotFound) {
 		fail(w, 400, "message", "There is no such bill")
@@ -1302,6 +1304,8 @@ func (s *server) deleteBill(w http.ResponseWriter, r *http.Request, c pctx, p pa
 		fail(w, 403, "error", "project deletion is disabled")
 		return
 	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.st.Bill(c.pid, pathID(r, "billId"))
 	if errors.Is(err, errNotFound) {
 		fail(w, 404, "error", "not found")
