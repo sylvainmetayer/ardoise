@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"math/rand"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -110,5 +114,74 @@ func TestSortUnsorted(t *testing.T) {
 	wants(t, alice.page(base+"/ranger"), "Tout est rangé")
 	if strings.Contains(alice.page(base), "Ranger par catégorie") {
 		t.Error("lien affiché alors que tout est rangé")
+	}
+}
+
+// L'appli (Ranger.kt) suit les mêmes règles : ranger.json lui donne des projets inventés et ce que le serveur y propose.
+// Après un changement voulu : go test -run RangerAccord -accord
+func TestRangerAccord(t *testing.T) {
+	const file = "android/app/src/test/resources/ranger.json"
+	type filed struct {
+		What string `json:"what"`
+		Cat  int64  `json:"cat"`
+	}
+	type asked struct {
+		What string `json:"what"`
+		Cat  int64  `json:"cat"`
+		Sure bool   `json:"sure"`
+	}
+	type project struct {
+		Categories []string `json:"categories"` // numérotées à partir de 1
+		Bills      []filed  `json:"bills"`
+		Asked      []asked  `json:"asked"`
+	}
+	r := rand.New(rand.NewSource(7))
+	names := []string{"Courses", "Restaurant", "Transport", "Santé et beauté", "Café", "Maison"}
+	vocab := []string{"Carrefour", "carrefour", "Marché", "MARCHÉ", "Pizza", "pizza", "train", "Train", "Paris", "chez", "les", "du", "Café", "santé", "l’hôtel", "n°12", "12/05", "3", "Été", "maison", "crêpes", "Ça", "restaurant", "🍕", ",", "Zoé"}
+	label := func() string {
+		w := make([]string, 1+r.Intn(3))
+		for i := range w {
+			w[i] = vocab[r.Intn(len(vocab))]
+		}
+		return strings.Repeat(" ", r.Intn(2)) + strings.Join(w, " ")
+	}
+	var projects []project
+	for range 40 {
+		p := project{Categories: names[:2+r.Intn(len(names)-1)]}
+		var cats []Label
+		for i := range p.Categories {
+			cats = append(cats, Label{ID: int64(i + 1), Name: &p.Categories[i]})
+		}
+		var bills []Bill
+		for range 5 + r.Intn(40) {
+			b := filed{label(), int64(r.Intn(len(cats) + 1))}
+			if r.Intn(2) == 0 {
+				b.Cat = 1 + int64(len(b.What)%len(cats)) // assez de régularité pour que des mots se dégagent
+			}
+			if r.Intn(20) == 0 {
+				b.Cat = []int64{categoryReimburse, 99}[r.Intn(2)]
+			}
+			p.Bills = append(p.Bills, b)
+			bills = append(bills, Bill{What: b.What, CategoryID: b.Cat})
+		}
+		guess := categoryGuesser(bills, cats)
+		for _, what := range append([]string{"", " "}, label(), label(), label(), label(), label(), label(), label(), label()) {
+			cat, sure := guess(what)
+			p.Asked = append(p.Asked, asked{what, cat, sure})
+		}
+		projects = append(projects, p)
+	}
+	got, err := json.Marshal(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	if *writeAccord {
+		if err := os.WriteFile(file, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want, err := os.ReadFile(file); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("les propositions du serveur ne correspondent plus à %s (%v) : si c'est voulu, go test -run RangerAccord -accord, et Ranger.kt doit suivre", file, err)
 	}
 }

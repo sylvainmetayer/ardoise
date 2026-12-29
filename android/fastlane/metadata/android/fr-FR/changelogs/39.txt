@@ -1,0 +1,1 @@
+Nouveau : « Ranger par catégorie », dans le menu « Plus » d’un projet. L’appli propose une catégorie pour chaque dépense qui n’en a pas, d’après celles que vous avez déjà rangées. Vous corrigez, puis vous enregistrez tout d’un coup, même sans réseau.
