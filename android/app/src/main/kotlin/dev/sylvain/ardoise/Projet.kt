@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -74,11 +75,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -93,6 +99,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
@@ -244,7 +251,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         val self = selfMember(d.members, me, guestMember)?.id ?: 0L
         // Une création refusée repart en nouvelle dépense (identifiant 0) ; une modification garde sa dépense.
         val bill = remember(fixing) { fixing.bill.let { if (fixing.kind == Op.CREATE) it.copy(id = 0) else it } }
-        BillForm(d, bill, null, self, emptyList(), {},
+        BillForm(d, bill, null, self, emptyList(), null, {},
             onSave = { bs, ticket -> retry = null; vm.correct(fixing, bs, ticket) },
             onTrash = {},
             onCancel = { retry = null })
@@ -277,7 +284,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                     ?.duplicate(d.members.filter { it.activated }.map { it.id }.toSet(), self, System.currentTimeMillis() / 1000)
             }
             BillForm(
-                d, bill, from, self, targets,
+                d, bill, from, self, targets, vm::phrase.takeIf { bill == null && from == null },
                 onMove = { to ->
                     closeForm()
                     vm.moveBill(edited, to)
@@ -903,7 +910,7 @@ private val ArticlesSaver = listSaver<List<Article>, Any>(
 /** La saisie d'une dépense, nouvelle (bill nul) ou existante. Rien ne part au serveur d'ici : onSave la met en file. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targets: List<Project>, onMove: (Project) -> Unit, onSave: (List<Bill>, File?) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
+private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targets: List<Project>, onPhrase: (suspend (String) -> PhraseRead)?, onMove: (Project) -> Unit, onSave: (List<Bill>, File?) -> Unit, onTrash: () -> Unit, onCancel: () -> Unit) {
     // Les personnes actives, et celles déjà sur la dépense même désactivées depuis.
     val people = d.members.filter { it.activated || bill?.payerId == it.id || bill?.owerIds?.contains(it.id) == true }
     val init = bill ?: from // from : le modèle d'une copie, pour une nouvelle dépense
@@ -928,6 +935,8 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     var every by rememberSaveable { mutableStateOf((bill?.repeatFreq ?: 1).toString()) }
     var picking by remember { mutableStateOf(0) } // 1 : la date de la dépense, 2 : la fin de la répétition
     var error by remember { mutableIntStateOf(0) }
+    val amountFocus = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
     // La répartition, à la création seulement. perPerson : ce qui est écrit pour chaque personne (montant ou pourcentage).
     var split by rememberSaveable { mutableStateOf(Split.PARTS) }
     var perPerson by rememberSaveable { mutableStateOf<Map<Long, String>>(emptyMap()) }
@@ -1126,6 +1135,21 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ErrorLine(error)
+            if (onPhrase != null) {
+                PhraseField(onPhrase) { p ->
+                    // Comme sur le site : ce que la phrase ne dit pas reprend sa valeur de départ, une première phrase corrigée ne laisse rien derrière elle.
+                    what = p.what
+                    amountField = TextFieldValue(p.amount?.let(::amountText).orEmpty())
+                    day = (p.date ?: LocalDate.now()).toEpochDay()
+                    dayChosen = p.date != null
+                    payer = p.payer ?: self
+                    owers = p.owers ?: people.map { it.id }
+                    split = Split.PARTS
+                    error = 0
+                    focus.clearFocus()
+                    if (p.amount == null) runCatching { amountFocus.requestFocus() } // le champ n'est pas à l'écran si on quittait « Par articles »
+                }
+            }
             OutlinedTextField(
                 value = what, onValueChange = { what = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.form_what)) },
@@ -1212,7 +1236,7 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
                 }
             } else {
                 OutlinedTextField(
-                    value = amountField, onValueChange = { amountField = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    value = amountField, onValueChange = { amountField = it }, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(amountFocus),
                     label = { Text(stringResource(R.string.form_amount)) },
                     suffix = { Text(d.project.currency) },
                     // Un calcul en cours : son résultat se lit avant d'enregistrer.
@@ -1392,6 +1416,48 @@ internal fun DateBound(label: Int, value: String, onPick: (String) -> Unit) {
             onPick = { onPick(LocalDate.ofEpochDay(it).toString()) },
             onClear = if (day != null) ({ onPick("") }) else null,
         )
+    }
+}
+
+/** Une dépense tapée ou dictée d'un trait : le serveur la lit, le formulaire se remplit, rien n'est enregistré. */
+@Composable
+private fun PhraseField(read: suspend (String) -> PhraseRead, onRead: (PhraseRead) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var said by rememberSaveable { mutableIntStateOf(0) } // ce qu'a donné la dernière lecture
+    var failed by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun fill() {
+        if (busy || text.isBlank()) return
+        busy = true
+        scope.launch {
+            val p = read(text)
+            busy = false
+            failed = p.error != 0
+            said = if (failed) p.error else if (p.amount == null) R.string.phrase_no_amount else R.string.phrase_done
+            if (!failed) {
+                withFrameNanos {} // le champ se rouvre avant de rendre ou de passer le clavier
+                onRead(p)
+            }
+        }
+    }
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = text, onValueChange = { text = it.take(300) }, singleLine = true, modifier = Modifier.weight(1f),
+                label = { Text(stringResource(R.string.phrase_label)) },
+                placeholder = { Text(stringResource(R.string.phrase_example)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { fill() }),
+            )
+            OutlinedButton(onClick = { fill() }, enabled = !busy && text.isNotBlank()) { Text(stringResource(R.string.phrase_fill)) }
+        }
+        if (said != 0) {
+            Text(
+                stringResource(said), Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 

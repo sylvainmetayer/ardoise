@@ -226,6 +226,11 @@
     <string name="sync_failed">Syncing failed. Try again later.</string>
     <string name="form_new">New expense</string>
     <string name="form_edit">Edit the expense</string>
+    <string name="phrase_label">In one sentence (optional)</string>
+    <string name="phrase_example">18.50 restaurant yesterday</string>
+    <string name="phrase_fill">Fill in</string>
+    <string name="phrase_done">Form filled in. Read it over, then save.</string>
+    <string name="phrase_no_amount">No amount found: enter it below.</string>
     <string name="form_what">What</string>
     <string name="form_amount">Amount</string>
     <string name="form_date">Date: %1$s</string>
