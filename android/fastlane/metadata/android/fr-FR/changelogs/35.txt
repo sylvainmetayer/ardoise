@@ -1,0 +1,2 @@
+• Le menu « Plus » se lit de nouveau en mode clair
+• Une photo ou un fichier refusé l'indique, au lieu de disparaître sans rien dire

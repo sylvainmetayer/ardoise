@@ -37,8 +37,8 @@ android {
         applicationId = "dev.sylvain.ardoise"
         minSdk = 33 // Android 13
         targetSdk = 37
-        versionCode = 34
-        versionName = "0.16.5"
+        versionCode = 35
+        versionName = "0.16.6"
     }
     // La clé fixe des secrets du dépôt ne signe que la publication : une version s'installe par-dessus la
     // précédente. Sans elle (poste de travail, CI ordinaire), la publication n'est pas signée. L'essai garde
