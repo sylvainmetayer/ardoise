@@ -126,6 +126,7 @@ fun ArdoiseTheme(content: @Composable () -> Unit) =
 fun OnBoard(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = MaterialTheme.colorScheme.copy(
         primary = Board.Chalk, onPrimary = AccentInk, surface = Board.background, onSurface = Board.Ink,
+        surfaceContainer = Board.background, // le fond d'un menu ouvert depuis la barre : son texte est clair lui aussi
         onSurfaceVariant = Board.Muted, outlineVariant = Board.rule,
     ),
     content = content,
