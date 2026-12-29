@@ -386,3 +386,38 @@ func TestGuestNeverDeletesForGood(t *testing.T) {
 		t.Errorf("après les essais : %+v", bs)
 	}
 }
+
+// Une personne invitée n'apprend rien des catégories et moyens de paiement d'un autre projet en y rattachant sa dépense.
+func TestGuestSearchStaysInProject(t *testing.T) {
+	srv, alice, tokens, m, bill := attaques(t)
+	alice.ok("POST", ocsBase+"/projects", url.Values{"id": {"q"}, "name": {"Q"}})
+	for _, table := range []string{"categories", "payment_modes"} {
+		if _, err := srv.st.db.Exec(`INSERT INTO ` + table + `(id, project_id, name) VALUES(9001, 'q', 'secretissime')`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client{t: t, h: alice.h}.ok("PUT", invite(tokens[1])+"/bills/"+bill, depense(m, "categoryId", "9001", "paymentModeId", "9001"))
+	if bs := allBills(t, srv, "p"); bs[0].CategoryID != 9001 {
+		t.Fatalf("essai sans objet : %+v", bs[0])
+	}
+	if bs, err := srv.st.Bills("p", BillFilter{Search: "secretissime"}); err != nil || len(bs) != 0 {
+		t.Errorf("la recherche lit le nom d'un autre projet : %d dépenses, %v", len(bs), err)
+	}
+}
+
+// Un lien d'invité qui modifie en boucle ne remplit pas le disque et ne fait pas sonner les téléphones à chaque fois ;
+// un identifiant répété ne compte qu'une fois.
+func TestGuestEditsStaySmall(t *testing.T) {
+	srv, alice, tokens, m, bill := attaques(t)
+	guest := client{t: t, h: alice.h}
+	guest.ok("PUT", invite(tokens[1])+"/bills/"+bill, depense(m, "what", strings.Repeat("é", maxBillWhat), "payed_for", strings.TrimSuffix(strings.Repeat(m+",", 1000), ",")))
+	if bs := allBills(t, srv, "p"); len(bs[0].OwerIDs) != 1 || len([]rune(bs[0].What)) != maxBillWhat {
+		t.Errorf("%d personnes, libellé de %d", len(bs[0].OwerIDs), len([]rune(bs[0].What)))
+	}
+	if es, _ := srv.st.Journal("p", 1); len([]rune(es[0].What)) != maxJournalWhat+1 {
+		t.Errorf("ligne de journal de %d caractères", len([]rune(es[0].What)))
+	}
+	if !srv.quietEdit("p", "Carole (invité)") {
+		t.Error("la modification suivante préviendrait encore")
+	}
+}

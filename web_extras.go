@@ -185,7 +185,7 @@ func (s *server) recordAPI(c pctx, action string, b Bill) {
 	if actor == "" {
 		actor = c.actor
 	}
-	s.record(&p, actor, action, billLine(b), b.ID, true)
+	s.record(&p, actor, action, billLine(b), b.ID, !(action == "edit" && s.quietEdit(p.ID, actor)))
 	if action == "add" || action == "edit" {
 		s.checkBudget(&p, b)
 	}

@@ -334,7 +334,7 @@ func TestPieceGuests(t *testing.T) {
 	if len(e.files()) != 2 {
 		t.Errorf("fichiers : %v", e.files())
 	}
-	// Un lien de saisie joint, remplace et retire.
+	// Un lien de saisie joint, sans pouvoir détruire une pièce déjà là : retirer ou remplacer est sans retour.
 	e2 := Bill{ProjectID: "maison", What: "Café", Amount: 2, Timestamp: at("2026-12-06"), PayerID: e.bill.PayerID, PaymentMode: "n", Repeat: "n", RepeatFreq: 1, LastChanged: 1}
 	e.srv.st.SaveBill(&e2, []int64{e.bill.PayerID})
 	p2 := "/i/" + e.edit + "/d/" + itoa(e2.ID) + "/piece"
@@ -345,6 +345,27 @@ func TestPieceGuests(t *testing.T) {
 		t.Errorf("lecture : %d", rec.Code)
 	}
 	wants(t, e.get("/p/maison/journal").Body.String(), "invité")
+	if page := e.get("/i/" + e.edit + "/d/" + itoa(e2.ID)).Body.String(); strings.Contains(page, `type="file"`) || strings.Contains(page, "/piece/supprimer") {
+		t.Error("le lien de saisie propose de remplacer ou de retirer la pièce")
+	}
+	if rec := e.send(p2, "h.jpg", "image/jpeg", jpegData); rec.Code != 403 {
+		t.Errorf("remplacement par invité : %d", rec.Code)
+	}
+	if rec := e.send(p2+"/supprimer", "h.jpg", "image/jpeg", jpegData); rec.Code != 403 {
+		t.Errorf("retrait par invité : %d", rec.Code)
+	}
+	for _, method := range []string{"PUT", "DELETE"} {
+		req := httptest.NewRequest(method, apiV1+"/projects/maison/bills/"+itoa(e2.ID)+"/attachment?name=h.jpg", bytes.NewReader(jpegData))
+		req.Header.Set("Authorization", "Bearer "+e.edit)
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		if rec.Code != 403 {
+			t.Errorf("%s par l'API, invité : %d", method, rec.Code)
+		}
+	}
+	if a, _ := e.srv.st.Attachment("maison", e2.ID); a == nil || a.Name != "g.jpg" {
+		t.Errorf("la pièce a changé : %+v", a)
+	}
 	// Un invité ne sort pas de son projet : ni la pièce d'une dépense d'un autre projet, ni un envoi.
 	for _, p := range []string{"/i/" + e.edit + ob, "/i/" + e.otherTok + pb, "/p/maison" + ob, "/p/autre" + pb} {
 		if rec := e.get(p); rec.Code != 404 {

@@ -1139,11 +1139,16 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 	}
 	if v := p.str("payedFor", "payed_for"); v != nil && *v != "" {
 		owers = []int64{}
-		for _, part := range strings.Split(*v, ",") {
+		seen := map[int64]bool{} // répété 250 000 fois, un identifiant occuperait la base plus d'une seconde
+		for part := range strings.SplitSeq(*v, ",") {
 			id, perr := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
 			if _, ok := members[id]; perr != nil || !ok {
 				return nil, "payed_for", "Not a valid choice", nil
 			}
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
 			owers = append(owers, id)
 		}
 	} else if create {

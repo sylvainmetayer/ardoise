@@ -430,13 +430,12 @@ func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error
 	if s.demo { // avant de lire le fichier : un envoi refusé ne doit coûter ni mémoire ni place dans la file
 		return refuse(http.StatusForbidden, "Les pièces jointes sont désactivées sur ce serveur de démonstration.")
 	}
-	if c.page.P.DeletionDisabled {
-		// Remplacer détruit l'ancienne pièce : interdit comme la suppression d'une dépense.
+	if c.page.Guest || c.page.P.DeletionDisabled {
+		// Remplacer détruit l'ancienne pièce : interdit comme la suppression définitive d'une dépense.
 		if cur, err := s.st.Attachment(c.page.P.ID, b.ID); err != nil {
 			return err
 		} else if cur != nil {
-			s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
-			return nil
+			return s.keepPiece(w, c)
 		}
 	}
 	// Un envoi tient une fois en mémoire : deux à la fois au plus, pour rester sous la mémoire du conteneur. Le corps
@@ -497,6 +496,16 @@ func (s *server) webAttach(w http.ResponseWriter, r *http.Request, c wctx) error
 	return done(w, r, c.page.Base+"/d/"+strconv.FormatInt(b.ID, 10), "attached")
 }
 
+// keepPiece refuse de retirer ou de remplacer une pièce : le fichier serait perdu, sans corbeille.
+func (s *server) keepPiece(w http.ResponseWriter, c wctx) error {
+	msg := "Ce projet n’autorise pas la suppression des dépenses."
+	if c.page.Guest {
+		msg = "Une personne invitée peut joindre un fichier, pas le retirer ni le remplacer."
+	}
+	s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", msg)
+	return nil
+}
+
 func (s *server) webDetach(w http.ResponseWriter, r *http.Request, c wctx) error {
 	b, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
@@ -505,9 +514,8 @@ func (s *server) webDetach(w http.ResponseWriter, r *http.Request, c wctx) error
 	if err != nil {
 		return err
 	}
-	if c.page.P.DeletionDisabled {
-		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
-		return nil
+	if c.page.Guest || c.page.P.DeletionDisabled {
+		return s.keepPiece(w, c)
 	}
 	old, err := s.st.DropAttachment(c.page.P.ID, b.ID)
 	if err != nil {

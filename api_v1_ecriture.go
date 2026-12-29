@@ -671,12 +671,12 @@ func (s *server) apiPutPiece(w http.ResponseWriter, r *http.Request, c apiCtx) e
 		apiError(w, http.StatusForbidden, "attachments are turned off on this demonstration server")
 		return nil
 	}
-	if p.DeletionDisabled {
-		// Remplacer détruit l'ancienne pièce : interdit comme la suppression d'une dépense.
+	if c.share != nil || p.DeletionDisabled {
+		// Remplacer détruit l'ancienne pièce : interdit comme la suppression définitive d'une dépense.
 		if cur, err := s.st.Attachment(p.ID, b.ID); err != nil {
 			return err
 		} else if cur != nil {
-			apiError(w, http.StatusForbidden, "this project does not allow replacing an attachment")
+			apiError(w, http.StatusForbidden, "replacing an attachment is not allowed here")
 			return nil
 		}
 	}
@@ -734,8 +734,8 @@ func (s *server) apiDeletePiece(w http.ResponseWriter, r *http.Request, c apiCtx
 	if !ok || err != nil {
 		return err
 	}
-	if p.DeletionDisabled {
-		apiError(w, http.StatusForbidden, "this project does not allow removing an attachment")
+	if c.share != nil || p.DeletionDisabled {
+		apiError(w, http.StatusForbidden, "removing an attachment is not allowed here")
 		return nil
 	}
 	old, err := s.st.DropAttachment(p.ID, b.ID)
