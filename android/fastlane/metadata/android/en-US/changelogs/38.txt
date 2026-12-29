@@ -1,0 +1,1 @@
+When the network comes back, the open screen now updates by itself. Before, your entries were sent, but the app kept showing “Offline” until you tapped “Refresh”.

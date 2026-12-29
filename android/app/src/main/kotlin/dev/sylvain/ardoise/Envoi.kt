@@ -6,9 +6,39 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.thread
+
+/** Reconnaît le retour du réseau : absent, puis là. Un passage du Wi-Fi au réseau mobile n'en est pas un. */
+internal class NetworkReturn(private var up: Boolean) {
+    fun seen(now: Boolean): Boolean = (now && !up).also { up = now }
+}
+
+/**
+ * Appelle [back] quand le réseau revient pendant que l'écran est ouvert : [Envoi] envoie les saisies sans rien dire à
+ * l'écran, qui resterait « Hors ligne ». Sur le fil de l'écran ; rend de quoi arrêter.
+ */
+fun onNetworkReturn(context: Context, back: () -> Unit): () -> Unit {
+    val net = context.getSystemService(ConnectivityManager::class.java)
+    fun works(c: NetworkCapabilities?) = c?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    val state = NetworkReturn(works(net.getNetworkCapabilities(net.activeNetwork)))
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (state.seen(works(capabilities))) back()
+        }
+        override fun onLost(network: Network) {
+            state.seen(false)
+        }
+    }
+    net.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+    return { net.unregisterNetworkCallback(callback) }
+}
 
 /**
  * Envoie les saisies en attente quand le réseau revient, appli fermée. Android lance ce travail dès qu'une

@@ -184,11 +184,15 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
     var more by remember { mutableStateOf(false) } // le menu « Plus » de l'onglet Dépenses
     val kept = rememberSaveableStateHolder() // la période des stats, retrouvée au retour
 
-    // À l'ouverture, et à chaque retour dans l'appli.
+    // À l'ouverture, à chaque retour dans l'appli, et au retour du réseau.
     LifecycleResumeEffect(vm) {
         vm.visible()
         vm.refresh()
-        onPauseOrDispose { vm.hidden() }
+        val stop = onNetworkReturn(context) { vm.refresh() }
+        onPauseOrDispose {
+            stop()
+            vm.hidden()
+        }
     }
     LaunchedEffect(ui.sessionLost, ui.gone) {
         if (ui.sessionLost) onSessionLost()
