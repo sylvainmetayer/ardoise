@@ -274,6 +274,23 @@
         <item quantity="many">%d saisies ne sont pas encore envoyées et seront perdues.</item>
     </plurals>
     <string name="form_mode">Moyen de paiement</string>
+    <string name="sort_title">Ranger par catégorie</string>
+    <string name="sort_menu">Ranger par catégorie (%1$d)</string>
+    <plurals name="sort_count">
+        <item quantity="one">%d dépense sans catégorie. Rien n’est modifié avant « Enregistrer ».</item>
+        <item quantity="other">%d dépenses sans catégorie. Rien n’est modifié avant « Enregistrer ».</item>
+        <item quantity="many">%d dépenses sans catégorie. Rien n’est modifié avant « Enregistrer ».</item>
+    </plurals>
+    <string name="sort_sure">Catégorie proposée</string>
+    <string name="sort_sure_help">Des dépenses du même nom y sont déjà rangées.</string>
+    <string name="sort_check">À vérifier</string>
+    <string name="sort_check_help">Devinée à partir d’un mot du nom : changez celles qui ne vont pas.</string>
+    <string name="sort_other">À choisir</string>
+    <string name="sort_leave">Laisser sans catégorie</string>
+    <string name="sort_pick">Choisir la catégorie</string>
+    <string name="sort_nameless">(sans libellé)</string>
+    <string name="sort_done">Tout est rangé : chaque dépense a sa catégorie.</string>
+    <string name="sort_no_category">Ce projet n’a pas encore de catégorie : ajoutez-les dans l’onglet Projet.</string>
     <string name="bulk_start">Sélectionner des dépenses</string>
     <string name="bulk_toggle">Cocher ou décocher</string>
     <string name="bulk_all">Tout cocher</string>

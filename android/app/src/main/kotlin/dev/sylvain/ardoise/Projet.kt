@@ -309,6 +309,7 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
         BackHandler(onBack = back)
         when (section) {
             "repeats" -> RepeatsScreen(d, canWrite, busy, onBack = back, onSave = { b, was -> vm.saveBills(listOf(b), opened = listOf(was)) }, onOpen = { editing = it })
+            "sort" -> if (canWrite) SortScreen(d, onBack = back) { vm.saveBills(it, opened = d.bills) } else section = "" // archivé entre-temps
             "labels" -> LabelsScreen(vm, d, ui, onBack = back)
             "journal" -> JournalScreen(vm, onBack = back)
             "trash" -> TrashScreen(vm, d, ui, guest = me == null, onBack = back)
@@ -365,6 +366,8 @@ fun ProjectScreen(vm: ProjectViewModel, me: String?, guestMember: Long, shared: 
                             TextButton(onClick = { more = true }) { Text(stringResource(R.string.more)) }
                             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.refresh)) }, onClick = { more = false; vm.refresh() }, enabled = !busy)
+                                val unsorted = d.bills.count { it.categoryId == 0L }
+                                if (canWrite && unsorted > 0) DropdownMenuItem(text = { Text(stringResource(R.string.sort_menu, unsorted)) }, onClick = { more = false; section = "sort" })
                                 listOf("repeats" to R.string.repeats_title, "trash" to R.string.trash_title, "journal" to R.string.journal_title).forEach { (to, label) ->
                                     DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { more = false; section = to })
                                 }

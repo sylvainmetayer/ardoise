@@ -267,6 +267,22 @@
         <item quantity="other">%d entries have not been sent yet and will be lost.</item>
     </plurals>
     <string name="form_mode">Payment method</string>
+    <string name="sort_title">Sort by category</string>
+    <string name="sort_menu">Sort by category (%1$d)</string>
+    <plurals name="sort_count">
+        <item quantity="one">%d expense without a category. Nothing changes until you tap “Save”.</item>
+        <item quantity="other">%d expenses without a category. Nothing changes until you tap “Save”.</item>
+    </plurals>
+    <string name="sort_sure">Suggested category</string>
+    <string name="sort_sure_help">Expenses with the same name are already filed there.</string>
+    <string name="sort_check">To check</string>
+    <string name="sort_check_help">Guessed from a word of the name: change the ones that are wrong.</string>
+    <string name="sort_other">To choose</string>
+    <string name="sort_leave">Leave without a category</string>
+    <string name="sort_pick">Choose the category</string>
+    <string name="sort_nameless">(no name)</string>
+    <string name="sort_done">All sorted: every expense has its category.</string>
+    <string name="sort_no_category">This project has no category yet: add some in the Project tab.</string>
     <string name="bulk_start">Select expenses</string>
     <string name="bulk_toggle">Tick or untick</string>
     <string name="bulk_all">Tick all</string>

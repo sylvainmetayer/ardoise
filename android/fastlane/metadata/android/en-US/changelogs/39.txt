@@ -1,0 +1,1 @@
+New: “Sort by category”, in the “More” menu of a project. The app suggests a category for each expense that has none, based on the ones you already filed. Correct them, then save everything at once, even offline.
