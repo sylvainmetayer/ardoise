@@ -14,7 +14,7 @@ func TestCategoryGuesser(t *testing.T) {
 	guess := categoryGuesser([]Bill{
 		bill("Carrefour", 1), bill("Carrefour drive", 1), bill("Marché", 1), bill("Marché", 2),
 		bill("Pizza du soir", 2), bill("Pizza Mario", 2), bill("Train Paris", 3),
-		bill("Cadeau Zoé", 0), bill("Pizza Mario", categoryReimburse), bill("Vieux truc", 99), bill("Vieux truc", 99),
+		bill("Cadeau Zoé", 0), bill("Pizza Mario", categoryReimburse), bill("Vieux truc", 99), bill("Vieux truc", 99), bill("", 1),
 	}, cats)
 	for what, want := range map[string]int64{ // négatif : proposée, mais à vérifier
 		"carrefour":          1,  // même libellé, sans la casse
