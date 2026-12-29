@@ -661,6 +661,44 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+  /projects/{pid}/phrase:
+    parameters:
+      - { $ref: "#/components/parameters/pid" }
+    post:
+      summary: Read an expense typed in one sentence, such as "32 groceries yesterday" (participants and above)
+      description: >-
+        Nothing is saved. A field left out of the answer was not found in the sentence, or was not certain.
+        French and English are read. Days are those of the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phrase]
+              properties:
+                phrase: { type: string, minLength: 1, maxLength: 300 }
+      responses:
+        "200":
+          description: What was read.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [what]
+                properties:
+                  what: { type: string, description: "What is left of the sentence, possibly empty." }
+                  amount: { type: number }
+                  date: { type: string, format: date }
+                  payer_id: { type: integer }
+                  ower_ids: { type: array, items: { type: integer } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /projects/{pid}/inbox:
     parameters:
       - { $ref: "#/components/parameters/pid" }
