@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -50,7 +49,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import java.time.Instant
 import java.time.ZoneId
 
 private val LEVELS = listOf(1 to R.string.level_1, 2 to R.string.level_2, 3 to R.string.level_3, 4 to R.string.level_4)
@@ -140,19 +138,24 @@ private fun notificationState(n: Notifications) = stringResource(
     },
 )
 
-/** Le cadre d'une page de réglages : retour, chargement, message de refus. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Un écran secondaire : la barre avec « Retour », puis une liste. */
 @Composable
-private fun Page(vm: ProjectViewModel, ui: ProjectUi, title: Int, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
-    DisposableEffect(vm) { onDispose { vm.manageLeft() } }
+internal fun ListPage(title: Int, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
     Scaffold(topBar = {
         BoardBar(stringResource(title), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
     }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (ui.managing) item { Loading() }
-            if (ui.manageError != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(ui.manageError) } }
-            content()
-        }
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), content = content)
+    }
+}
+
+/** Le cadre d'une page de réglages : retour, chargement, message de refus. */
+@Composable
+internal fun Page(vm: ProjectViewModel, ui: ProjectUi, title: Int, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
+    DisposableEffect(vm) { onDispose { vm.manageLeft() } }
+    ListPage(title, onBack) {
+        if (ui.managing) item { Loading() }
+        if (ui.manageError != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(ui.manageError) } }
+        content()
     }
 }
 
@@ -177,7 +180,7 @@ fun SettingsScreen(section: String, vm: ProjectViewModel, d: ProjectData, ui: Pr
         "people" -> PeopleScreen(vm, d, ui, me, onBack)
         "access" -> AccessScreen(vm, d, ui, onBack)
         "budgets" -> BudgetsScreen(vm, d, ui, onBack)
-        "notifications" -> NotificationsScreen(vm, d, ui, onBack)
+        "notifications" -> NotificationsScreen(vm, ui, onBack)
         else -> ProjectSettingsScreen(vm, d, ui, onBack)
     }
 }
@@ -385,7 +388,7 @@ private fun BudgetsScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, o
 /** Chaque choix part aussitôt. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotificationsScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, onBack: () -> Unit) {
+private fun NotificationsScreen(vm: ProjectViewModel, ui: ProjectUi, onBack: () -> Unit) {
     val n = ui.notifications
     Page(vm, ui, R.string.menu_notifications, onBack) {
         if (n == null) unread()
@@ -451,7 +454,7 @@ fun TrashScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, guest: Bool
         items(d.trashed, key = { it.id }) { b ->
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(b.what)
-                Text(showDate(Instant.ofEpochSecond(b.timestamp).atZone(ZoneId.systemDefault()).toLocalDate()) + ", " + money(b.amount, d.project.currency), style = MaterialTheme.typography.bodySmall)
+                Text(showDate(dateOf(b.timestamp)) + ", " + money(b.amount, d.project.currency), style = MaterialTheme.typography.bodySmall)
                 if (canWrite) Row {
                     val restore = stringResource(R.string.trash_restore)
                     val purge = stringResource(R.string.trash_purge)

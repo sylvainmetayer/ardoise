@@ -1,7 +1,5 @@
 package dev.sylvain.ardoise
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,19 +24,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,7 +51,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kotlin.math.abs
@@ -197,13 +186,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
         text = {
             LazyColumn {
                 items(listOf<Long?>(null) + choices) { id ->
-                    Row(
-                        Modifier.fillMaxWidth().selectable(selected = one == id, role = Role.RadioButton) { only = id; choosing = false }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = one == id, onClick = null)
-                        Text(if (id == null) stringResource(R.string.stats_all_categories) else categoryName(id), Modifier.padding(start = 12.dp))
-                    }
+                    RadioRow(if (id == null) stringResource(R.string.stats_all_categories) else categoryName(id), one == id) { only = id; choosing = false }
                 }
             }
         },
@@ -266,7 +249,7 @@ fun StatsTab(d: ProjectData, budgets: Map<Long, Double>?, onOpen: (Opening) -> U
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(b.what)
-                        Text(showDate(java.time.Instant.ofEpochSecond(b.timestamp).atZone(zone).toLocalDate()), style = MaterialTheme.typography.bodySmall)
+                        Text(showDate(dateOf(b.timestamp)), style = MaterialTheme.typography.bodySmall)
                     }
                     Text(money(b.amount, cur))
                 }
@@ -336,7 +319,6 @@ fun LabelsScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, onBack: ()
     val canEdit = d.project.accessLevel >= 3 && !d.project.archived && !ui.managing
     var editing by remember { mutableStateOf<Pair<LabelKind, Label>?>(null) } // id 0 : une nouvelle ligne
     var removing by remember { mutableStateOf<Pair<LabelKind, Label>?>(null) } // à confirmer
-    DisposableEffect(vm) { onDispose { vm.manageLeft() } }
     editing?.let { (kind, l) ->
         var name by remember(l) { mutableStateOf(l.name) }
         var icon by remember(l) { mutableStateOf(l.icon) }
@@ -379,25 +361,19 @@ fun LabelsScreen(vm: ProjectViewModel, d: ProjectData, ui: ProjectUi, onBack: ()
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    Scaffold(topBar = {
-        BoardBar(stringResource(R.string.labels_bar), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
-    }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (ui.managing) item { Loading() }
-            if (ui.manageError != 0) item { Column(Modifier.padding(16.dp)) { ErrorLine(ui.manageError) } }
-            listOf(LabelKind.CATEGORY to d.categories, LabelKind.MODE to d.paymentModes).forEach { (kind, labels) ->
-                item { Heading(if (kind == LabelKind.CATEGORY) R.string.stats_categories else R.string.labels_modes) }
-                items(labels.filter { it.name.isNotBlank() }, key = { kind.path + it.id }) { l ->
-                    ListItem(
-                        headlineContent = { Text(if (l.icon.isEmpty()) l.name else l.icon + " " + l.name) },
-                        modifier = if (canEdit) Modifier.clickable(onClickLabel = stringResource(R.string.labels_edit)) { editing = kind to l } else Modifier,
-                    )
-                    HorizontalDivider()
-                }
-                item {
-                    TextButton(enabled = canEdit, onClick = { editing = kind to Label(0, "") }, modifier = Modifier.padding(horizontal = 4.dp)) {
-                        Text(stringResource(if (kind == LabelKind.CATEGORY) R.string.labels_new_category else R.string.labels_new_mode))
-                    }
+    Page(vm, ui, R.string.labels_bar, onBack) {
+        listOf(LabelKind.CATEGORY to d.categories, LabelKind.MODE to d.paymentModes).forEach { (kind, labels) ->
+            item { Heading(if (kind == LabelKind.CATEGORY) R.string.stats_categories else R.string.labels_modes) }
+            items(labels.filter { it.name.isNotBlank() }, key = { kind.path + it.id }) { l ->
+                ListItem(
+                    headlineContent = { Text(if (l.icon.isEmpty()) l.name else l.icon + " " + l.name) },
+                    modifier = if (canEdit) Modifier.clickable(onClickLabel = stringResource(R.string.labels_edit)) { editing = kind to l } else Modifier,
+                )
+                HorizontalDivider()
+            }
+            item {
+                TextButton(enabled = canEdit, onClick = { editing = kind to Label(0, "") }, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Text(stringResource(if (kind == LabelKind.CATEGORY) R.string.labels_new_category else R.string.labels_new_mode))
                 }
             }
         }
@@ -429,54 +405,50 @@ fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -
     val names = d.members.associate { it.id to it.name }
     val cur = d.project.currency
     val stopped = d.project.archived // arrêtée, une répétition n'a plus de prochaine date ni de coût à venir
-    Scaffold(topBar = {
-        BoardBar(stringResource(R.string.repeats_title), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
-    }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (busy) item { Loading() }
-            if (rows.isEmpty()) item {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.repeats_none), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.repeats_none_help), Modifier.padding(top = 4.dp))
-                }
-            } else {
-                item {
-                    OnBoard {
-                        Surface(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), color = Board.background, contentColor = Board.Ink, shape = MaterialTheme.shapes.medium) {
-                            Column(Modifier.padding(16.dp)) {
-                                if (stopped) Text(stringResource(R.string.repeats_stopped))
-                                else {
-                                    Text(stringResource(R.string.repeats_total), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                                    Text(money(monthlyTotal(rows, d.reimbursementCategory), cur), Modifier.padding(vertical = 4.dp), fontFamily = Chalk, style = MaterialTheme.typography.headlineMedium)
-                                    Text(stringResource(R.string.repeats_help), color = Board.Muted, style = MaterialTheme.typography.bodySmall)
-                                }
+    ListPage(R.string.repeats_title, onBack) {
+        if (busy) item { Loading() }
+        if (rows.isEmpty()) item {
+            Column(Modifier.padding(16.dp)) {
+                Text(stringResource(R.string.repeats_none), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.repeats_none_help), Modifier.padding(top = 4.dp))
+            }
+        } else {
+            item {
+                OnBoard {
+                    Surface(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), color = Board.background, contentColor = Board.Ink, shape = MaterialTheme.shapes.medium) {
+                        Column(Modifier.padding(16.dp)) {
+                            if (stopped) Text(stringResource(R.string.repeats_stopped))
+                            else {
+                                Text(stringResource(R.string.repeats_total), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                                Text(money(monthlyTotal(rows, d.reimbursementCategory), cur), Modifier.padding(vertical = 4.dp), fontFamily = Chalk, style = MaterialTheme.typography.headlineMedium)
+                                Text(stringResource(R.string.repeats_help), color = Board.Muted, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
-                items(rows, key = { it.bill.id }) { r ->
-                    val b = r.bill
-                    ListItem(
-                        headlineContent = { Text(b.what) },
-                        supportingContent = {
-                            Column {
-                                Text(stringResource(R.string.repeats_who, names[b.payerId] ?: "?", repeatLabel(b)))
-                                if (!stopped) Text(stringResource(R.string.detail_field, stringResource(R.string.repeats_next), showDate(r.next)))
-                                r.until?.let { Text(stringResource(R.string.form_until, showDate(it))) }
-                                runCatching { LocalDate.parse(b.repeatSkip) }.getOrNull()?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.repeats_skipped), showDate(it))) }
-                            }
-                        },
-                        trailingContent = { Text(money(b.amount, cur)) },
-                        modifier = if (canWrite) Modifier.clickable(onClickLabel = stringResource(R.string.detail_edit)) { onOpen(b.id) } else Modifier,
-                    )
-                    // Une dépense pas encore envoyée n'a rien à sauter au serveur.
-                    if (canWrite && !stopped && b.id > 0) FlowRow(Modifier.padding(horizontal = 4.dp)) {
-                        TextButton(onClick = { onSave(b.copy(repeatSkip = r.next.toString()), b) }) { Text(stringResource(R.string.repeats_skip)) }
-                        if (b.repeatSkip.isNotEmpty()) TextButton(onClick = { onSave(b.copy(repeatSkip = ""), b) }) { Text(stringResource(R.string.repeats_unskip)) }
-                        TextButton(onClick = { ending = b }) { Text(stringResource(R.string.repeats_stop)) }
-                    }
-                    HorizontalDivider()
+            }
+            items(rows, key = { it.bill.id }) { r ->
+                val b = r.bill
+                ListItem(
+                    headlineContent = { Text(b.what) },
+                    supportingContent = {
+                        Column {
+                            Text(stringResource(R.string.repeats_who, names[b.payerId] ?: "?", repeatLabel(b)))
+                            if (!stopped) Text(stringResource(R.string.detail_field, stringResource(R.string.repeats_next), showDate(r.next)))
+                            r.until?.let { Text(stringResource(R.string.form_until, showDate(it))) }
+                            dayOrNull(b.repeatSkip)?.let { Text(stringResource(R.string.detail_field, stringResource(R.string.repeats_skipped), showDate(it))) }
+                        }
+                    },
+                    trailingContent = { Text(money(b.amount, cur)) },
+                    modifier = if (canWrite) Modifier.clickable(onClickLabel = stringResource(R.string.detail_edit)) { onOpen(b.id) } else Modifier,
+                )
+                // Une dépense pas encore envoyée n'a rien à sauter au serveur.
+                if (canWrite && !stopped && b.id > 0) FlowRow(Modifier.padding(horizontal = 4.dp)) {
+                    TextButton(onClick = { onSave(b.copy(repeatSkip = r.next.toString()), b) }) { Text(stringResource(R.string.repeats_skip)) }
+                    if (b.repeatSkip.isNotEmpty()) TextButton(onClick = { onSave(b.copy(repeatSkip = ""), b) }) { Text(stringResource(R.string.repeats_unskip)) }
+                    TextButton(onClick = { ending = b }) { Text(stringResource(R.string.repeats_stop)) }
                 }
+                HorizontalDivider()
             }
         }
     }
@@ -487,24 +459,20 @@ fun RepeatsScreen(d: ProjectData, canWrite: Boolean, busy: Boolean, onBack: () -
 fun JournalScreen(vm: ProjectViewModel, onBack: () -> Unit) {
     var journal by remember { mutableStateOf<Journal?>(null) }
     LaunchedEffect(vm) { journal = vm.journal() }
-    Scaffold(topBar = {
-        BoardBar(stringResource(R.string.journal_title), navigation = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } })
-    }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            val read = journal
-            if (read == null) item { Loading() }
-            else if (read.rows == null) item { Column(Modifier.padding(16.dp)) { ErrorLine(read.error) } }
-            else if (read.rows.isEmpty()) item { Text(stringResource(R.string.journal_none), Modifier.padding(16.dp)) }
-            else {
-                items(read.rows) { e ->
-                    ListItem(
-                        headlineContent = { Text("${e.actor} ${e.did} ${e.what}") },
-                        supportingContent = { Text(showMoment(e.timestamp)) },
-                    )
-                    HorizontalDivider()
-                }
-                item { Text(stringResource(R.string.journal_last), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
+    ListPage(R.string.journal_title, onBack) {
+        val read = journal
+        if (read == null) item { Loading() }
+        else if (read.rows == null) item { Column(Modifier.padding(16.dp)) { ErrorLine(read.error) } }
+        else if (read.rows.isEmpty()) item { Text(stringResource(R.string.journal_none), Modifier.padding(16.dp)) }
+        else {
+            items(read.rows) { e ->
+                ListItem(
+                    headlineContent = { Text("${e.actor} ${e.did} ${e.what}") },
+                    supportingContent = { Text(showMoment(e.timestamp)) },
+                )
+                HorizontalDivider()
             }
+            item { Text(stringResource(R.string.journal_last), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

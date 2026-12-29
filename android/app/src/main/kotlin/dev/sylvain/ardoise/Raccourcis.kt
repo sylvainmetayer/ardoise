@@ -11,7 +11,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
-private fun link(context: Context, path: String) =
+internal fun deepLink(context: Context, path: String) =
     Intent(Intent.ACTION_VIEW, Uri.parse("dev.sylvain.ardoise:$path"), context, MainActivity::class.java)
 
 /**
@@ -24,7 +24,7 @@ fun publishShortcuts(context: Context, projects: List<Project>) {
             .setShortLabel(p.name)
             .setLongLabel(context.getString(R.string.widget_add_in, p.name))
             .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
-            .setIntent(link(context, "/p/${p.id}/ajouter"))
+            .setIntent(deepLink(context, "/p/${p.id}/ajouter"))
             .build()
     }
     // Un refus du lanceur ne doit rien casser : les raccourcis sont un confort.
@@ -39,7 +39,7 @@ class Tuile : TileService() {
     }
 
     override fun onClick() {
-        val intent = link(this, "/ajouter").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = deepLink(this, "/ajouter").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
         else @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") startActivityAndCollapse(intent)
     }
