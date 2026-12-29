@@ -89,6 +89,7 @@ type projectFile struct {
 		CategorySort     string  `json:"category_sort"`
 		PaymentModeSort  string  `json:"payment_mode_sort"`
 		DeletionDisabled bool    `json:"deletion_disabled"`
+		Archived         bool    `json:"archived,omitempty"` // absent des fichiers plus anciens
 	} `json:"project"`
 	Members      []exportMember `json:"members"`
 	Categories   []exportLabel  `json:"categories"`
@@ -103,6 +104,7 @@ func (s *server) webExportJSON(w http.ResponseWriter, r *http.Request, c wctx) e
 		Members: []exportMember{}, Categories: []exportLabel{}, PaymentModes: []exportLabel{}, Bills: []exportBill{}}
 	f.Project.Name, f.Project.Currency, f.Project.CategorySort, f.Project.PaymentModeSort, f.Project.DeletionDisabled =
 		p.Name, p.CurrencyName, p.CategorySort, p.PaymentModeSort, p.DeletionDisabled
+	f.Project.Archived = p.ArchivedTs != nil
 	for _, m := range c.members {
 		f.Members = append(f.Members, exportMember{m.ID, m.Name, m.Weight, m.Activated, m.Color, m.UserID})
 	}
@@ -296,8 +298,13 @@ func (s *Store) ImportProject(f *projectFile, uid string, now int64) (string, er
 		}
 		pid = slug(f.Project.Name) + "-" + fmt.Sprint(i)
 	}
-	if _, err := tx.Exec(`INSERT INTO projects(`+projectCols+`) VALUES(?,?,?,?,NULL,?,?,?,'n',?)`,
-		pid, f.Project.Name, uid, f.Project.Currency, f.Project.DeletionDisabled, f.Project.CategorySort, f.Project.PaymentModeSort, now); err != nil {
+	// Un projet archivé le reste : actif, ses dépenses répétées manquées se créeraient toutes à l'heure suivante.
+	var archived *int64
+	if f.Project.Archived {
+		archived = &now
+	}
+	if _, err := tx.Exec(`INSERT INTO projects(`+projectCols+`) VALUES(?,?,?,?,?,?,?,?,'n',?)`,
+		pid, f.Project.Name, uid, f.Project.Currency, archived, f.Project.DeletionDisabled, f.Project.CategorySort, f.Project.PaymentModeSort, now); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(`INSERT OR IGNORE INTO users(id) VALUES(?)`, uid); err != nil {
