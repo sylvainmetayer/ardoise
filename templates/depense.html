@@ -1,12 +1,12 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="{{.Base}}">{{.T "Annuler"}}</a></div>
 {{if .Errors}}<p class="notice" role="alert">{{.T "La dépense n’est pas enregistrée : corrige les champs signalés."}}</p>{{end}}
-{{if and (not .Bill) (not .Errors) (.Can 2)}}<form class="stack" id="phrase-form" method="post" action="{{.Base}}/phrase">
+{{if and (not .Bill) (not .Errors) (.Can 2) (or .Filled (not .What))}}<form class="stack" id="phrase-form" method="post" action="{{.Base}}/phrase">
   <div class="inline">
     <div class="field"><label for="phrase">{{.T "En une phrase (facultatif)"}}</label><input class="input" id="phrase" name="phrase" autocomplete="off" maxlength="300" value="{{.Phrase}}" required aria-describedby="phrase-hint"></div>
     <button class="btn" type="submit">{{.T "Remplir"}}</button>
   </div>
-  <p class="help" id="phrase-hint"{{if .Filled}} role="status"{{end}}>{{if not .Filled}}{{.T "Par exemple « 32 courses hier » ou « 18,50 € resto avec Bob ». Rien n’est enregistré avant ta relecture."}}{{else if .Amount}}{{.T "Formulaire rempli. Relis, puis enregistre."}}{{else}}{{.T "Montant pas trouvé : écris-le ci-dessous."}}{{end}}</p>
+  <p class="help" id="phrase-hint"{{if eq .Focus "phrase-hint"}} tabindex="-1" autofocus{{end}}>{{if not .Filled}}{{.T "Par exemple « 32 courses hier » ou « 18,50 € resto avec Bob ». Rien n’est enregistré avant ta relecture."}}{{else if .Amount}}{{.T "Formulaire rempli. Relis, puis enregistre."}}{{else}}{{.T "Montant pas trouvé : écris-le ci-dessous."}}{{end}}</p>
 </form>{{end}}
 <form class="stack" method="post" action="{{.Action}}"{{if and (not .Bill) (not .Demo)}} enctype="multipart/form-data"{{end}}{{if and .User (not .Bill)}} data-queue{{if .Posted}} data-posted{{end}}{{end}}>
   {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{end}}
@@ -153,6 +153,6 @@
 </form>
 {{end}}
 {{if not .Bill}}<script src="{{asset "doublon.js"}}" defer data-url="{{.Base}}/doublon"></script>
-{{end}}{{if .Ocr}}<script src="{{asset "ticket.js"}}" defer data-ocr="/static/ocr/"{{if .Errors}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
+{{end}}{{if .Ocr}}<script src="{{asset "ticket.js"}}" defer data-ocr="/static/ocr/"{{if or .Errors .DateSaid}} data-keep-date{{end}} data-reading="{{.T "Lecture du ticket…"}}" data-none="{{.T "Aucun article lu sur cette photo."}}" data-done="{{.T "Articles lus : %d."}}" data-more="{{.T "%d autres n’ont pas tenu dans le formulaire."}}" data-mismatch="{{.T "Le ticket annonce %s, les articles font %s : vérifie les lignes."}}" data-kept="{{.T "La photo du ticket lu sera jointe à la dépense."}}" data-unkeep="{{.T "Ne pas la joindre"}}" data-failed="{{.T "La lecture n’a pas pu se faire dans ce navigateur."}}" data-replace="{{.T "Remplacer les articles déjà saisis par ceux du ticket ?"}}"></script>
 {{end}}{{if .Hints}}<script src="{{asset "suggere.js"}}" defer></script>
 {{end}}{{template "foot" .}}

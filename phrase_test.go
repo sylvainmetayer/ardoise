@@ -57,6 +57,33 @@ func TestPhrase(t *testing.T) {
 		{"20 croquettes pour le chat", 20, "Croquettes pour le chat", "", 0, ""},
 		{"20 pizza pour tout le monde", 20, "Pizza", "", 0, ""},
 		{"péage par Alicante 12", 12, "Péage par Alicante", "", 0, ""},
+		{"le 12,50 pizza", 12.5, "Le pizza", "", 0, ""},
+		{"resto 40 € le 24.12", 40, "Resto le 24.12", "", 0, ""},
+		{"32 € 50 courses", 0, "32 € 50 courses", "", 0, ""},
+		{"32 euros et demi", 0, "32 euros et demi", "", 0, ""},
+		{"courses 20 € et 5 € de pain", 0, "Courses 20 € et 5 € de pain", "", 0, ""},
+		{"2 x 15 € cinéma", 0, "2 x 15 € cinéma", "", 0, ""},
+		{"3 fois 12 euros", 0, "3 fois 12 euros", "", 0, ""},
+		{"15 € chacun resto avec Zoé", 0, "15 € chacun resto", "", 0, "1,2"},
+		{"32 € 2 pizzas", 32, "2 pizzas", "", 0, ""},
+		{"Zoé a payé le resto 40", 40, "Le resto", "", 2, ""},
+		{"resto 40 € 15 août 25", 0, "Resto 40 € 15 août 25", "", 0, ""},
+		{"resto 15 août 25", 25, "Resto", "2026-08-15", 0, ""},
+		{"ciné pour 4", 0, "Ciné pour 4", "", 0, ""},
+		{"2 menus McDo", 0, "2 menus McDo", "", 0, ""},
+		{"forfait 100 go", 0, "Forfait 100 go", "", 0, ""},
+		{"20 resto pas pour Zoé", 20, "Resto pas pour Zoé", "", 0, ""},
+		{"20 resto pour Jean, Chloé et Zoé", 20, "Resto pour Jean, Chloé et Zoé", "", 0, ""},
+		{"20 resto avec Jean et Chloé", 20, "Resto avec Jean et Chloé", "", 0, ""},
+		{"20 cadeau pour Zoé Martin", 20, "Cadeau pour Zoé Martin", "", 0, ""},
+		{"cadeau pour Zoé, 20 €", 20, "Cadeau", "", 0, "2"},
+		{"20 resto avec Zoé à Bordeaux", 20, "Resto à Bordeaux", "", 0, "1,2"},
+		{"20 courses payé à moitié par Zoé", 20, "Courses payé à moitié par Zoé", "", 0, ""},
+		{"20 courses payé par Zoé et Jean", 20, "Courses payé par Zoé et Jean", "", 0, ""},
+		{"resto 40 € jeudi prochain", 40, "Resto jeudi prochain", "", 0, ""},
+		{"resto 40 € le 3 du mois dernier", 40, "Resto le 3 du mois dernier", "", 0, ""},
+		{"galette 8 mardi gras", 8, "Galette mardi gras", "", 0, ""},
+		{"lot de 6 mars 3 €", 3, "Lot de 6 mars", "", 0, ""},
 		{"La Poste 5,10", 5.1, "La Poste", "", 0, ""},
 		{"32 groceries yesterday paid by Alice", 32, "Groceries", "2026-12-28", 1, ""},
 		{"😀 32 œufs hier", 32, "😀 œufs", "2026-12-28", 0, ""},
@@ -126,7 +153,7 @@ func TestPhrasePage(t *testing.T) {
 	}
 	wants(t, page, `name="amount" inputmode="decimal" autocomplete="off" value="32"`, `value="Courses"`, "Formulaire rempli", "dernière fois : "+*cats[0].Name,
 		`<option value="`+itoa(cats[0].ID)+`" selected>`, `name="for" value="`+itoa(ms[1].ID)+`" checked`, `action="/p/maison/ajouter"`)
-	if strings.Contains(page, `name="for" value="`+itoa(ms[0].ID)+`" checked`) || strings.Contains(page, " autofocus") {
+	if strings.Contains(page, `name="for" value="`+itoa(ms[0].ID)+`" checked`) || strings.Count(page, " autofocus") != 1 || !strings.Contains(page, `id="phrase-hint" tabindex="-1" autofocus`) {
 		t.Error("seule la personne nommée est cochée, et aucun champ ne prend le clavier")
 	}
 	if bills, _ := srv.st.Bills("maison", BillFilter{}); len(bills) != 1 {

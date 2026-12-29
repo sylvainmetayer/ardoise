@@ -180,7 +180,7 @@
 
   function setExpired(on) {
     expired = on;
-    say("hl-login", on ? t("expired") : "", on ? [[t("relogin"), location.pathname + location.search]] : []);
+    say("hl-login", on ? t("expired") : "", on ? [[t("relogin"), location.pathname.replace(/\/phrase$/, "/ajouter") + location.search]] : []);
   }
 
   function showOffline() {

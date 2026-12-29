@@ -6,7 +6,9 @@
   if (!what || !cat || !out || !what.dataset.hints || /[?&]reprise=/.test(location.search)) return;
   // Sans casse ni accents : « Café » tapé avec un accent combiné ou sans accent retrouve le même libellé.
   function norm(v) { return v.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
-  var hints = new Map(), touched = false, cat0 = cat.value;
+  var hints = new Map(), touched = false;
+  // La catégorie déjà devinée par la phrase ne survit pas à un libellé corrigé ; celle d'une dépense dupliquée, si.
+  var cat0 = out.textContent ? "0" : cat.value;
   // Du plus récent au plus ancien : le premier vu l'emporte.
   // Une page gardée hors ligne avant ce format porte encore un objet {libellé: catégorie}.
   var raw = JSON.parse(what.dataset.hints);

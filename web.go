@@ -1205,7 +1205,7 @@ type billForm struct {
 	Posted                             bool   // formulaire rendu de nouveau après un envoi refusé : l'identifiant envoyé est gardé
 	Hints                              string // création : JSON de paires [libellé, catégorie], la plus récente d'abord
 	Phrase, Guessed                    string // phrase lue (phrase.go) ; catégorie qu'elle a reprise de la dernière fois
-	Filled                             bool   // formulaire rempli depuis une phrase : à relire
+	Filled, DateSaid                   bool   // formulaire rempli depuis une phrase, à relire ; elle donnait la date
 	Piece                              *Attachment
 	PieceSize, PieceError              string // taille lisible ; refus du dernier envoi de pièce
 	FileAgain                          bool   // saisie refusée avec un fichier joint : le navigateur ne le garde pas, il faut le rechoisir

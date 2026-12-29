@@ -61,14 +61,27 @@ var (
 	eurosRe  = regexp.MustCompile(`(?:^|[ (])` + numberPat + ` ?(?:€(\d{2})?|euros?(?: (?:et )?(\d{2})(?: centimes?)?)?|eur)(?:$|[ .;!)])`)
 	centsRe  = regexp.MustCompile(`(?:^| )(\d{1,2}) centimes?(?:$|[ .;!])`)
 	numberRe = regexp.MustCompile(`(?:^|[ €])` + numberPat + `[.;!]?(?:$| )`)
+	// Ce qui rend un montant douteux : un prix à l'unité ou par personne, la suite d'un nombre coupé, une quantité.
+	multipleRe = regexp.MustCompile(`\d ?(?:x|\*|fois)(?: |$|\d)|(?:^| )x ?\d|\b(?:fois|chacune?|chaque|each|piece|l'unite|par personne|per person)\b`)
+	brokenRe   = regexp.MustCompile(`^ ?(?:\d{2}(?: |$)|virgule|et demi|et quart)`)
+	countedRe  = regexp.MustCompile(`(?:^| )(?:pour|a|de|sp|for|at|numero|n°) ?$`)
+	unitRe     = regexp.MustCompile(`^ ?(?:%|°|(?:personnes?|pers|people|adultes?|enfants?|places|billets|tickets|menus|pizzas|parts|paquets|bouteilles|boites|go|gb|mo|kg|g|cl|l|litres?|km|h|heures?|min|minutes?|jours?|nuits?|mois|ans)\b)`)
 
-	nearRe    = regexp.MustCompile(`\b(avant[- ]hier|hier|yesterday|aujourd'hui|today|ce)(?: (matin|midi|soir))?\b`)
-	agoRe     = regexp.MustCompile(`\bil y a (\d{1,3}|une?|deux|trois) (jour|semaine)s?\b`)
-	longRe    = regexp.MustCompile(`\b(?:(?:le|du|on) )?(?:` + weekdayPat + ` )?(\d{1,2})(?:er)? ` + monthPat + `(?: (\d{4}))?\b`)
-	slashRe   = regexp.MustCompile(`\b(?:(?:le|du|on) )?(\d{1,2})/(\d{2})(?:/(\d{4}|\d{2}))?\b`)
-	slashLeRe = regexp.MustCompile(`\b(?:le|du|on) (\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b`)
-	weekdayRe = regexp.MustCompile(`\b(?:(?:le|du|on) )?` + weekdayPat + `(?: (?:dernier|passe))?\b`)
-	dayRe     = regexp.MustCompile(`\ble (\d{1,2})(?:er)?(?:$|[ .;!])`)
+	nearRe      = regexp.MustCompile(`\b(avant[- ]hier|hier|yesterday|aujourd'hui|today|ce)(?: (matin|midi|soir))?\b`)
+	agoRe       = regexp.MustCompile(`\bil y a (\d{1,3}|une?|deux|trois) (jour|semaine)s?\b`)
+	longRe      = regexp.MustCompile(`\b(?:(?:le|du|on) )?(?:` + weekdayPat + ` )?(\d{1,2})(?:er)? ` + monthPat + `(?: (\d{4}))?\b`)
+	slashRe     = regexp.MustCompile(`\b(?:(?:le|du|on) )?(\d{1,2})/(\d{2})(?:/(\d{4}|\d{2}))?\b`)
+	slashLeRe   = regexp.MustCompile(`\b(?:le|du|on) (\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b`)
+	weekdayRe   = regexp.MustCompile(`\b(?:(?:le|du|on) )?` + weekdayPat + `(?: (?:dernier|passe))?\b`)
+	dayRe       = regexp.MustCompile(`\ble (\d{1,2})(?:er)?(?:[.;!]?(?: |$))`)
+	shortYearRe = regexp.MustCompile(`^ \d{2}(?: |$)`)
+	// Un jour à venir, un mois à compter, une fête : pas de date devinée.
+	otherDayRe = regexp.MustCompile(`\b(?:prochaine?|suivante?|next|(?:mois|semaine|an|annee) (?:derniere?|passee?)|mardi gras|vendredi saint)\b`)
+
+	// « pas pour Bob », « à moitié par Zoé » : personne n'est deviné.
+	exceptRe = regexp.MustCompile(`\b(?:pas|sauf|sans|moitie|except|not|without|half)\b`)
+	// Ce qui peut suivre un nom : la fin, un nombre, un lieu. Un autre mot peut être un nom de famille ou une personne inconnue.
+	afterNameRe = regexp.MustCompile(`^[ .;!?]*(?:$|[\d€(]|(?:chez|a|au|aux|en|dans|sur|at|in|pour|avec|for|with|par|by)\b)`)
 
 	leadRe = regexp.MustCompile(`^(?:(?:j'ai (?:paye|achete|depense)|paye|achete|depense|de la|de|du|des|a la|a|au|aux|pour|for|of) |(?:de l|d|a l)'|[ .;:!€-])`)
 	tailRe = regexp.MustCompile(`(?: (?:de|du|le|a|et|pour|for)|[ .;:!€-])$`)
@@ -84,7 +97,14 @@ func (t *text) amount() (float64, bool) {
 		v, ok := parseAmount(s)
 		return v, ok && v > 0
 	}
+	if multipleRe.MatchString(t.f) {
+		return 0, false
+	}
 	if m := eurosRe.FindStringSubmatchIndex(t.f); m != nil {
+		// « 20 € et 5 € », « 32 € 50 » : lequel, ou combien en tout ?
+		if rest := t.f[m[1]:]; brokenRe.MatchString(rest) || eurosRe.MatchString(" "+rest) {
+			return 0, false
+		}
 		cents := ""
 		for _, g := range []int{4, 6} {
 			if m[g] >= 0 {
@@ -114,6 +134,9 @@ func (t *text) amount() (float64, bool) {
 	if len(found) != 1 {
 		return 0, false
 	}
+	if countedRe.MatchString(t.f[:found[0][0]]) || unitRe.MatchString(t.f[found[0][1]:]) {
+		return 0, false // « ciné pour 4 », « 2 menus »
+	}
 	v, ok := read(t.f[found[0][0]:found[0][1]], "")
 	if ok {
 		t.cut(found[0][0], found[0][1])
@@ -127,6 +150,9 @@ func index(pat, word string) int {
 
 // date retire et rend le jour de la dépense. Sans année, c'est le dernier jour passé qui porte cette date.
 func (t *text) date(today time.Time) (time.Time, bool) {
+	if otherDayRe.MatchString(t.f) {
+		return time.Time{}, false
+	}
 	y, mo, d := today.Date()
 	at := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, today.Location()) }
 	today = at(y, mo, d)
@@ -181,6 +207,12 @@ func (t *text) date(today time.Time) (time.Time, bool) {
 			return today.AddDate(0, 0, -n), true
 		}},
 		{longRe, func(m []int) (time.Time, bool) {
+			if strings.HasSuffix(t.f[:m[0]], " de ") {
+				return time.Time{}, false // « lot de 6 mars »
+			}
+			if shortYearRe.MatchString(t.f[m[1]:]) && eurosRe.MatchString(t.f) {
+				return time.Time{}, false // « 40 € le 15 août 25 » : 25 est une année, pas dite en entier
+			}
 			return past(group(m, 2), strconv.Itoa(index(monthPat, group(m, 3))%12+1), group(m, 4))
 		}},
 		{slashRe, func(m []int) (time.Time, bool) { return past(group(m, 1), group(m, 2), group(m, 3)) }},
@@ -217,6 +249,9 @@ func (t *text) date(today time.Time) (time.Time, bool) {
 
 // people retire et rend le payeur (0 : pas dit) et les personnes concernées (nil : pas dit).
 func (t *text) people(members []Member, me int64) (payer int64, owers map[int64]bool) {
+	if exceptRe.MatchString(t.f) {
+		return 0, nil
+	}
 	ids := map[string]int64{}
 	for _, m := range members {
 		n := newText(strings.TrimSpace(m.Name)).f
@@ -242,10 +277,11 @@ func (t *text) people(members []Member, me int64) (payer int64, owers map[int64]
 	}
 	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) }) // « Jean-Paul » avant « Jean »
 	who := `(?:` + strings.Join(names, "|") + `)`
-	// find rend les personnes de la première tournure trouvée, et la retire.
-	find := func(pat string) []int64 {
+	// find rend les personnes de la première tournure trouvée, et la retire. Une tournure finie par un nom
+	// suivi d'un mot inconnu (« pour Bob et Chloé ») est laissée entière.
+	find := func(pat string, endsWithName bool) []int64 {
 		m := regexp.MustCompile(`(?:^|[ .])` + pat + `(?:$|[ .;!?])`).FindStringSubmatchIndex(t.f)
-		if m == nil {
+		if m == nil || endsWithName && !afterNameRe.MatchString(t.f[m[1]:]) {
 			return nil
 		}
 		var out []int64
@@ -256,14 +292,14 @@ func (t *text) people(members []Member, me int64) (payer int64, owers map[int64]
 		return out
 	}
 	const paid = `(?:paye|regle|avance)`
-	for _, pat := range []string{`(?:(?:` + paid + `e?s?|paid) )?(?:par|by) (` + who + `)`, `(` + who + `) (?:a ` + paid + `|paid)`} {
-		if ids := find(pat); payer == 0 && ids != nil {
+	for i, pat := range []string{`(?:(?:` + paid + `e?s?|paid) )?(?:par|by) (` + who + `)`, `(` + who + `) (?:a ` + paid + `|paid)`} {
+		if ids := find(pat, i == 0); payer == 0 && ids != nil {
 			payer = ids[0]
 		}
 	}
 	list := `(` + who + `(?:(?: ?[.&+] ?| et | and )` + who + `)*)`
 	owers = map[int64]bool{}
-	for _, id := range find(`(?:pour|for) ` + list) {
+	for _, id := range find(`(?:pour|for) `+list, true) {
 		owers[id] = true
 	}
 	// « avec Bob » : le payeur en est ; sans payeur connu, la tournure reste dans le libellé.
@@ -271,12 +307,12 @@ func (t *text) people(members []Member, me int64) (payer int64, owers map[int64]
 		if with == 0 {
 			with = me
 		}
-		for _, id := range find(`(?:avec|with) ` + list) {
+		for _, id := range find(`(?:avec|with) `+list, true) {
 			owers[id], owers[with] = true, true
 		}
 	}
 	if len(owers) == 0 {
-		find(`(?:pour|avec|for|with) (tous|tout le monde|everyone)`)
+		find(`(?:pour|avec|for|with) (tous|tout le monde|everyone)`, false)
 		return payer, nil
 	}
 	return payer, owers
@@ -315,7 +351,7 @@ func (s *server) webPhrase(w http.ResponseWriter, r *http.Request, c wctx) error
 	t := newText(strings.TrimSpace(r.PostForm.Get("phrase")))
 	f.Phrase, f.Filled = string(t.orig), true
 	if day, ok := t.date(time.Unix(s.now(), 0)); ok {
-		f.Date = day.Format("2006-01-02")
+		f.Date, f.DateSaid = day.Format("2006-01-02"), true
 	}
 	payer, owers := t.people(f.Members, f.PayerID)
 	if payer != 0 {
@@ -352,7 +388,7 @@ func (s *server) webPhrase(w http.ResponseWriter, r *http.Request, c wctx) error
 	case f.What == "":
 		f.Focus = "what"
 	default:
-		f.Focus = "relire" // aucun champ : le clavier du téléphone cacherait ce qu'il y a à relire
+		f.Focus = "phrase-hint" // pas un champ : le clavier du téléphone cacherait ce qu'il y a à relire
 	}
 	s.ticketReader(w, f)
 	return s.render(w, http.StatusOK, "depense.html", f)
