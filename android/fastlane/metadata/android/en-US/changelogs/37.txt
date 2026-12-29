@@ -1,0 +1,2 @@
+“In one sentence” now works offline, and with any Ardoise server: type “18.50 restaurant yesterday”, tap “Fill in”, check, save.
+The sentence is read on the phone.

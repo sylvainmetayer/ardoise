@@ -66,7 +66,6 @@ interface Depot {
     suspend fun newLink(pid: String, memberId: Long, level: Int): GuestLink
     suspend fun deleteLink(pid: String, id: Long)
     suspend fun claim(pid: String, member: Long)
-    suspend fun phrase(pid: String, text: String): PhraseRead
     suspend fun updateProject(pid: String, name: String?, archived: Boolean?)
     suspend fun access(pid: String): Access
     suspend fun setShare(pid: String, user: String, level: Int): Access
@@ -165,7 +164,6 @@ class DefaultDepot(private val base: Base, private val api: Api, private val que
     override suspend fun links(pid: String) = io { api.links(pid) }
     override suspend fun newLink(pid: String, memberId: Long, level: Int) = io { api.newLink(pid, memberId, level) }
     override suspend fun deleteLink(pid: String, id: Long) = io { api.deleteLink(pid, id) }
-    override suspend fun phrase(pid: String, text: String) = io { api.phrase(pid, text) }
     override suspend fun claim(pid: String, member: Long) = io { api.claim(pid, member) }
     override suspend fun updateProject(pid: String, name: String?, archived: Boolean?) = io { api.updateProject(pid, name, archived) }
     override suspend fun access(pid: String) = io { api.access(pid) }

@@ -53,7 +53,6 @@ private class FakeDepot : Depot {
     override suspend fun putAttachment(pid: String, id: Long, read: () -> ByteArray) { net(); calls += "put ${read().size}" }
     override suspend fun deleteAttachment(pid: String, id: Long) { net() }
     override suspend fun history(pid: String, id: Long): History { net(); return History(true, emptyList()) }
-    override suspend fun phrase(pid: String, text: String): PhraseRead { net(); return parsePhrase("""{"what":"Resto","amount":18.5,"date":"2026-12-28","ower_ids":[2,3]}""") }
     override suspend fun journal(pid: String): List<HistoryRow> { net(); return listOf(HistoryRow(1, "alice", "a ajouté", "Pain")) }
     override suspend fun budgets(pid: String): Map<Long, Double> { net(); return mapOf(5L to 100.0) }
     override suspend fun setBudgets(pid: String, budgets: Map<Long, Double>): Map<Long, Double> { net(); return budgets }
@@ -210,16 +209,6 @@ class ModelesTest {
         depot.failure = ApiException(404, "unknown route") // serveur plus ancien
         vm.purge(9)
         assertEquals(R.string.manage_missing, vm.uiState.value.manageError)
-    }
-
-    @Test fun depenseEnUnePhrase() = kotlinx.coroutines.test.runTest {
-        val depot = FakeDepot()
-        val vm = ProjectViewModel(depot, "p")
-        assertEquals(PhraseRead("Resto", 18.5, java.time.LocalDate.of(2026, 12, 28), null, listOf(2, 3)), vm.phrase("18,50 resto hier"))
-        depot.failure = ApiException(404, "unknown route") // un serveur d'avant la phrase
-        assertEquals(PhraseRead(error = R.string.phrase_missing), vm.phrase("5 pain"))
-        depot.failure = IOException()
-        assertEquals(PhraseRead(error = R.string.error_network), vm.phrase("5 pain"))
     }
 
     @Test fun journalDuProjet() = kotlinx.coroutines.test.runTest {

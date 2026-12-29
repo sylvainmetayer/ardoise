@@ -129,9 +129,6 @@ class Api(private val server: String, private val token: String? = null) : Remot
 
     fun journal(pid: String): List<HistoryRow> = parseJournal(call("GET", "${project(pid)}/journal", null))
 
-    /** Le serveur lit la phrase, avec les règles du site ; il n'enregistre rien. */
-    fun phrase(pid: String, text: String): PhraseRead = parsePhrase(call("POST", "${project(pid)}/phrase", JSONObject().put("phrase", text).toString()))
-
     fun claim(pid: String, member: Long) {
         call("POST", "${project(pid)}/members/$member/claim", null)
     }
@@ -295,19 +292,6 @@ class Api(private val server: String, private val token: String? = null) : Remot
             c.disconnect()
         }
     }
-}
-
-/** Ce que le serveur a lu dans une phrase ; un champ nul n'y a pas été trouvé. */
-data class PhraseRead(val what: String = "", val amount: Double? = null, val date: java.time.LocalDate? = null, val payer: Long? = null, val owers: List<Long>? = null, val error: Int = 0)
-
-fun parsePhrase(json: String): PhraseRead = JSONObject(json).run {
-    PhraseRead(
-        getString("what"),
-        if (has("amount")) getDouble("amount") else null,
-        if (has("date")) java.time.LocalDate.parse(getString("date")) else null,
-        if (has("payer_id")) getLong("payer_id") else null,
-        optJSONArray("ower_ids")?.let { a -> (0 until a.length()).map { a.getLong(it) } },
-    )
 }
 
 /** Une ligne de l'historique : la phrase vient du serveur, dans la langue du téléphone. */
