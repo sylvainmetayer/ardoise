@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -27,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
@@ -80,6 +83,7 @@ fun SortScreen(d: ProjectData, onBack: () -> Unit, onSave: (List<Bill>) -> Unit)
     val changed = unsorted.mapNotNull { b -> chosen(b).takeIf { it != 0L }?.let { b.copy(categoryId = it) } }
 
     val leave = stringResource(R.string.sort_leave)
+    val pick = stringResource(R.string.sort_pick)
     unsorted.firstOrNull { it.id == asking }?.let { b ->
         AlertDialog(
             onDismissRequest = { asking = 0 },
@@ -109,16 +113,19 @@ fun SortScreen(d: ProjectData, onBack: () -> Unit, onSave: (List<Bill>) -> Unit)
             }
         }
         items(bills, key = { it.id }) { b ->
+            val what = b.what.ifBlank { stringResource(R.string.sort_nameless) }
+            val category = names[chosen(b)] ?: leave
+            val spoken = stringResource(R.string.detail_field, what, category)
             ListItem(
-                headlineContent = { Text(b.what.ifBlank { stringResource(R.string.sort_nameless) }) },
+                headlineContent = { Text(what) },
                 supportingContent = {
                     Column {
                         Text(showDate(dateOf(b.timestamp)))
-                        Text(names[chosen(b)] ?: leave, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+                        // Le bouton dit aussi de quelle dépense il s'agit à qui n'entend que lui.
+                        AssistChip(onClick = { asking = b.id }, label = { Text("$category ▾") }, modifier = Modifier.semantics { contentDescription = spoken; onClick(pick, null) })
                     }
                 },
                 trailingContent = { Text(money(b.amount, d.project.currency)) },
-                modifier = Modifier.clickable(onClickLabel = stringResource(R.string.sort_pick)) { asking = b.id },
             )
             HorizontalDivider()
         }
