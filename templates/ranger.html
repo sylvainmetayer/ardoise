@@ -1,0 +1,35 @@
+{{template "head" .}}
+<div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="{{.Base}}">{{.T "Retour"}}</a></div>
+{{if not .Total}}
+<div class="empty">
+  <h2>{{.T "Tout est rangé"}}</h2>
+  <p>{{.T "Chaque dépense a sa catégorie."}}</p>
+</div>
+{{else if not .Categories}}
+<p>{{.T "Ce projet n’a pas encore de catégorie : ajoute-les dans les réglages."}}</p>
+{{else}}
+<form class="stack" method="post" action="{{.Base}}/ranger">
+  <p><strong>{{if eq .Total 1}}{{.T "1 dépense sans catégorie."}}{{else}}{{.Tf "%d dépenses sans catégorie." .Total}}{{end}}</strong> {{.T "Rien n’est modifié avant « Enregistrer »."}}</p>
+  {{if .Sure}}<h2>{{.T "Catégorie proposée"}}</h2>
+  <p class="small muted">{{.T "Des dépenses du même nom y sont déjà rangées."}}</p>
+  {{template "ranger-rows" dict "Rows" .Sure "P" .}}{{end}}
+  {{if .Guessed}}<h2>{{.T "À vérifier"}}</h2>
+  <p class="small muted">{{.T "Devinée à partir d’un mot du nom : change celles qui ne vont pas."}}</p>
+  {{template "ranger-rows" dict "Rows" .Guessed "P" .}}{{end}}
+  {{if .Others}}<h2>{{.T "À choisir"}}</h2>
+  {{template "ranger-rows" dict "Rows" .Others "P" .}}{{end}}
+  {{if .More}}<p class="small muted">{{if eq .More 1}}{{.T "1 autre dépense s’affichera ensuite."}}{{else}}{{.Tf "%d autres dépenses s’afficheront ensuite." .More}}{{end}}</p>{{end}}
+  <div class="inline"><button class="btn btn-primary" type="submit">{{.T "Enregistrer"}}</button><a class="btn btn-quiet" href="{{.Base}}">{{.T "Annuler"}}</a></div>
+</form>
+{{end}}
+{{template "foot" .}}
+{{define "ranger-rows"}}<ul class="rows">
+    {{range .Rows}}{{$guess := .Guess}}<li><div class="row">
+      <label class="row-what" for="cat-{{.ID}}">{{.What}}</label><span class="row-amount">{{money .Amount}}</span>
+      <span class="row-meta" id="jour-{{.ID}}">{{.Day}}</span><span></span>
+      <select class="select row-acts" id="cat-{{.ID}}" name="cat-{{.ID}}" aria-describedby="jour-{{.ID}}">
+        <option value="">{{$.P.T "Laisser sans catégorie"}}</option>
+        {{range $.P.Categories}}<option value="{{.ID}}"{{if eq .ID $guess}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+    </div></li>{{end}}
+  </ul>{{end}}

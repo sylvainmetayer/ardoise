@@ -444,7 +444,6 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 	if len(bills) == 0 {
 		return fail(c.page.T("Coche au moins une dépense."))
 	}
-	now := s.now()
 	var changed []*Bill
 	for i := range bills {
 		b := &bills[i]
@@ -482,24 +481,36 @@ func (s *server) webBulk(w http.ResponseWriter, r *http.Request, c wctx) error {
 		}
 		return s.render(w, http.StatusOK, "lot.html", data)
 	}
-	if err := s.st.BulkSet(pid, changed, now); err != nil {
+	if err := s.writeBulk(c, changed, cat != nil); err != nil {
 		return err
 	}
-	months := map[string]bool{} // le plafond d'une catégorie se vérifie une fois par mois touché
+	return done(w, r, c.page.Base, "bulk")
+}
+
+// writeBulk écrit un lot de dépenses changées, avec une ligne de journal chacune et une seule notification.
+// recat : leur catégorie a changé, donc les plafonds sont à revoir.
+func (s *server) writeBulk(c wctx, changed []*Bill, recat bool) error {
+	if err := s.st.BulkSet(c.page.P.ID, changed, s.now()); err != nil {
+		return err
+	}
+	type monthCat struct {
+		month string
+		cat   int64
+	}
+	seen := map[monthCat]bool{} // le plafond d'une catégorie se vérifie une fois par mois touché
 	for _, b := range changed {
 		s.record(c.page.P, c.actor, "edit", billLine(*b), b.ID, false)
-		if m := time.Unix(b.Timestamp, 0).Format("2006-01"); cat != nil && b.CategoryID == *cat && !months[m] {
-			months[m] = true
+		if k := (monthCat{time.Unix(b.Timestamp, 0).Format("2006-01"), b.CategoryID}); recat && b.CategoryID > 0 && !seen[k] {
+			seen[k] = true
 			s.checkBudget(c.page.P, *b)
 		}
 	}
-	// Une seule notification pour tout le lot.
 	if len(changed) == 1 {
 		s.notify(c.page.P, c.actor, "edit")
 	} else {
 		s.push(c.page.P, page{Lang: s.ntfyLang}.Tf("%s a modifié %d dépenses dans %s", c.actor, len(changed), c.page.P.Name))
 	}
-	return done(w, r, c.page.Base, "bulk")
+	return nil
 }
 
 // --- Dépenses répétées

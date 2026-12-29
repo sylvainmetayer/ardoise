@@ -162,7 +162,7 @@ func (p page) Cur(tab string) template.HTMLAttr {
 // notices : les messages de réussite que ?ok= peut afficher. Une valeur absente de la liste n'affiche rien,
 // et jamais un texte venu de l'adresse.
 var notices = map[string]string{
-	"created": "Projet créé.", "added": "Dépense enregistrée.", "added-nopiece": "Dépense enregistrée, mais sa pièce jointe n’a pas pu l’être : ouvre la dépense pour la joindre.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "added-many": "Dépenses ajoutées.", "sorted": "Tri terminé, rien n’a été ajouté.", "sorted-before": "Ces opérations étaient déjà triées.", "trashed": "Dépense mise à la corbeille.",
+	"created": "Projet créé.", "added": "Dépense enregistrée.", "added-nopiece": "Dépense enregistrée, mais sa pièce jointe n’a pas pu l’être : ouvre la dépense pour la joindre.", "edited": "Dépense modifiée.", "bulk": "Dépenses modifiées.", "added-many": "Dépenses ajoutées.", "sorted-none": "Aucune catégorie choisie, rien n’a changé.", "sorted": "Tri terminé, rien n’a été ajouté.", "sorted-before": "Ces opérations étaient déjà triées.", "trashed": "Dépense mise à la corbeille.",
 	"settled": "Remboursement noté.", "member-added": "Personne ajoutée.", "member-saved": "Personne enregistrée.",
 	"linked": "Personne liée à ton compte.", "renamed": "Projet renommé.", "shared": "Partage enregistré.",
 	"link-added": "Lien d’invité créé.", "link-removed": "Lien d’invité retiré.", "ntfy": "Notifications enregistrées.", "budgets": "Plafonds enregistrés.",
@@ -436,6 +436,8 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	both(post, "/d/{bid}/supprimer", levelParticipant, s.webDeleteBill)
 	both(post, "/d/{bid}/repetition", levelParticipant, s.webRepeatAct)
 	both(post, "/lot", levelParticipant, s.webBulk)
+	both(get, "/ranger", levelParticipant, s.webUnsorted)
+	both(post, "/ranger", levelParticipant, s.webSortUnsorted)
 	get("/p/{pid}/actual", levelParticipant, s.webActual) // comptes seulement : pas de route /i/
 	post("/p/{pid}/actual", levelParticipant, s.webActualFile)
 	post("/p/{pid}/actual/ajouter", levelParticipant, s.webActualAdd)
@@ -821,8 +823,9 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 		Select                   bool    // mode sélection
 		SelectURL                string
 		PageNo                   int64
-		ToSort                   int // opérations déposées par l'API, à trier (inbox.go)
-		Fresh                    int // dépenses du projet ajoutées ou modifiées par d'autres depuis le passage précédent
+		Unsorted                 int64 // dépenses sans catégorie, à ranger (web_ranger.go)
+		ToSort                   int   // opérations déposées par l'API, à trier (inbox.go)
+		Fresh                    int   // dépenses du projet ajoutées ou modifiées par d'autres depuis le passage précédent
 	}{page: c.page, Select: sel, PageNo: pg, Members: c.members, Categories: cats, PaymentModes: pms, Picked: picked, HasMembers: len(c.members) > 0, Query: q}
 	data.Title, data.Tab = c.page.P.Name, "depenses"
 	if data.State, err = s.st.State(pid); err != nil {
@@ -830,6 +833,12 @@ func (s *server) webBills(w http.ResponseWriter, r *http.Request, c wctx) error 
 	}
 	if q != "" || len(picked) > 0 || sel {
 		if data.Found, data.FoundTotal, err = s.st.CountFound(pid, filter); err != nil {
+			return err
+		}
+	}
+	if c.page.Can(levelParticipant) && len(cats) > 0 {
+		zero := int64(0)
+		if data.Unsorted, _, err = s.st.CountFound(pid, BillFilter{Deleted: &zero, CategoryID: &zero}); err != nil {
 			return err
 		}
 	}
