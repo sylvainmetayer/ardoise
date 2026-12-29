@@ -237,7 +237,7 @@ main:focus { outline: none; }
 .hl-item[data-state="invalid"] .row-meta strong { color: var(--color-error); }
 /* Grand texte : quand une ligne ne fait plus que 15 fois la taille du texte, tout passe sur une colonne au lieu de couper les mots.
  * Pas .page-head ni .addbar : un conteneur y retiendrait le menu « Plus » et la barre fixe dans les navigateurs de 2023. */
-.page > :not(.page-head, .addbar) { container-type: inline-size; }
+.page > :not(.page-head, .addbar, .skip) { container-type: inline-size; }
 @container (max-width: 15rem) {
   .search, .parts, .settle, .hl-item, .board-row, .row, .rows > .stat, .rows > .duo { grid-template-columns: minmax(0, 1fr); }
   .rows:has(> .stat), .rows:has(> .duo) { display: block; }

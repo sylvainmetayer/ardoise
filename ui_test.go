@@ -36,6 +36,7 @@ func TestSuccessNotice(t *testing.T) {
 		t.Fatalf("arrivée après la saisie : %q", loc)
 	}
 	wants(t, alice.page(loc), `role="status">Dépense enregistrée.`)
+	wants(t, alice.page(base), `<a class="skip" href="/p/maison/ajouter">`) // au clavier, sans traverser la liste
 	if body := alice.do("GET", loc, nil, "Accept-Language", "en").Body.String(); !strings.Contains(body, "Expense saved.") {
 		t.Error("message non traduit")
 	}
