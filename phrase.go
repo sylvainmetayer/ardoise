@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -337,6 +338,83 @@ func (t *text) label() string {
 	return string(unicode.ToUpper(r)) + words[n:]
 }
 
+// phraseRead est ce qu'une phrase a donné ; un champ nul n'est pas dit, ou pas sûr.
+type phraseRead struct {
+	Amount *float64
+	What   string
+	Day    *time.Time
+	Payer  int64
+	Owers  map[int64]bool
+}
+
+func readPhrase(t *text, members []Member, me int64, now time.Time) (p phraseRead) {
+	if day, ok := t.date(now); ok {
+		p.Day = &day
+	}
+	p.Payer, p.Owers = t.people(members, me)
+	if amount, ok := t.amount(); ok {
+		p.Amount = &amount
+	}
+	p.What = t.label()
+	return p
+}
+
+// apiPhrase : la même lecture que la page du site, pour l'appli ; rien n'est enregistré.
+// Un champ absent de la réponse n'a pas été trouvé dans la phrase.
+func (s *server) apiPhrase(w http.ResponseWriter, r *http.Request, c apiCtx) error {
+	p, ok, err := s.apiProj(w, r, c, levelParticipant)
+	if !ok || err != nil {
+		return err
+	}
+	var in struct {
+		Phrase string `json:"phrase"`
+	}
+	if !readJSON(w, r, &in) {
+		return nil
+	}
+	if in.Phrase = strings.TrimSpace(in.Phrase); in.Phrase == "" || utf8.RuneCountInString(in.Phrase) > phraseMax {
+		apiError(w, http.StatusUnprocessableEntity, "phrase must have 1 to 300 characters")
+		return nil
+	}
+	all, err := s.st.Members(p.ID, 0)
+	if err != nil {
+		return err
+	}
+	var linked *int64
+	if c.share != nil {
+		if linked, err = s.st.LinkMember(c.share.ID); err != nil {
+			return err
+		}
+	}
+	var members []Member
+	var me int64
+	for _, m := range all {
+		if !m.Activated {
+			continue
+		}
+		members = append(members, m)
+		if linked != nil && *linked == m.ID || c.share == nil && m.UserID != nil && *m.UserID == c.uid {
+			me = m.ID
+		}
+	}
+	read := readPhrase(newText(in.Phrase), members, me, time.Unix(s.now(), 0))
+	out := map[string]any{"what": read.What}
+	if read.Amount != nil {
+		out["amount"] = *read.Amount
+	}
+	if read.Day != nil {
+		out["date"] = read.Day.Format("2006-01-02")
+	}
+	if read.Payer != 0 {
+		out["payer_id"] = read.Payer
+	}
+	if read.Owers != nil {
+		out["ower_ids"] = slices.Sorted(maps.Keys(read.Owers))
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
 // webPhrase rend le formulaire d'une nouvelle dépense rempli depuis une phrase, à relire.
 // POST : la phrase ne passe pas dans l'adresse, donc dans aucun journal d'accès.
 func (s *server) webPhrase(w http.ResponseWriter, r *http.Request, c wctx) error {
@@ -350,21 +428,20 @@ func (s *server) webPhrase(w http.ResponseWriter, r *http.Request, c wctx) error
 	s.blankBill(f)
 	t := newText(strings.TrimSpace(r.PostForm.Get("phrase")))
 	f.Phrase, f.Filled = string(t.orig), true
-	if day, ok := t.date(time.Unix(s.now(), 0)); ok {
-		f.Date, f.DateSaid = day.Format("2006-01-02"), true
+	read := readPhrase(t, f.Members, f.PayerID, time.Unix(s.now(), 0))
+	if read.Day != nil {
+		f.Date, f.DateSaid = read.Day.Format("2006-01-02"), true
 	}
-	payer, owers := t.people(f.Members, f.PayerID)
-	if payer != 0 {
-		f.PayerID = payer
+	if read.Payer != 0 {
+		f.PayerID = read.Payer
 	}
-	if owers != nil {
-		f.Owers = owers
+	if read.Owers != nil {
+		f.Owers = read.Owers
 	}
-	amount, ok := t.amount()
-	if ok {
-		f.Amount = typed(amount)
+	if read.Amount != nil {
+		f.Amount = typed(*read.Amount)
 	}
-	f.What = t.label()
+	f.What = read.What
 	var hints [][2]any
 	if f.Hints != "" {
 		if err := json.Unmarshal([]byte(f.Hints), &hints); err != nil {
@@ -383,7 +460,7 @@ func (s *server) webPhrase(w http.ResponseWriter, r *http.Request, c wctx) error
 		}
 	}
 	switch {
-	case !ok:
+	case read.Amount == nil:
 		f.Focus = "amount"
 	case f.What == "":
 		f.Focus = "what"

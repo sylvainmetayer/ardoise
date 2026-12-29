@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -163,5 +164,45 @@ func TestPhrasePage(t *testing.T) {
 	wants(t, page, "Montant pas trouvé", `aria-describedby="amount-hint" autofocus`)
 	if strings.Contains(page, "<script>x") {
 		t.Error("phrase non échappée")
+	}
+}
+
+// L'appli reçoit la même lecture que le site ; ce qui n'est pas dit n'est pas dans la réponse.
+func TestPhraseAPI(t *testing.T) {
+	srv, _, ms := petiteSetup(t)
+	h := srv.routes()
+	pw, err := srv.st.NewAppPassword("alice", "appli", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(phrase string) map[string]any {
+		t.Helper()
+		code, out, raw := apiDo(t, h, pw, "POST", "/projects/maison/phrase", `{"phrase":"`+phrase+`"}`)
+		if code != 200 {
+			t.Fatalf("%q : %d %s", phrase, code, raw)
+		}
+		return out
+	}
+	out := ask("18,50 resto hier pour " + ms[1].Name)
+	want := time.Unix(srv.now(), 0).AddDate(0, 0, -1).Format("2006-01-02")
+	if out["amount"] != 18.5 || out["what"] != "Resto" || out["date"] != want || fmt.Sprint(out["ower_ids"]) != fmt.Sprint([]any{float64(ms[1].ID)}) {
+		t.Errorf("lu : %v", out)
+	}
+	if _, said := out["payer_id"]; said {
+		t.Errorf("payeur inventé : %v", out)
+	}
+	if out = ask("2 pizzas 18"); len(out) != 1 {
+		t.Errorf("deux nombres : seul le libellé est rendu, %v", out)
+	}
+	if bills, _ := srv.st.Bills("maison", BillFilter{}); len(bills) != 0 {
+		t.Errorf("la phrase a enregistré une dépense : %d", len(bills))
+	}
+	for _, body := range []string{`{}`, `{"phrase":"  "}`, `{"phrase":"` + strings.Repeat("a", 301) + `"}`} {
+		if code, _, _ := apiDo(t, h, pw, "POST", "/projects/maison/phrase", body); code != 422 {
+			t.Errorf("%.20s : %d", body, code)
+		}
+	}
+	if code, _, _ := apiDo(t, h, pw, "POST", "/projects/inconnu/phrase", `{"phrase":"5 pain"}`); code != 404 {
+		t.Errorf("projet d'un autre : %d", code)
 	}
 }
