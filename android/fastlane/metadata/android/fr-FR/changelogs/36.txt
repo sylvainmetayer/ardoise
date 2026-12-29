@@ -1,0 +1,2 @@
+Saisir une dépense en une phrase : écrivez « 18,50 resto hier », touchez « Remplir », relisez, enregistrez.
+Le montant, la date et les personnes nommées sont remplis. Il faut du réseau et un serveur Ardoise à jour.

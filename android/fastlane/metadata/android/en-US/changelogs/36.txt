@@ -1,0 +1,2 @@
+Add an expense in one sentence: type “18.50 restaurant yesterday”, tap “Fill in”, check, save.
+The amount, the date and the people you name are filled in. It needs a connection and an up-to-date Ardoise server.
