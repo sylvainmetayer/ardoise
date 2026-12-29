@@ -499,6 +499,8 @@ func (s *Store) RepeatingBills() ([]Bill, error) {
 }
 
 func (s *Store) EmptyTrash(projectID string, now int64) error {
+	s.billMu.Lock()
+	defer s.billMu.Unlock()
 	files := s.pieceFiles(`SELECT file FROM attachments WHERE project_id=? AND bill_id IN (SELECT id FROM bills WHERE project_id=? AND deleted<>0)`, projectID, projectID)
 	if _, err := s.db.Exec(`DELETE FROM bills WHERE project_id=? AND deleted<>0`, projectID); err != nil {
 		return err
@@ -534,6 +536,8 @@ func (s *Store) RepeatHanded(projectID string, id int64) (handed string, err err
 // SetRepeat n'écrit que la répétition de la dépense, et seulement si elle est encore celle que l'appelant a lue (was) :
 // sinon le passage horaire l'a déjà donnée à la dépense suivante, et la remettre ici la doublerait. Faux dans ce cas.
 func (s *Store) SetRepeat(b *Bill, was string) (bool, error) {
+	s.billMu.Lock()
+	defer s.billMu.Unlock()
 	res, err := s.db.Exec(`UPDATE bills SET repeat=?, repeat_until=?, repeat_skip=?, last_changed=? WHERE id=? AND project_id=? AND repeat=? AND deleted=0`,
 		b.Repeat, b.RepeatUntil, b.RepeatSkip, b.LastChanged, b.ID, b.ProjectID, was)
 	if err != nil {
@@ -548,6 +552,8 @@ func (s *Store) SetRepeat(b *Bill, was string) (bool, error) {
 // ResumeRepeats fait repartir les dépenses répétées d'un projet au jour donné, corbeille comprise : les échéances
 // passées pendant qu'il était archivé ne se créent pas. À appeler avant de le désarchiver, sinon runRepeats passe devant.
 func (s *Store) ResumeRepeats(projectID, day string, now int64) error {
+	s.billMu.Lock()
+	defer s.billMu.Unlock()
 	_, err := s.db.Exec(`UPDATE bills SET repeat_resume=?, last_changed=? WHERE project_id=? AND repeat<>'n'`, day, now, projectID)
 	return err
 }
@@ -604,6 +610,8 @@ func (s *Store) Hints(projectID string) (string, error) {
 // transaction. Ces colonnes seulement : une dépense modifiée ou jetée ailleurs entre la lecture et l'écriture
 // garde le reste, et une dépense à la corbeille n'en sort pas.
 func (s *Store) BulkSet(projectID string, bills []*Bill, now int64) error {
+	s.billMu.Lock()
+	defer s.billMu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

@@ -163,6 +163,8 @@ func (s *server) repeatBill(b Bill, limit int) (int, error) {
 	if err != nil || p.ArchivedTs != nil {
 		return 0, err
 	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	// Relue : une sortie des archives a pu passer depuis la liste.
 	if b, err = s.st.Bill(b.ProjectID, b.ID); err != nil || b.Deleted != 0 {
 		return 0, err

@@ -441,22 +441,24 @@ func (s *server) quietEdit(pid, who string) bool {
 	return false
 }
 
-// apiEditBill : le dernier enregistrement gagne. Seuls les champs envoyés changent ; deleted:false sort de la corbeille.
+// apiEditBill : pour un même champ, le dernier enregistrement gagne. Seuls les champs envoyés changent ; deleted:false sort de la corbeille.
 func (s *server) apiEditBill(w http.ResponseWriter, r *http.Request, c apiCtx) error {
 	p, ok, err := s.apiProj(w, r, c, levelParticipant)
 	if !ok || err != nil {
 		return err
 	}
+	in, ok := readBillInput(w, r)
+	if !ok {
+		return nil
+	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.st.Bill(p.ID, pathID(r, "bid"))
 	if errors.Is(err, errNotFound) {
 		apiError(w, http.StatusNotFound, "expense not found")
 		return nil
 	} else if err != nil {
 		return err
-	}
-	in, ok := readBillInput(w, r)
-	if !ok {
-		return nil
 	}
 	wasDeleted := b.Deleted != 0
 	owers, msg, err := s.apiApplyBill(&b, in, false)
@@ -509,6 +511,8 @@ func (s *server) apiDeleteBill(w http.ResponseWriter, r *http.Request, c apiCtx)
 		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
 		return nil
 	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.st.Bill(p.ID, pathID(r, "bid"))
 	if errors.Is(err, errNotFound) {
 		apiError(w, http.StatusNotFound, "expense not found")
@@ -535,18 +539,20 @@ func (s *server) apiMoveBill(w http.ResponseWriter, r *http.Request, c apiCtx) e
 		apiError(w, http.StatusForbidden, "a guest link cannot move an expense")
 		return nil
 	}
+	var in struct {
+		To string `json:"to"`
+	}
+	if !readJSON(w, r, &in) {
+		return nil
+	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	p, b, ok, err := s.apiLiveBill(w, r, c, levelParticipant)
 	if !ok || err != nil {
 		return err
 	}
 	if p.DeletionDisabled { // le déplacement retire la dépense d'ici pour de bon
 		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
-		return nil
-	}
-	var in struct {
-		To string `json:"to"`
-	}
-	if !readJSON(w, r, &in) {
 		return nil
 	}
 	members, err := s.st.Members(p.ID, 0)

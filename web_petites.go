@@ -171,6 +171,9 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
 		return nil
 	}
+	toID := r.PostFormValue("to")
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.loadBill(w, r, c)
 	if errors.Is(err, errNotFound) {
 		return nil
@@ -178,7 +181,6 @@ func (s *server) webMoveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if err != nil {
 		return err
 	}
-	toID := r.PostFormValue("to")
 	m, err := s.moveBill(c.uid, c.actor, c.page.P, c.members, *b, toID)
 	if err != nil {
 		return err

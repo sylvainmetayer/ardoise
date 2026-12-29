@@ -97,6 +97,8 @@ func (s *Store) SaveLabel(projectID, table string, id int64, name, icon string, 
 // DeleteLabel retire une catégorie ou un moyen de paiement : ses dépenses (corbeille comprise) repassent à « aucun »
 // et sont marquées modifiées, pour que MoneyBuster les relise. Faux s'il n'existe pas.
 func (s *Store) DeleteLabel(projectID, table string, id, now int64) (bool, error) {
+	s.billMu.Lock()
+	defer s.billMu.Unlock()
 	col, err := labelCol(table)
 	if err != nil {
 		return false, err

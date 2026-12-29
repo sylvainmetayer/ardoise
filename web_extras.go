@@ -286,6 +286,8 @@ func (s *server) trashed(w http.ResponseWriter, r *http.Request, c wctx) (*Bill,
 }
 
 func (s *server) webRestoreBill(w http.ResponseWriter, r *http.Request, c wctx) error {
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.trashed(w, r, c)
 	if err == errNotFound {
 		return nil
@@ -311,6 +313,8 @@ func (s *server) webPurgeBill(w http.ResponseWriter, r *http.Request, c wctx) er
 		s.errorPage(w, c.page, http.StatusForbidden, "Suppression désactivée", "Ce projet n’autorise pas la suppression des dépenses.")
 		return nil
 	}
+	s.st.billMu.Lock()
+	defer s.st.billMu.Unlock()
 	b, err := s.trashed(w, r, c)
 	if err == errNotFound {
 		return nil
