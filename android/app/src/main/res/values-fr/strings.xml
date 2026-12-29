@@ -234,6 +234,7 @@
     <string name="phrase_fill">Remplir</string>
     <string name="phrase_done">Formulaire rempli. Relisez, puis enregistrez.</string>
     <string name="phrase_no_amount">Montant pas trouvé : écrivez-le ci-dessous.</string>
+    <string name="phrase_missing">Ce serveur ne lit pas encore les phrases : remplissez le formulaire ci-dessous.</string>
     <string name="form_what">Quoi</string>
     <string name="form_amount">Montant</string>
     <string name="form_date">Date : %1$s</string>
