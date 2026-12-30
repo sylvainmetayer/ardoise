@@ -783,3 +783,41 @@ func TestSplitPartsAreWholeCents(t *testing.T) {
 		}
 	}
 }
+
+// Des montants saisis sans changer la répartition : refusé, sinon la dépense part à parts égales sans le dire.
+func TestAmountsWithoutSplitAreRefused(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	a, b := itoa(ms[0].ID), itoa(ms[1].ID)
+	form := url.Values{"amount": {"100"}, "what": {"Gîte"}, "payer": {a}, "for": {a, b}, "date": {"2026-12-10"}, "split": {"parts"},
+		"part-" + a: {"90"}, "part-" + b: {"10"}}
+	rec := alice.do("POST", "/p/maison/ajouter", form)
+	if rec.Code != http.StatusUnprocessableEntity || len(allBills(t, srv, "maison")) != 0 {
+		t.Fatalf("code %d, %d dépenses", rec.Code, len(allBills(t, srv, "maison")))
+	}
+	wants(t, rec.Body.String(), "choisis aussi la répartition", `value="90"`)
+	form.Set("split", "montants")
+	alice.post("/p/maison/ajouter", form)
+	if n := len(allBills(t, srv, "maison")); n != 2 {
+		t.Fatalf("%d dépenses", n)
+	}
+}
+
+// Ce qu'on vient de faire se voit : le lien d'invité créé est déplié, la corbeille est à un clic, l'invité sait qui il est.
+func TestFirstStepsAreVisible(t *testing.T) {
+	srv, alice, ms := petiteSetup(t)
+	if err := srv.st.NewLink("maison", "Bob", levelParticipant, &ms[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	open := `<details class="more" open>
+    <summary><span class="two">` + ms[1].Name
+	wants(t, alice.do("GET", "/p/maison/reglages/acces?ok=link-added", nil).Body.String(), open)
+	if strings.Contains(alice.do("GET", "/p/maison/reglages/acces", nil).Body.String(), open) {
+		t.Error("lien déplié sans raison")
+	}
+	wants(t, alice.do("GET", "/p/maison?ok=trashed", nil).Body.String(), `<a href="/p/maison/corbeille">Voir la corbeille</a>`)
+	links, _ := srv.st.Links("maison")
+	wants(t, alice.do("GET", "/i/"+links[0].Token, nil).Body.String(), "Tu es "+ms[1].Name+".")
+	if strings.Contains(alice.do("GET", "/p/maison", nil).Body.String(), "Tu es "+ms[0].Name+".") {
+		t.Error("la phrase n'est utile qu'à un invité")
+	}
+}

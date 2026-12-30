@@ -129,6 +129,7 @@ type page struct {
 	Bare             bool              // pas de navigation dans l'en-tête : page ouverte dans la fenêtre intégrée d'une autre appli
 	Sub              bool              // sous-page de l'onglet : l'onglet est le parent, pas la page courante
 	Notice           string            // message de réussite après un formulaire, choisi dans notices
+	Trashed          bool              // le message annonce une mise à la corbeille : un lien y mène
 	State            string            // valeur de /etat au rendu : non vide, la page se recharge d'elle-même (static/live.js) quand elle change
 	Refresh          template.HTMLAttr // attribut content d'une balise meta refresh : la page repart d'elle-même, sans script
 	Demo             bool              // serveur de démonstration : un bandeau le dit, les formulaires refusés ne sont pas montrés
@@ -260,6 +261,7 @@ func (s *server) web(need int, h whandler) http.Handler {
 		c := wctx{page: page{Lang: langOf(r), Demo: s.demo}}
 		if r.Method == http.MethodGet {
 			c.page.Notice = c.page.T(notices[r.URL.Query().Get("ok")])
+			c.page.Trashed = r.URL.Query().Get("ok") == "trashed"
 		}
 		pid, level := r.PathValue("pid"), 0
 		var linkMember *int64
@@ -1540,6 +1542,10 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	for _, m := range f.Members {
 		raw := strings.TrimSpace(form.Get("part-" + strconv.FormatInt(m.ID, 10)))
 		f.Parts[m.ID] = raw
+		// Des montants saisis sans changer la répartition : enregistrer à parts égales serait faux sans le dire.
+		if raw != "" && f.Split == "parts" {
+			f.Errors["parts"] = f.T("Tu as saisi des montants par personne : choisis aussi la répartition, par exemple « Montants à la main », ou efface-les.")
+		}
 		if raw == "" || f.Split == "parts" || f.Split == "articles" {
 			continue
 		}
@@ -1796,6 +1802,7 @@ func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) e
 type linkRow struct {
 	Link
 	URL, Member string
+	Open        bool         // déplié : le lien qu'on vient de créer
 	MB          template.URL // lien cospend:// ; vide sans adresse publique
 }
 
@@ -1904,6 +1911,10 @@ func (s *server) settingsPage(w http.ResponseWriter, c wctx, section string, sta
 				}
 			}
 			data.Links = append(data.Links, row)
+		}
+		// Le lien qu'on vient de créer est le dernier : déplié, sinon rien à l'écran ne dit où il est.
+		if n := len(data.Links); n > 0 && c.page.Notice == c.page.T(notices["link-added"]) {
+			data.Links[n-1].Open = true
 		}
 	}
 	if section == "" {

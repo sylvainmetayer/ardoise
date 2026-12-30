@@ -134,7 +134,7 @@ var en = map[string]string{
 	"Les parts règlent le partage : avec 2 parts, une personne paie le double d’une personne à 1 part. Changer une part recalcule aussi les anciennes dépenses.": "Shares set the split: with 2 shares, a person pays twice what a person with 1 share pays. Changing a share also recalculates past expenses.",
 	"Renommer": "Rename", "Partages": "Sharing", "Propriétaire": "Owner", "Retirer le partage": "Stop sharing",
 	"Partager avec": "Share with", "Accès": "Access", "Partager": "Share",
-	"Un compte apparaît ici dès sa première connexion à Ardoise.": "An account shows up here after its first sign-in to Ardoise.", "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne.": "One link per guest, tied to their person: whoever opens it sees the project without an account. The link works as a password, send it to that person only.",
+	"Un compte apparaît ici dès sa première connexion à Ardoise.": "An account shows up here after its first sign-in to Ardoise.", "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet dans son navigateur, sans compte et sans rien installer. Le lien vaut mot de passe, envoie-le seulement à la personne.": "One link per guest, tied to their person: whoever opens it sees the project in their browser, with no account and nothing to install. The link works as a password, send it to that person only.",
 	"Suppression impossible": "Cannot delete", "Un lien d’invité peut mettre une dépense à la corbeille et la restaurer, pas la supprimer pour de bon.": "A guest link can move an expense to the trash and restore it, not delete it for good.",
 	"Lecture": "Read only", "Saisie": "Read and add", "Saisie et personnes": "Add, and manage people",
 	"Tout, partages compris": "Everything, sharing included", "Retirer le lien": "Remove the link", "Créer le lien": "Create the link",
@@ -233,6 +233,9 @@ var en = map[string]string{
 	"Cette dépense n’est pas dans la corbeille.":                                        "This expense is not in the trash.",
 	// Messages de réussite (?ok=), page introuvable, champs facultatifs, nombre de résultats.
 	"Projet créé.": "Project created.", "Dépense enregistrée.": "Expense saved.", "Dépense modifiée.": "Expense changed.",
+	"Tu as saisi des montants par personne : choisis aussi la répartition, par exemple « Montants à la main », ou efface-les.":         "You entered amounts per person: also choose a split, for example “Amounts by hand”, or clear them.",
+	"Sauf « Selon les parts de chacun », la dépense est enregistrée en plusieurs, une par personne : « Gîte (Léa) », « Gîte (Marc) ».": "Except with “By each person’s shares”, the expense is saved as several, one per person: “Cottage (Lea)”, “Cottage (Marc)”.",
+	"Voir la corbeille": "See the trash", "Tu es %s.": "You are %s.", "Choisis une personne": "Choose a person",
 	"Dépense mise à la corbeille.": "Expense moved to trash.", "Remboursement noté.": "Reimbursement recorded.",
 	"Personne ajoutée.": "Person added.", "Personne enregistrée.": "Person saved.", "Personne liée à ton compte.": "Person linked to your account.",
 	"Projet renommé.": "Project renamed.", "Partage enregistré.": "Sharing saved.", "Lien d’invité créé.": "Guest link created.",
@@ -275,7 +278,7 @@ var en = map[string]string{
 	// MoneyBuster : lien cospend://, code QR et connexion intégrée.
 	"Lien pour MoneyBuster": "Link for MoneyBuster", "Ouvrir dans MoneyBuster": "Open in MoneyBuster",
 	"Code QR du lien MoneyBuster de %s": "QR code of the MoneyBuster link for %s",
-	"Sur le téléphone de la personne : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR).": "On the person’s phone: tap “Open in MoneyBuster”, or scan the QR code from MoneyBuster (new project, scan a QR code).",
+	"Avec l’appli MoneyBuster, si la personne l’a déjà : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR).": "With the MoneyBuster app, if the person already has it: tap “Open in MoneyBuster”, or scan the QR code from MoneyBuster (new project, scan a QR code).",
 	"Connecter l’appli Ardoise": "Connect the Ardoise app",
 	"Cette demande de connexion n’est pas valable. Relance la connexion depuis l’appli.": "This sign-in request is not valid. Start signing in again from the app.",
 	"L’appli va s’ouvrir. Si rien ne se passe, touche « Ouvrir l’appli ».":               "The app is about to open. If nothing happens, tap “Open the app”.",
