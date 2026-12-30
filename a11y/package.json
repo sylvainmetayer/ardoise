@@ -6,7 +6,8 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "test": "node check.mjs"
+    "test": "node check.mjs",
+    "essais": "node essais.mjs"
   },
   "engines": { "node": ">=24" },
   "devDependencies": { "pa11y-ci": "^5.0.0" }
