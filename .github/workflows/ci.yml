@@ -47,9 +47,15 @@ jobs:
         working-directory: a11y
         env:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+      # Réseau coupé, réponse perdue, deux téléphones : aucune dépense perdue ni doublée (a11y/essais.mjs).
+      - run: npm run essais
+        if: ${{ !cancelled() }}
+        working-directory: a11y
+        env:
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
 
   image:
-    needs: test
+    needs: [test, accessibilite]
     runs-on: ubuntu-latest
     permissions:
       contents: read

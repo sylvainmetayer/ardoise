@@ -349,8 +349,10 @@ go test ./...
 gofmt -l .      # must print nothing
 ```
 
-The CI runs `gofmt`, `go vet` and `go test -race`, then builds and publishes the
-image. The presentation site (Eleventy, French and English) is in [`site/`](site/README.md).
+The CI runs `gofmt`, `go vet` and `go test -race`, checks the accessibility of the
+pages, replays in a real browser what must never lose or double an expense (no
+network, lost answer, two phones: `cd a11y && npm ci && npm run essais`), then
+builds and publishes the image. The presentation site (Eleventy, French and English) is in [`site/`](site/README.md).
 
 ## License
 

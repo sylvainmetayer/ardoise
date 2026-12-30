@@ -343,7 +343,10 @@ go test ./...
 gofmt -l .      # ne doit rien afficher
 ```
 
-La CI lance `gofmt`, `go vet` et `go test -race`, puis construit et publie l'image. Le site
+La CI lance `gofmt`, `go vet` et `go test -race`, contrôle l'accessibilité des pages, rejoue
+dans un vrai navigateur ce qui ne doit jamais perdre ni doubler une dépense (réseau coupé,
+réponse perdue, deux téléphones : `cd a11y && npm ci && npm run essais`), puis construit et
+publie l'image. Le site
 de présentation (Eleventy, français et anglais) est dans [`site/`](site/README.md).
 
 ## Licence
