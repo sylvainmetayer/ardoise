@@ -1,0 +1,1 @@
+Screen readers: the “Paid back” button now says which repayment it settles, and picking a category or the widget's project announces the current choice.

@@ -1,6 +1,6 @@
 package dev.sylvain.ardoise
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
@@ -94,7 +95,7 @@ fun SortScreen(d: ProjectData, onBack: () -> Unit, onSave: (List<Bill>) -> Unit)
                         ListItem(
                             headlineContent = { Text(name) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable { picked = picked + (b.id to id); asking = 0 },
+                            modifier = Modifier.selectable(chosen(b) == id, role = Role.RadioButton) { picked = picked + (b.id to id); asking = 0 },
                         )
                     }
                 }
