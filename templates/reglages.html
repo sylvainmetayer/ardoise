@@ -117,11 +117,11 @@
 </section>
 <section class="stack">
   <h2 class="group">{{.T "Par lien, sans compte"}}</h2>
-  <p class="small muted">{{.T "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet sans compte. Le lien vaut mot de passe, envoie-le seulement à la personne."}}</p>
-  {{if .Links}}{{if (index .Links 0).MB}}<p class="small muted">{{.T "Sur le téléphone de la personne : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR)."}}</p>{{end}}{{end}}
+  <p class="small muted">{{.T "Un lien par invité, rattaché à sa personne : qui l’ouvre voit le projet dans son navigateur, sans compte et sans rien installer. Le lien vaut mot de passe, envoie-le seulement à la personne."}}</p>
+  {{if .Links}}{{if (index .Links 0).MB}}<p class="small muted">{{.T "Avec l’appli MoneyBuster, si la personne l’a déjà : touche « Ouvrir dans MoneyBuster », ou scanne le code QR depuis MoneyBuster (nouveau projet, scanner un code QR)."}}</p>{{end}}{{end}}
   <div class="menu">
   {{range .Links}}
-  <details class="more">
+  <details class="more"{{if .Open}} open{{end}}>
     <summary><span class="two">{{if .Member}}{{.Member}}{{else}}{{.Label}}{{end}}<span>{{if eq .Level 1}}{{$.T "Lecture"}}{{else}}{{$.T "Saisie"}}{{end}}</span></span></summary>
     <div>
       <div class="field"><label for="link-{{.ID}}">{{$.T "Lien d’invité"}}</label><input class="input" id="link-{{.ID}}" readonly value="{{.URL}}"></div>
@@ -145,7 +145,8 @@
     <summary><span class="two">{{.T "Créer un lien"}}</span></summary>
     <div>
       <form class="inline" method="post" action="{{.Base}}/liens">
-        <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member"{{if eq .At "link-new"}} autofocus{{end}}>
+        <div class="field"><label for="link-member">{{.T "Pour qui"}}</label><select class="select" id="link-member" name="member" required{{if eq .At "link-new"}} autofocus{{end}}>
+          <option value="">{{.T "Choisis une personne"}}</option>
           {{range .Members}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
         </select></div>
         <div class="field"><label for="link-level">{{.T "Accès"}}</label><select class="select" id="link-level" name="level">

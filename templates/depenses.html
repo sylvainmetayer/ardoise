@@ -12,7 +12,8 @@
   <a class="btn btn-primary" href="{{.Base}}/reglages/personnes">{{.T "Ajouter des personnes"}}</a>
 </div>
 {{else}}
-{{if .Me}}<div class="board">
+{{if .Me}}{{if or .Guest .Demo}}<p class="small muted">{{.Tf "Tu es %s." .Me.Name}}</p>
+{{end}}<div class="board">
   <a class="board-line" href="{{.Base}}/soldes"><span>{{.MineWord}}</span><span class="board-fig {{.MineClass}}">{{signed .Mine}}</span></a>
 </div>{{end}}
 {{if .ToSort}}<p><a href="{{.Base}}/actual">{{if eq .ToSort 1}}{{.T "1 opération à trier"}}{{else}}{{.Tf "%d opérations à trier" .ToSort}}{{end}}</a></p>{{end}}

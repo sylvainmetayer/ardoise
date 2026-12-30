@@ -51,13 +51,13 @@
         {{range .PaymentModes}}<option value="{{.ID}}"{{if eq .ID $.PaymentModeID}} selected{{end}}>{{.Name}}</option>{{end}}
       </select></div>
       {{if not .Bill}}
-      <div class="field"><label for="split">{{.T "Répartition"}}</label><select class="select" id="split" name="split">
+      <div class="field"><label for="split">{{.T "Répartition"}}</label><select class="select" id="split" name="split" aria-describedby="split-hint">
         <option value="parts"{{if eq .Split "parts"}} selected{{end}}>{{.T "Selon les parts de chacun"}}</option>
         <option value="montants"{{if eq .Split "montants"}} selected{{end}}>{{.T "Montants à la main"}}</option>
         <option value="perso"{{if eq .Split "perso"}} selected{{end}}>{{.T "Parts perso, le reste partagé"}}</option>
         <option value="pct"{{if eq .Split "pct"}} selected{{end}}>{{.T "Pourcentages"}}</option>
         <option value="articles"{{if eq .Split "articles"}} selected{{end}}>{{.T "Par articles"}}</option>
-      </select></div>
+      </select><p class="help" id="split-hint">{{.T "Sauf « Selon les parts de chacun », la dépense est enregistrée en plusieurs, une par personne : « Gîte (Léa) », « Gîte (Marc) »."}}</p></div>
       <fieldset class="field" aria-describedby="parts-note{{if index .Errors "parts"}} parts-help{{end}}"{{if index .Errors "parts"}} aria-invalid="true"{{end}}>
         <legend>{{.T "Montant ou pourcentage par personne, pour les répartitions à la main, perso et en pourcentages"}}</legend>
         {{range $i, $m := .Members}}<div class="parts"><label for="part-{{$m.ID}}">{{$m.Name}}</label><input class="input num" id="part-{{$m.ID}}" name="part-{{$m.ID}}" inputmode="decimal" autocomplete="off" value="{{index $.Parts $m.ID}}"{{if and (eq $.Focus "parts") (eq $i 0) (not $.ArticleBad)}} autofocus{{end}}></div>{{end}}

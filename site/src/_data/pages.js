@@ -39,7 +39,7 @@ export default [
     readme: `${repo}/blob/main/README.fr.md#reprendre-les-données-de-cospend`,
     hero: {
       h1: 'Les comptes du groupe, écrits à la craie',
-      lead: 'Un partage de dépenses auto-hébergé, compatible avec Cospend et MoneyBuster.',
+      lead: 'Un Tricount à héberger soi-même : qui a payé quoi, et qui doit combien à qui. Compatible avec Cospend et MoneyBuster.',
       demo: 'Essayer la démo',
       demoNote: 'Sans compte, données inventées, remise à zéro chaque heure.',
       primary: 'Voir le dépôt sur GitHub',
@@ -169,7 +169,7 @@ export default [
     readme: `${repo}#moving-your-data-from-cospend`,
     hero: {
       h1: 'The group’s accounts, written in chalk',
-      lead: 'A self-hosted expense splitter, compatible with Cospend and MoneyBuster.',
+      lead: 'A Tricount you host yourself: who paid for what, and who owes whom. Compatible with Cospend and MoneyBuster.',
       demo: 'Try the demo',
       demoNote: 'No account, made-up data, reset every hour.',
       primary: 'See the repository on GitHub',
