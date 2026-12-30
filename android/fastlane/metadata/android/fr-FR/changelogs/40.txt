@@ -1,0 +1,1 @@
+Lecteur d'écran : le bouton « Remboursé » dit de quel remboursement il s'agit, et le choix d'une catégorie ou du projet du widget annonce celui déjà retenu.

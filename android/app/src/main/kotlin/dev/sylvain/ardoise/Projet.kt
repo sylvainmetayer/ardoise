@@ -804,12 +804,15 @@ private fun Balances(d: ProjectData, canWrite: Boolean, onSettle: (Transfer) -> 
                 if (plan.isEmpty()) item { Text(stringResource(R.string.plan_empty), Modifier.padding(horizontal = 16.dp)) }
                 items(plan) { t ->
                     Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val line = stringResource(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?")
+                        // Plusieurs boutons portent le même mot : celui qui n'entend que le bouton doit savoir de qui il s'agit.
+                        val spoken = stringResource(R.string.detail_field, stringResource(R.string.plan_settle), line)
                         Text(
-                            stringResource(R.string.plan_line, names[t.from] ?: "?", money(t.amount, d.project.currency), names[t.to] ?: "?"),
+                            line,
                             Modifier.weight(1f).padding(vertical = 6.dp),
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        if (canWrite) TextButton(onClick = { onSettle(t) }) { Text(stringResource(R.string.plan_settle)) }
+                        if (canWrite) TextButton(onClick = { onSettle(t) }, modifier = Modifier.semantics { contentDescription = spoken }) { Text(stringResource(R.string.plan_settle)) }
                     }
                 }
                 item { TextButton(onClick = { share() }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) { Text(stringResource(R.string.balance_share)) } }
