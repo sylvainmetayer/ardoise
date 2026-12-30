@@ -10,7 +10,7 @@
   <p class="help" id="phrase-hint"{{if eq .Focus "phrase-hint"}} tabindex="-1" autofocus{{end}}>{{if not .Filled}}{{.T "Par exemple « 32 courses hier » ou « 18,50 € resto avec Bob ». Rien n’est enregistré avant ta relecture."}}{{else if .Amount}}{{.T "Formulaire rempli. Relis, puis enregistre."}}{{else}}{{.T "Montant pas trouvé : écris-le ci-dessous."}}{{end}}</p>
 </form>{{end}}
 <form class="stack" method="post" action="{{.Action}}"{{if and (not .Bill) (not .Demo)}} enctype="multipart/form-data"{{end}}{{if and .User (not .Bill)}} data-queue{{if .Posted}} data-posted{{end}}{{end}}>
-  {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{else}}<input type="hidden" name="vu" value="{{.Bill.LastChanged}}">{{end}}
+  {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{else}}<input type="hidden" name="vu" value="{{.Seen}}">{{end}}
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
   <legend class="visually-hidden">{{.Title}}</legend>
   <div class="field">

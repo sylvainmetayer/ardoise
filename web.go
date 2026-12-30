@@ -1208,6 +1208,7 @@ type billForm struct {
 	Every                              string // « tous les N » ; ne compte que pour « d », « w », « m » et « y » (recur.go)
 	PayerID, CategoryID, PaymentModeID int64
 	Owers                              map[int64]bool
+	Seen                               string // la version que le formulaire montre : last_changed de la dépense
 	Stale                              string // la dépense a changé depuis l'ouverture du formulaire
 	Parts                              map[int64]string
 	Articles                           []articleRow // répartition « Par articles » : les lignes du ticket
@@ -1269,6 +1270,7 @@ func (s *server) newBillForm(c wctx, b *Bill) (*billForm, error) {
 	f.Categories = append(f.Categories, Label{ID: categoryReimburse, Name: sp(f.T("Remboursement"))})
 	inBill := map[int64]bool{}
 	if b != nil {
+		f.Seen = strconv.FormatInt(b.LastChanged, 10)
 		keep := func(list []Label, id int64, name string) []Label {
 			for _, l := range list {
 				if l.ID == id || id == 0 {
@@ -1504,9 +1506,14 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	// dire ferait payer sa part aux autres.
 	for k, vs := range form {
 		who, isPart := strings.CutPrefix(k, "part-")
-		if isPart && strings.TrimSpace(form.Get(k)) != "" {
+		row, isTaker := strings.CutPrefix(k, "artm-")
+		// Seulement ce que cette répartition lit : les cases cochées d'office ailleurs ne sont pas un choix.
+		switch {
+		case k == "for" && (f.Split == "parts" || f.Split == "perso"):
+		case isPart && f.Split != "parts" && f.Split != "articles" && strings.TrimSpace(form.Get(k)) != "":
 			vs = []string{who}
-		} else if k != "for" && !(f.Split == "articles" && strings.HasPrefix(k, "artm-")) {
+		case isTaker && f.Split == "articles" && strings.TrimSpace(form.Get("art-"+row)+form.Get("artp-"+row)) != "":
+		default:
 			continue
 		}
 		for _, v := range vs {
@@ -1671,24 +1678,11 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	if split != "montants" && len(owers) == 0 && (split == "parts" || rest >= cent) {
 		f.Errors["for"] = f.T("Coche au moins une personne.")
 	}
-	// Le formulaire montrait une version plus ancienne : l'enregistrer effacerait sans le dire ce qui a changé depuis.
-	if seen := form.Get("vu"); old != nil && seen != "" && seen != strconv.FormatInt(old.LastChanged, 10) {
-		f.Stale = f.Tf("Cette dépense a changé pendant que tu l’avais ouverte : elle vaut maintenant %s, « %s ». Enregistre de nouveau pour la remplacer par ta version, ci-dessous.", money(old.Amount), old.What)
-		if old.Repeat == "n" && f.Repeat != "n" {
-			handed, err := s.st.RepeatHanded(pid, old.ID)
-			if err != nil {
-				return err
-			}
-			if handed == f.Repeat { // la répétition est passée à la dépense suivante : la garder ici ferait deux séries
-				f.Repeat = "n"
-			}
-		}
-		if len(f.Errors) == 0 {
-			return s.render(w, http.StatusConflict, "depense.html", f)
-		}
-	}
 	if len(f.Errors) > 0 {
 		f.FileAgain = data != nil
+		if v, err := strconv.ParseInt(form.Get("vu"), 10, 64); err == nil && old != nil { // une saisie à corriger n'a pas montré la version récente
+			f.Seen = strconv.FormatInt(v, 10)
+		}
 		for _, k := range []string{"amount", "what", "payer", "for", "date", "parts", "every", "comment", "file"} {
 			if f.Errors[k] != "" {
 				f.Focus = k
@@ -1750,6 +1744,24 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		add(amount, owers, "")
 	} else if split == "perso" && rest >= cent {
 		add(round2(rest), owers, "") // la différence de deux flottants n’est pas au centime
+	}
+	// Le formulaire montrait une version plus ancienne : l'enregistrer effacerait sans le dire ce qui a changé depuis.
+	// Déjà enregistrée telle quelle (double appui, réponse perdue) : rien à dire.
+	if seen := form.Get("vu"); old != nil && seen != "" && seen != strconv.FormatInt(old.LastChanged, 10) {
+		if sameBill(*old, *bills[0], owers) {
+			return done(w, r, c.page.Base, "edited")
+		}
+		f.Stale = f.Tf("Cette dépense a changé pendant que tu l’avais ouverte : elle vaut maintenant %s, « %s ». Enregistre de nouveau pour la remplacer par ta version, ci-dessous.", money(old.Amount), old.What)
+		if old.Repeat == "n" && f.Repeat != "n" {
+			handed, err := s.st.RepeatHanded(pid, old.ID)
+			if err != nil {
+				return err
+			}
+			if handed == f.Repeat { // la répétition est passée à la dépense suivante : la garder ici ferait deux séries
+				f.Repeat = "n"
+			}
+		}
+		return s.render(w, http.StatusConflict, "depense.html", f)
 	}
 	// Une saisie découpée garde son total sur chaque dépense : ressaisir le ticket entier prévient aussi (#64).
 	if old == nil && len(bills) > 1 {
@@ -1815,6 +1827,20 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		return done(w, r, c.page.Base, "added-nopiece")
 	}
 	return done(w, r, c.page.Base, "added")
+}
+
+// sameBill : les deux dépenses disent la même chose, dates d'enregistrement à part.
+func sameBill(a, b Bill, owers []int64) bool {
+	until := func(b Bill) string {
+		if b.RepeatUntil == nil || b.Repeat == "n" {
+			return ""
+		}
+		return *b.RepeatUntil
+	}
+	was, now := slices.Sorted(slices.Values(a.OwerIDs)), slices.Sorted(slices.Values(owers))
+	return a.What == b.What && a.Comment == b.Comment && a.Amount == b.Amount && a.Timestamp == b.Timestamp && a.PayerID == b.PayerID &&
+		a.CategoryID == b.CategoryID && a.PaymentModeID == b.PaymentModeID && a.Repeat == b.Repeat &&
+		(a.Repeat == "n" || a.RepeatFreq == b.RepeatFreq) && until(a) == until(b) && slices.Equal(was, now)
 }
 
 func (s *server) webDeleteBill(w http.ResponseWriter, r *http.Request, c wctx) error {
