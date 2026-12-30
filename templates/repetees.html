@@ -7,7 +7,7 @@
 <ul class="rows">
   {{range .Rows}}<li><div class="row">
     <a class="row-what" href="{{$.Base}}/d/{{.ID}}">{{.What}}</a><span class="row-amount">{{money .Amount}}</span>
-    <span class="row-meta">{{.Payer}} · {{.Freq}}{{if .Next}}<br>{{$.T "Prochaine date"}} : {{.Next}}{{end}}{{if .Until}}<br>{{$.T "Fin"}} : {{.Until}}{{end}}{{if .Skip}}<br>{{$.T "Date sautée"}} : {{.Skip}}{{end}}</span><span></span>
+    <span class="row-meta">{{.Payer}} · {{.Freq}}{{if .Next}}<br>{{$.T "Prochaine date"}} : {{.Next}}{{end}}{{if .Until}}<br>{{$.T "Fin"}} : {{.Until}}{{end}}{{if .Skip}}<br>{{$.T "Date sautée"}} : {{.Skip}}{{end}}{{if .Gone}}<br><strong>{{$.Tf "N’est plus dans le partage, mais y reste compté : %s. Ouvre la dépense pour le changer." .Gone}}</strong>{{end}}</span><span></span>
     {{if and .Day ($.Can 2)}}<form class="inline row-acts" method="post" action="{{$.Base}}/d/{{.ID}}/repetition">
       <input type="hidden" name="day" value="{{.Day}}">
       <button class="btn" type="submit" name="act" value="sauter" aria-label="{{$.T "Sauter la prochaine"}} : {{.What}}, {{.Next}}">{{$.T "Sauter la prochaine"}}</button>

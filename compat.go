@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1022,6 +1023,9 @@ func (s *server) deleteMember(w http.ResponseWriter, r *http.Request, c pctx, _ 
 }
 
 func (s *server) getBills(w http.ResponseWriter, r *http.Request, c pctx, p params) {
+	// Lu avant les dépenses, une seconde en arrière : MoneyBuster redemande ce qui a changé après cette heure, et une
+	// écriture arrivée pendant la lecture lui échapperait pour toujours.
+	asOf := s.now() - 1
 	zero := int64(0)
 	f := BillFilter{Deleted: &zero, PayerID: p.int("payerId"), CategoryID: p.int("categoryId"), PaymentModeID: p.int("paymentModeId")}
 	if v := p.int("deleted"); v != nil {
@@ -1066,7 +1070,7 @@ func (s *server) getBills(w http.ResponseWriter, r *http.Request, c pctx, p para
 	for _, b := range bills {
 		out = append(out, billJSON(b, idx))
 	}
-	ocs(w, 200, map[string]any{"nb_bills": nb, "bills": out, "allBillIds": ids, "timestamp": s.now()})
+	ocs(w, 200, map[string]any{"nb_bills": nb, "bills": out, "allBillIds": ids, "timestamp": asOf})
 }
 
 func (s *server) getBill(w http.ResponseWriter, r *http.Request, c pctx, _ params) {
@@ -1181,6 +1185,13 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 		b.RepeatAllActive = min(max(*v, 0), 1)
 	}
 	if v := p.int("categoryId", "categoryid"); v != nil {
+		if *v != b.CategoryID && *v != 0 && *v != categoryReimburse { // supprimée depuis la dernière synchronisation : sans catégorie
+			if _, lerr := s.labelByID(b.ProjectID, "categories", *v); errors.Is(lerr, errNotFound) {
+				*v = 0
+			} else if lerr != nil {
+				return nil, "", "", lerr
+			}
+		}
 		b.CategoryID = *v
 	}
 	if !create {
@@ -1200,6 +1211,9 @@ func (s *server) billInput(b *Bill, p params, create bool) (owers []int64, key, 
 			return nil, "", "", lerr
 		}
 		if pmID != nil {
+			if *pmID != b.PaymentModeID && !slices.ContainsFunc(modes, func(m Label) bool { return m.ID == *pmID }) {
+				*pmID = 0
+			}
 			b.PaymentModeID, b.PaymentMode = *pmID, "n"
 			for _, m := range modes {
 				if m.ID == *pmID && m.OldID != nil && *m.OldID != "" {

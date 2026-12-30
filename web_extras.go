@@ -217,18 +217,27 @@ func (s *server) webJournal(w http.ResponseWriter, r *http.Request, c wctx) erro
 	}{page: c.page}
 	data.Title, data.Tab, data.Sub = c.page.T("Journal"), "reglages", true
 	for _, e := range entries {
-		data.Rows = append(data.Rows, row{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor), c.page.T(actions[e.Action][0]), e.What})
+		data.Rows = append(data.Rows, row{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor, c.members), c.page.T(actions[e.Action][0]), e.What})
 	}
 	return s.render(w, http.StatusOK, "journal.html", data)
 }
 
 // journalActor : « invité » est écrit en français dans le journal, traduit ici.
-func (p page) journalActor(actor string) string {
+// Un invité voit le nom des personnes, jamais celui de leur compte, comme sur la page Personnes.
+func (p page) journalActor(actor string, members []Member) string {
 	if actor == "invité" {
 		return p.T("invité")
 	}
 	if name, ok := strings.CutSuffix(actor, " (invité)"); ok {
 		return name + " (" + p.T("invité") + ")"
+	}
+	if p.Guest && actor != "Ardoise" {
+		for _, m := range members {
+			if m.UserID != nil && *m.UserID == actor {
+				return m.Name
+			}
+		}
+		return p.T("quelqu’un du projet")
 	}
 	return actor
 }
@@ -241,7 +250,7 @@ type historyRow struct{ When, Actor, Did, What string }
 func (s *server) billHistory(c wctx, billID int64) (rows []historyRow, born bool, err error) {
 	entries, err := s.st.BillJournal(c.page.P.ID, billID)
 	for _, e := range entries {
-		rows = append(rows, historyRow{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor), c.page.T(actions[e.Action][0]), e.What})
+		rows = append(rows, historyRow{time.Unix(e.Ts, 0).Format("02/01/2006 15:04"), c.page.journalActor(e.Actor, c.members), c.page.T(actions[e.Action][0]), e.What})
 	}
 	return rows, bornIn(entries), err
 }
