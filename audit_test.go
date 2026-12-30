@@ -48,6 +48,12 @@ func TestStaleFormAsksFirst(t *testing.T) {
 
 	clock += 60
 	form.Set("comment", "le mien")
+	form.Set("amount", "") // une erreur corrigée entre-temps ne fait pas taire l'avertissement
+	refused := alice.do("POST", page, form)
+	if got := vu(t, refused.Body.String()); refused.Code != 422 || got != form.Get("vu") {
+		t.Fatalf("après une erreur : code %d, version %s", refused.Code, got)
+	}
+	form.Set("amount", "10")
 	rec := alice.do("POST", page, form)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("version dépassée : code %d", rec.Code)
@@ -58,6 +64,8 @@ func TestStaleFormAsksFirst(t *testing.T) {
 	}
 	form.Set("vu", vu(t, rec.Body.String())) // enregistrée de nouveau, en le sachant
 	alice.post(page, form)
+	clock += 60
+	alice.post(page, form) // double appui, ou réponse perdue : pas d'avertissement sur son propre changement
 	if got := seul(t, srv); got.Amount != 10 || got.Comment != "le mien" {
 		t.Fatalf("deuxième envoi : %v %q", got.Amount, got.Comment)
 	}
@@ -84,18 +92,17 @@ func TestStaleFormDoesNotDoubleRepeat(t *testing.T) {
 	}
 	wants(t, rec.Body.String(), `<option value="n" selected>`)
 
-	// Par l'API de l'appli : ni reprise, ni arrêt sans effet.
+	// Par l'API de l'appli.
 	pw, err := srv.st.NewAppPassword("alice", "appli", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h, path := srv.routes(), "/projects/maison/bills/"+itoa(old.ID)
-	for _, repeat := range []string{"m", "n"} {
-		if code, _, body := apiDo(t, h, pw, "PATCH", path, `{"repeat":"`+repeat+`"}`); code != http.StatusUnprocessableEntity {
-			t.Errorf("répétition %q reprise par l'API : %d %s", repeat, code, body)
-		}
+	if code, _, body := apiDo(t, h, pw, "PATCH", path, `{"repeat":"m"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("répétition reprise par l'API : %d %s", code, body)
 	}
-	if code, _, body := apiDo(t, h, pw, "PATCH", path, `{"comment":"payé"}`); code != 200 {
+	// Ce que l'appli envoie pour un mot sur une ancienne occurrence d'une série qui a une fin.
+	if code, _, body := apiDo(t, h, pw, "PATCH", path, `{"comment":"payé","repeat":"n","repeat_until":""}`); code != 200 {
 		t.Errorf("un autre champ : %d %s", code, body)
 	}
 	clock = at("2027-02-11")
@@ -163,6 +170,9 @@ func TestSomeoneLeftTheShare(t *testing.T) {
 			wants(t, rec.Body.String(), "n’est plus dans le partage")
 		}
 	}
+	// Cochée d'office là où la répartition ne la lit pas : rien à refuser.
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"30"}, "what": {"x"}, "payer": {a}, "for": {a, z}, "split": {"montants"}, "part-" + a: {"30"}, "date": {"2026-12-10"}})
+	alice.post("/p/maison/ajouter", url.Values{"amount": {"30"}, "what": {"x"}, "payer": {a}, "for": {a, z}, "split": {"articles"}, "artp-1": {"30"}, "artm-1": {a}, "artm-2": {a, z}, "date": {"2026-12-10"}})
 	form["for"] = []string{a}
 	alice.post("/p/maison/ajouter", form)
 	form["for"] = []string{a, z} // sur la dépense où elle figure déjà, elle reste

@@ -506,14 +506,14 @@ func (s *server) apiEditBill(w http.ResponseWriter, r *http.Request, c apiCtx) e
 		apiError(w, http.StatusUnprocessableEntity, msg)
 		return nil
 	}
-	// L'appli n'envoie la répétition que changée : elle ne savait pas que le passage horaire l'a donnée à la dépense
-	// suivante. La remettre ferait tourner deux séries, l'arrêter ici n'arrêterait rien.
-	if in.Repeat != nil && wasRepeat == "n" {
+	// L'appli n'avait pas encore reçu que le passage horaire a donné la répétition à la dépense suivante : la remettre
+	// ferait tourner deux séries. « n » passe : l'appli l'envoie aussi pour effacer une vieille date de fin.
+	if in.Repeat != nil && wasRepeat == "n" && b.Repeat != "n" {
 		handed, err := s.st.RepeatHanded(p.ID, b.ID)
 		if err != nil {
 			return err
 		}
-		if handed != "" && (b.Repeat == "n" || b.Repeat == handed && b.RepeatFreq == wasFreq) {
+		if b.Repeat == handed && b.RepeatFreq == wasFreq {
 			apiError(w, http.StatusUnprocessableEntity, "a later expense carries the repetition now")
 			return nil
 		}

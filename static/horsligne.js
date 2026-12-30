@@ -263,6 +263,14 @@
       else e.value = by[e.name][0];
       if (e.name === "date") e.dispatchEvent(new Event("change", { bubbles: true })); // déjà choisie : la lecture d'un ticket n'y touche plus
     });
+    // Quelqu'un sorti du partage depuis n'a plus de champ : renvoyé quand même, le serveur le dit au lieu de l'oublier.
+    item.fields.forEach(function (f) {
+      if (!/^(for|part-\d+|artm-\d+)$/.test(f[0]) || typeof f[1] !== "string") return;
+      if (Array.prototype.some.call(form.elements, function (e) { return e.name === f[0] && (e.type !== "checkbox" || e.value === f[1]); })) return;
+      var gone = document.createElement("input");
+      gone.type = "hidden"; gone.name = f[0]; gone.value = f[1];
+      form.appendChild(gone);
+    });
     var articles = form.querySelector("details.articles");
     if (articles && (by.split || [])[0] === "articles") articles.open = true;
     var more = form.querySelector("details.more");
