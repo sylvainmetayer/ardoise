@@ -1208,6 +1208,7 @@ type billForm struct {
 	Every                              string // « tous les N » ; ne compte que pour « d », « w », « m » et « y » (recur.go)
 	PayerID, CategoryID, PaymentModeID int64
 	Owers                              map[int64]bool
+	Stale                              string // la dépense a changé depuis l'ouverture du formulaire
 	Parts                              map[int64]string
 	Articles                           []articleRow // répartition « Par articles » : les lignes du ticket
 	ArticleBad                         int          // numéro de la première ligne en erreur : son prix reçoit le focus
@@ -1475,6 +1476,13 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	f.PayerID, _ = strconv.ParseInt(form.Get("payer"), 10, 64)
 	f.CategoryID, _ = strconv.ParseInt(form.Get("cat"), 10, 64)
 	f.PaymentModeID, _ = strconv.ParseInt(form.Get("pm"), 10, 64)
+	// Supprimés pendant la saisie : la dépense s'enregistre sans, plutôt qu'avec un numéro qui ne mène à rien.
+	if !slices.ContainsFunc(f.Categories, func(l Label) bool { return l.ID == f.CategoryID }) {
+		f.CategoryID = 0
+	}
+	if !slices.ContainsFunc(f.PaymentModes, func(l Label) bool { return l.ID == f.PaymentModeID }) {
+		f.PaymentModeID = 0
+	}
 	if old != nil {
 		f.Title, f.Action = f.T("Modifier la dépense"), c.page.Base+"/d/"+strconv.FormatInt(old.ID, 10)
 	} else if v := form.Get("split"); v == "montants" || v == "perso" || v == "pct" || v == "articles" {
@@ -1490,6 +1498,21 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil && allowed[id] && !f.Owers[id] {
 			f.Owers[id] = true
 			owers = append(owers, id)
+		}
+	}
+	// Quelqu'un sorti du partage pendant la saisie, ou avant l'envoi d'une dépense gardée hors ligne : l'oublier sans le
+	// dire ferait payer sa part aux autres.
+	for k, vs := range form {
+		who, isPart := strings.CutPrefix(k, "part-")
+		if isPart && strings.TrimSpace(form.Get(k)) != "" {
+			vs = []string{who}
+		} else if k != "for" && !(f.Split == "articles" && strings.HasPrefix(k, "artm-")) {
+			continue
+		}
+		for _, v := range vs {
+			if id, err := strconv.ParseInt(v, 10, 64); err == nil && !allowed[id] {
+				f.Errors["for"] = f.T("Une personne que tu avais choisie n’est plus dans le partage : vérifie pour qui est la dépense.")
+			}
 		}
 	}
 	amount, okAmount := parseExpr(f.Amount)
@@ -1647,6 +1670,22 @@ func (s *server) webSaveBill(w http.ResponseWriter, r *http.Request, c wctx) err
 	}
 	if split != "montants" && len(owers) == 0 && (split == "parts" || rest >= cent) {
 		f.Errors["for"] = f.T("Coche au moins une personne.")
+	}
+	// Le formulaire montrait une version plus ancienne : l'enregistrer effacerait sans le dire ce qui a changé depuis.
+	if seen := form.Get("vu"); old != nil && seen != "" && seen != strconv.FormatInt(old.LastChanged, 10) {
+		f.Stale = f.Tf("Cette dépense a changé pendant que tu l’avais ouverte : elle vaut maintenant %s, « %s ». Enregistre de nouveau pour la remplacer par ta version, ci-dessous.", money(old.Amount), old.What)
+		if old.Repeat == "n" && f.Repeat != "n" {
+			handed, err := s.st.RepeatHanded(pid, old.ID)
+			if err != nil {
+				return err
+			}
+			if handed == f.Repeat { // la répétition est passée à la dépense suivante : la garder ici ferait deux séries
+				f.Repeat = "n"
+			}
+		}
+		if len(f.Errors) == 0 {
+			return s.render(w, http.StatusConflict, "depense.html", f)
+		}
 	}
 	if len(f.Errors) > 0 {
 		f.FileAgain = data != nil

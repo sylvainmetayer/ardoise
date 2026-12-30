@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -549,6 +550,7 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 		ID                int64
 		What, Payer, Freq string
 		Next, Until       string
+		Gone              string // qui n'est plus dans le partage, mais paie ou doit encore à chaque fois
 		Day, Skip         string // prochaine date et date sautée, AAAA-MM-JJ et jour affiché
 		Amount            float64
 		next              time.Time
@@ -560,9 +562,9 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 		Stopped bool
 	}{page: c.page, Stopped: c.page.P.ArchivedTs != nil || s.demo}
 	data.Title, data.Tab, data.Sub = c.page.T("Dépenses répétées"), "reglages", true
-	names := map[int64]string{}
+	names, out := map[int64]string{}, map[int64]bool{}
 	for _, m := range c.members {
-		names[m.ID] = m.Name
+		names[m.ID], out[m.ID] = m.Name, !m.Activated
 	}
 	for _, b := range bills {
 		next, ok := runningRepeat(b)
@@ -574,6 +576,14 @@ func (s *server) webRepeats(w http.ResponseWriter, r *http.Request, c wctx) erro
 			until = *b.RepeatUntil
 		}
 		rw := row{ID: b.ID, What: b.What, Payer: names[b.PayerID], Freq: c.page.repeatLabel(b), Amount: b.Amount, next: next}
+		var gone []string
+		for i, id := range append([]int64{b.PayerID}, b.OwerIDs...) {
+			// « Toutes les personnes actives » choisit les autres à chaque fois : seul le payeur reste.
+			if out[id] && (i == 0 || b.RepeatAllActive == 0) && !slices.Contains(gone, names[id]) {
+				gone = append(gone, names[id])
+			}
+		}
+		rw.Gone = strings.Join(gone, ", ")
 		if until != "" {
 			if t, err := time.Parse("2006-01-02", until); err == nil {
 				rw.Until = t.Format("02/01/2006")

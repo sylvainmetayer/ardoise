@@ -1,5 +1,6 @@
 {{template "head" .}}
 <div class="page-head"><h1>{{.Title}}</h1><a class="btn btn-quiet" href="{{.Base}}">{{.T "Annuler"}}</a></div>
+{{if .Stale}}<p class="notice" role="alert">{{.Stale}}</p>{{end}}
 {{if .Errors}}<p class="notice" role="alert">{{.T "La dépense n’est pas enregistrée : corrige les champs signalés."}}</p>{{end}}
 {{if and (not .Bill) (not .Errors) (.Can 2) (or .Filled (not .What))}}<form class="stack" id="phrase-form" method="post" action="{{.Base}}/phrase">
   <div class="inline">
@@ -9,7 +10,7 @@
   <p class="help" id="phrase-hint"{{if eq .Focus "phrase-hint"}} tabindex="-1" autofocus{{end}}>{{if not .Filled}}{{.T "Par exemple « 32 courses hier » ou « 18,50 € resto avec Bob ». Rien n’est enregistré avant ta relecture."}}{{else if .Amount}}{{.T "Formulaire rempli. Relis, puis enregistre."}}{{else}}{{.T "Montant pas trouvé : écris-le ci-dessous."}}{{end}}</p>
 </form>{{end}}
 <form class="stack" method="post" action="{{.Action}}"{{if and (not .Bill) (not .Demo)}} enctype="multipart/form-data"{{end}}{{if and .User (not .Bill)}} data-queue{{if .Posted}} data-posted{{end}}{{end}}>
-  {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{end}}
+  {{if not .Bill}}<input type="hidden" name="idem" value="{{.Idem}}">{{else}}<input type="hidden" name="vu" value="{{.Bill.LastChanged}}">{{end}}
   <fieldset class="stack"{{if not (.Can 2)}} disabled{{end}}>
   <legend class="visually-hidden">{{.Title}}</legend>
   <div class="field">
@@ -27,6 +28,7 @@
   <div class="field">
     <label for="payer">{{.T "Payé par"}}</label>
     <select class="select" id="payer" name="payer"{{if index .Errors "payer"}} aria-invalid="true" aria-describedby="payer-help"{{end}}{{if eq .Focus "payer"}} autofocus{{end}}>
+      {{$known := false}}{{range .Members}}{{if eq .ID $.PayerID}}{{$known = true}}{{end}}{{end}}{{if not $known}}<option value="" selected>{{.T "Choisir…"}}</option>{{end}}
       {{range .Members}}<option value="{{.ID}}"{{if eq .ID $.PayerID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>
     <p class="help help-error" id="payer-help">{{index .Errors "payer"}}</p>
@@ -140,6 +142,7 @@
     <button class="btn" type="submit">{{.T "Mettre à la corbeille"}}</button>
   </form>{{end}}
 </div>
+{{if and (ne .Bill.Repeat "n") (not .P.DeletionDisabled)}}<p class="help">{{.T "Cette dépense se répète : à la corbeille, elle n’en crée plus de nouvelle."}}</p>{{end}}
 {{end}}
 {{if .MoveTargets}}
 <form class="stack" method="post" action="{{.Base}}/d/{{.Bill.ID}}/deplacer">

@@ -397,8 +397,12 @@ func TestGuestSearchStaysInProject(t *testing.T) {
 		}
 	}
 	client{t: t, h: alice.h}.ok("PUT", invite(tokens[1])+"/bills/"+bill, depense(m, "categoryId", "9001", "paymentModeId", "9001"))
-	if bs := allBills(t, srv, "p"); bs[0].CategoryID != 9001 {
-		t.Fatalf("essai sans objet : %+v", bs[0])
+	if bs := allBills(t, srv, "p"); bs[0].CategoryID != 0 || bs[0].PaymentModeID != 0 {
+		t.Errorf("catégorie ou moyen d'un autre projet enregistré : %+v", bs[0])
+	}
+	// Déjà en base, d'avant ce contrôle.
+	if _, err := srv.st.db.Exec(`UPDATE bills SET category_id=9001, payment_mode_id=9001`); err != nil {
+		t.Fatal(err)
 	}
 	if bs, err := srv.st.Bills("p", BillFilter{Search: "secretissime"}); err != nil || len(bs) != 0 {
 		t.Errorf("la recherche lit le nom d'un autre projet : %d dépenses, %v", len(bs), err)

@@ -497,7 +497,7 @@ func (s *server) apiEditBill(w http.ResponseWriter, r *http.Request, c apiCtx) e
 	} else if err != nil {
 		return err
 	}
-	wasDeleted := b.Deleted != 0
+	wasDeleted, wasRepeat, wasFreq := b.Deleted != 0, b.Repeat, b.RepeatFreq
 	owers, msg, err := s.apiApplyBill(&b, in, false)
 	if err != nil {
 		return err
@@ -505,6 +505,18 @@ func (s *server) apiEditBill(w http.ResponseWriter, r *http.Request, c apiCtx) e
 	if msg != "" {
 		apiError(w, http.StatusUnprocessableEntity, msg)
 		return nil
+	}
+	// L'appli n'envoie la répétition que changée : elle ne savait pas que le passage horaire l'a donnée à la dépense
+	// suivante. La remettre ferait tourner deux séries, l'arrêter ici n'arrêterait rien.
+	if in.Repeat != nil && wasRepeat == "n" {
+		handed, err := s.st.RepeatHanded(p.ID, b.ID)
+		if err != nil {
+			return err
+		}
+		if handed != "" && (b.Repeat == "n" || b.Repeat == handed && b.RepeatFreq == wasFreq) {
+			apiError(w, http.StatusUnprocessableEntity, "a later expense carries the repetition now")
+			return nil
+		}
 	}
 	if p.DeletionDisabled && b.Deleted != 0 && !wasDeleted {
 		apiError(w, http.StatusForbidden, "this project does not allow deleting expenses")
@@ -640,8 +652,7 @@ func (s *server) apiHistory(w http.ResponseWriter, r *http.Request, c apiCtx) er
 	if err != nil {
 		return err
 	}
-	writeJournal(w, r, map[string]any{"complete": bornIn(entries)}, entries)
-	return nil
+	return s.writeJournal(w, r, c, map[string]any{"complete": bornIn(entries)}, entries)
 }
 
 // apiJournal : les 200 dernières actions du projet, la plus récente d'abord, comme la page « Journal » (invités compris).
@@ -654,19 +665,26 @@ func (s *server) apiJournal(w http.ResponseWriter, r *http.Request, c apiCtx) er
 	if err != nil {
 		return err
 	}
-	writeJournal(w, r, map[string]any{}, entries)
-	return nil
+	return s.writeJournal(w, r, c, map[string]any{}, entries)
 }
 
 // writeJournal ajoute à out les lignes du journal, avec les phrases du site dans la langue demandée, et répond.
-func writeJournal(w http.ResponseWriter, r *http.Request, out map[string]any, entries []JournalEntry) {
-	pg, rows := page{Lang: langOf(r)}, make([]map[string]any, 0, len(entries))
+func (s *server) writeJournal(w http.ResponseWriter, r *http.Request, c apiCtx, out map[string]any, entries []JournalEntry) error {
+	pg, rows := page{Lang: langOf(r), Guest: c.share != nil}, make([]map[string]any, 0, len(entries))
+	var members []Member
+	if pg.Guest {
+		var err error
+		if members, err = s.st.Members(c.share.ProjectID, 0); err != nil {
+			return err
+		}
+	}
 	for _, e := range entries {
-		rows = append(rows, map[string]any{"timestamp": e.Ts, "actor": pg.journalActor(e.Actor), "did": pg.T(actions[e.Action][0]), "what": e.What})
+		rows = append(rows, map[string]any{"timestamp": e.Ts, "actor": pg.journalActor(e.Actor, members), "did": pg.T(actions[e.Action][0]), "what": e.What})
 	}
 	out["entries"] = rows
 	w.Header().Set("Vary", "Accept-Language")
 	writeJSON(w, http.StatusOK, out)
+	return nil
 }
 
 func (s *server) apiGetPiece(w http.ResponseWriter, r *http.Request, c apiCtx) error {

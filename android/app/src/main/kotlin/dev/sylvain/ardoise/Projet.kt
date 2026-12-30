@@ -927,13 +927,14 @@ private fun BillForm(d: ProjectData, bill: Bill?, from: Bill?, self: Long, targe
     val amount = amountField.text
     var day by rememberSaveable { mutableStateOf((bill?.let { dateOf(it.timestamp) } ?: LocalDate.now()).toEpochDay()) }
     var dayChosen by rememberSaveable { mutableStateOf(false) } // validée dans le calendrier, même pour aujourd'hui
-    var payer by rememberSaveable { mutableStateOf(init?.payerId ?: self) }
-    var owers by rememberSaveable { mutableStateOf(init?.owerIds ?: people.map { it.id }) }
+    // Une copie laisse de côté qui est sorti du partage depuis : le serveur le refuserait, sans qu'il soit à l'écran.
+    var payer by rememberSaveable { mutableStateOf((init?.payerId ?: self).takeIf { id -> bill != null || people.any { it.id == id } } ?: 0L) }
+    var owers by rememberSaveable { mutableStateOf(init?.owerIds?.filter { id -> bill != null || people.any { it.id == id } } ?: people.map { it.id }) }
     var category by rememberSaveable { mutableStateOf(init?.categoryId ?: 0L) }
     var mode by rememberSaveable { mutableStateOf(init?.paymentModeId ?: 0L) }
     var comment by rememberSaveable { mutableStateOf(bill?.comment.orEmpty()) }
     // La personne liée au compte n'est connue qu'après la première lecture du serveur : proposée dès qu'elle arrive.
-    LaunchedEffect(self) { if (bill == null && payer == 0L) payer = self }
+    LaunchedEffect(self) { if (init == null && payer == 0L) payer = self }
     // Vide : répétition inconnue (copie d'une ancienne version), aucun choix coché, rien n'est envoyé.
     var repeat by rememberSaveable { mutableStateOf(if (bill == null) "n" else bill.repeat.orEmpty()) }
     // Le jour de fin de la répétition, 0 : sans fin.

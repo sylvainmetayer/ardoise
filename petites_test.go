@@ -596,9 +596,11 @@ func TestItemsSplit(t *testing.T) {
 	}
 	v.Del("art-3")
 	v.Del("art-4")
-	// Un prix peut être un calcul, un membre étranger au projet n'est pas un preneur.
+	// Un prix peut être un calcul ; quelqu'un qui n'est pas dans le partage n'est pas oublié sans le dire.
 	v.Set("artp-2", "1,25*2")
 	v.Add("artm-2", "999999")
+	refused("preneur inconnu", "n’est plus dans le partage")
+	v.Set("artm-2", all[2])
 	if len(allBills(t, srv, "maison")) != 0 {
 		t.Fatal("un ticket refusé a enregistré une dépense")
 	}

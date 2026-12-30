@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"modernc.org/sqlite"
 )
@@ -531,10 +532,12 @@ func saveBill(tx *sql.Tx, b *Bill, owers []int64) error {
 		}
 	} else if _, err := tx.Exec(`UPDATE bills SET what=?, comment=?, amount=?, timestamp=?, payer_id=?, category_id=?,
 			payment_mode_id=?, payment_mode=?, repeat=?, repeat_all_active=?, repeat_frequency=?, deleted=?, repeat_until=?,
-			last_changed=?, repeat_skip=CASE WHEN repeat=? AND repeat_frequency=? AND timestamp=? THEN ? ELSE '' END,
+			last_changed=?, repeat_resume=CASE WHEN deleted=1 AND ?=0 THEN ? ELSE repeat_resume END, repeat_skip=CASE WHEN repeat=? AND repeat_frequency=? AND timestamp=? THEN ? ELSE '' END,
 			repeat_day=CASE WHEN repeat=? AND timestamp=? THEN repeat_day ELSE 0 END WHERE id=? AND project_id=?`,
 		b.What, b.Comment, b.Amount, b.Timestamp, b.PayerID, b.CategoryID, b.PaymentModeID, b.PaymentMode, b.Repeat,
 		b.RepeatAllActive, b.RepeatFreq, b.Deleted, b.RepeatUntil, b.LastChanged,
+		// Sortie de la corbeille, une série repart de ce jour : les mois passés dedans ne se créent pas d'un coup.
+		b.Deleted, time.Unix(b.LastChanged, 0).Format("2006-01-02"),
 		b.Repeat, b.RepeatFreq, b.Timestamp, b.RepeatSkip, b.Repeat, b.Timestamp, b.ID, b.ProjectID); err != nil {
 		return err
 	}
