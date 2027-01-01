@@ -154,6 +154,8 @@ func TestAPIv1SiteLoginAndRevoke(t *testing.T) {
 	// La page de confirmation, puis le code confié à l'appli par l'adresse de retour.
 	if rec := alice.do("GET", "/compte/appli?challenge="+challenge+"&state="+state+"&device=Pixel", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pixel") {
 		t.Fatalf("page de confirmation : %d", rec.Code)
+	} else if strings.Contains(rec.Body.String(), "live.js") {
+		t.Error("la page de connexion surveille un projet qui n'existe pas") // l'état de la demande n'est pas celui d'un projet
 	}
 	if rec := alice.do("GET", "/compte/appli?challenge=court&state="+state, nil); rec.Code != http.StatusBadRequest {
 		t.Errorf("défi mal formé : %d", rec.Code)

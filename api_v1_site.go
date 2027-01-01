@@ -110,19 +110,19 @@ func appLabel(device string) string {
 
 type appPage struct {
 	page
-	User, Challenge, State, Device string
-	Bad                            bool
-	Link                           template.URL
+	User, Challenge, OAuthState, Device string
+	Bad                                 bool
+	Link                                template.URL
 }
 
 func (s *server) appPageData(r *http.Request, c wctx, get func(string) string) (appPage, bool) {
 	c.page.Title, c.page.Bare = c.page.T("Connecter l’appli Ardoise"), true
-	p := appPage{page: c.page, User: c.uid, Challenge: get("challenge"), State: get("state"), Device: deviceName(get("device"))}
+	p := appPage{page: c.page, User: c.uid, Challenge: get("challenge"), OAuthState: get("state"), Device: deviceName(get("device"))}
 	if p.Device == "" {
 		p.Device = "Android"
 	}
 	// Le défi est un SHA-256 en base64 sans remplissage : 43 caractères.
-	p.Bad = !urlSafe(p.Challenge, 43, 43) || !urlSafe(p.State, 16, 128)
+	p.Bad = !urlSafe(p.Challenge, 43, 43) || !urlSafe(p.OAuthState, 16, 128)
 	return p, !p.Bad
 }
 
@@ -146,7 +146,7 @@ func (s *server) webAppLoginDone(w http.ResponseWriter, r *http.Request, c wctx)
 	}
 	code := hex.EncodeToString(raw)
 	s.appCodes.put(code, appCode{uid: c.uid, challenge: p.Challenge, device: p.Device, exp: s.now() + appCodeLife}, s.now())
-	link := appScheme + "?code=" + code + "&state=" + url.QueryEscape(p.State)
+	link := appScheme + "?code=" + code + "&state=" + url.QueryEscape(p.OAuthState)
 	p.Link = template.URL(link)
 	p.Refresh = template.HTMLAttr(`content="0;url=` + html.EscapeString(link) + `"`)
 	w.Header().Set("Cache-Control", "no-store")

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func (b browser) uploadFile(name string, data string) *httptest.ResponseRecorder {
@@ -282,5 +283,32 @@ func TestImportsAuHasard(t *testing.T) {
 		if sum != out || income != in {
 			t.Fatalf("cas %d, Actual : %d centimes et %d rentrées, attendu %d et %d", it, sum, income, out, in)
 		}
+	}
+}
+
+// Un montant illisible ou démesuré est refusé, jamais lu comme zéro.
+func TestParseCents(t *testing.T) {
+	for _, c := range []struct {
+		in string
+		v  int64
+		ok bool
+	}{
+		{"12.34", 1234, true}, {"-0.5", -50, true}, {"999999999.99", 99999999999, true},
+		{"1000000000", 0, false}, {"-1000000000", 0, false}, {"", 0, false}, {"douze", 0, false}, {"1e3", 0, false},
+	} {
+		if v, ok := parseCents(c.in); v != c.v || ok != c.ok {
+			t.Errorf("parseCents(%q) = %d, %v ; attendu %d, %v", c.in, v, ok, c.v, c.ok)
+		}
+	}
+}
+
+// Une dépense importée tombe à midi : à minuit, un changement d'heure ou de fuseau la mettrait la veille.
+func TestParseDayIsNoon(t *testing.T) {
+	ts, ok := parseDay("2026-12-10")
+	if got := time.Unix(ts, 0).Format("2006-01-02 15:04"); !ok || got != "2026-12-10 12:00" {
+		t.Errorf("parseDay : %s, %v", got, ok)
+	}
+	if ts, ok := parseDay("10/12/2026"); ok || ts != 0 {
+		t.Errorf("date mal écrite acceptée : %d", ts)
 	}
 }
