@@ -1,3 +1,6 @@
+import indexnow from './indexnow.js';
+import site from './src/_data/site.json' with { type: 'json' };
+
 // Cloudflare Pages: production on main, preview elsewhere (no analytics beacon on a preview).
 if (!process.env.ELEVENTY_ENV && process.env.CF_PAGES) {
   process.env.ELEVENTY_ENV = process.env.CF_PAGES_BRANCH === 'main' ? 'production' : 'preview';
@@ -21,6 +24,7 @@ export default function config(eleventyConfig) {
       },
     ],
   }).replace(/</g, '\\u003c'));
+  eleventyConfig.on('eleventy.after', ({ dir }) => indexnow(dir.output, site.url));
   eleventyConfig.addWatchTarget('src/assets/');
   return { dir: { input: 'src', output: '_site' }, htmlTemplateEngine: 'njk' };
 }
