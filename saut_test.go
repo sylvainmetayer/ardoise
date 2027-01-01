@@ -1,8 +1,11 @@
 package main
 
 import (
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -254,5 +257,85 @@ func TestArchivedExportStaysArchived(t *testing.T) {
 	}
 	if n := len(allBills(t, srv, "maison-2")); n != 1 {
 		t.Errorf("%d dépenses à la sortie des archives ; attendu 1", n)
+	}
+}
+
+// À qui va chaque occurrence, jusqu'à quand, et une seule notification par série.
+func TestRepeatedBillDetails(t *testing.T) {
+	srv, _, ms := petiteSetup(t)
+	got := make(chan string, 10)
+	ts := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got <- string(b)
+	}))
+	t.Cleanup(ts.Close)
+	now := at("2026-12-10")
+	srv.now, srv.ntfyURL = func() int64 { return now }, ts.URL
+	srv.st.SetProjectNtfy("maison", true)
+	until := "2026-12-17"
+	for _, b := range []Bill{
+		{What: "Pour tous", RepeatAllActive: 1, RepeatUntil: &until, TicketTotal: 42},
+		{What: "Pour alice"},
+	} {
+		b.ProjectID, b.Amount, b.PayerID, b.Timestamp, b.Repeat, b.RepeatFreq = "maison", 10, ms[0].ID, now, "w", 1
+		if err := srv.st.SaveBill(&b, []int64{ms[0].ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yann := ms[2]
+	yann.Activated = false
+	if err := srv.st.SaveMember(&yann); err != nil {
+		t.Fatal(err)
+	}
+	now = at("2026-12-31")
+	run := func() {
+		t.Helper()
+		if err := srv.runRepeats(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	seen, last := map[string]string{}, Bill{}
+	bills := allBills(t, srv, "maison")
+	slices.SortFunc(bills, func(a, b Bill) int { return int(a.Timestamp - b.Timestamp) })
+	for _, b := range bills {
+		if b.Timestamp == at("2026-12-10") {
+			continue // la dépense de départ
+		}
+		who := ""
+		for _, m := range ms {
+			if slices.Contains(b.OwerIDs, m.ID) {
+				who += " " + m.Name
+			}
+		}
+		seen[b.What] += time.Unix(b.Timestamp, 0).Format("01-02") + who + " ; "
+		if b.TicketTotal != 0 {
+			t.Errorf("%s : total du ticket recopié, %v", b.What, b.TicketTotal)
+		}
+		last = b
+	}
+	// Le jour de fin compris, et seuls les membres actifs quand la dépense est pour tous.
+	if seen["Pour tous"] != "12-17 alice Zoé ; " || seen["Pour alice"] != "12-17 alice ; 12-24 alice ; 12-31 alice ; " {
+		t.Errorf("occurrences : %q", seen)
+	}
+	for range 2 { // une par série, pas une par occurrence
+		select {
+		case m := <-got:
+			wants(t, m, "a répété")
+		case <-time.After(2 * time.Second):
+			t.Fatal("notification manquante")
+		}
+	}
+	run() // plus rien à créer
+	silent(t, got)
+	// Mise à la corbeille entre la liste et la création : plus rien ne se répète.
+	now = at("2027-01-31")
+	trashed := last
+	trashed.Deleted = 1
+	if err := srv.st.SaveBill(&trashed, last.OwerIDs); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := srv.repeatBill(last, 10); n != 0 || err != nil {
+		t.Errorf("dépense à la corbeille répétée : %d, %v", n, err)
 	}
 }

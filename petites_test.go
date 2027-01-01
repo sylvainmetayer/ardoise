@@ -629,7 +629,7 @@ func TestMonthlyCost(t *testing.T) {
 		want   float64
 	}{
 		{"m", 1, 100}, {"m", 3, 100.0 / 3}, {"y", 1, 100.0 / 12}, {"y", 2, 100.0 / 24}, {"w", 1, 100 * 365.25 / 12 / 7},
-		{"w", 2, 100 * 365.25 / 12 / 14}, {"d", 1, 100 * 365.25 / 12}, {"b", 5, 100 * 365.25 / 12 / 14}, {"s", 5, 200}, {"n", 1, 0}, {"m", 0, 100},
+		{"w", 2, 100 * 365.25 / 12 / 14}, {"d", 1, 100 * 365.25 / 12}, {"d", 3, 100 * 365.25 / 36}, {"b", 5, 100 * 365.25 / 12 / 14}, {"s", 5, 200}, {"n", 1, 0}, {"m", 0, 100},
 	} {
 		if got := monthlyCost(Bill{Amount: 100, Repeat: c.repeat, RepeatFreq: c.freq}); math.Abs(got-c.want) > 1e-9 {
 			t.Errorf("%s pas %d : %v, attendu %v", c.repeat, c.freq, got, c.want)

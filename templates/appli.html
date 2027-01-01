@@ -10,7 +10,7 @@
 {{else}}
 <form class="stack" method="post" action="/compte/appli">
   <input type="hidden" name="challenge" value="{{.Challenge}}">
-  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="state" value="{{.OAuthState}}">
   <input type="hidden" name="device" value="{{.Device}}">
   <p>{{.Tf "Connecter une appli Ardoise au compte %s ?" .User}}</p>
   <p class="small muted">{{.Tf "Elle dit tourner sur « %s »." .Device}}</p>

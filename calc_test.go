@@ -66,6 +66,12 @@ func TestSettle(t *testing.T) {
 	if Settle(map[int64]float64{1: 0, 2: 0}, []int64{1, 2}) != nil {
 		t.Error("personne ne doit rien : plan nil attendu")
 	}
+	// Un membre à zéro n'entre pas dans le plan, même quand les soldes ne se compensent pas.
+	for _, bal := range []map[int64]float64{{1: 0, 2: -5}, {1: 5, 2: 0}} {
+		if got := Settle(bal, []int64{1, 2}); got != nil {
+			t.Errorf("%v : plan = %v, attendu nil", bal, got)
+		}
+	}
 }
 
 func TestSettleTies(t *testing.T) {
@@ -80,5 +86,10 @@ func TestSettleCentered(t *testing.T) {
 	got := SettleCentered(map[int64]float64{1: 5, 2: -20, 3: 15}, []int64{1, 2, 3}, 1)
 	if len(got) != 2 || got[0] != (Transfer{2, 1, 20}) || got[1] != (Transfer{1, 3, 15}) {
 		t.Errorf("plan centré = %v", got)
+	}
+	// Moins d'un euro compte ; un membre à zéro ne paie ni ne reçoit rien.
+	got = SettleCentered(map[int64]float64{1: 0.25, 2: -0.5, 3: 0.25, 4: 0}, []int64{1, 2, 3, 4}, 1)
+	if len(got) != 2 || got[0] != (Transfer{2, 1, 0.5}) || got[1] != (Transfer{1, 3, 0.25}) {
+		t.Errorf("plan centré, petites sommes = %v", got)
 	}
 }
